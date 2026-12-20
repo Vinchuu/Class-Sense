@@ -1,0 +1,57 @@
+
+# Virtual Environment
+venv/
+.venv/
+env/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Data & Logs
+data/
+*.log
+*.sqlite
+
+# IDE
+.vscode/
+.idea/
+*.swp
+
+# Large Files
+models/
+*.onnx
+*.pkl.bak
+settings.json
+
+build/
+dist/
+
+# Local classroom evidence, credentials, backups and generated deliverables
+.env
+.env.*
+*.pem
+*.key
+*.pkl
+*.csreg
+*.sqlite-*
+*.db
+*.db-*
+*.xlsx
+*.xls
+*.csv
+*.docx
+*.pdf
+*.jpg
+*.jpeg
+*.png
+*.mp4
+*.avi
+*.zip
+*.exe
+*.npy
+*.npz
+reports/
+previews/
+attendance_figma_prototype.html
