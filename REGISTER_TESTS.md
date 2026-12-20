@@ -107,3 +107,13 @@ Choose standard for speed on this PC. Light trades processing time for a smaller
 81 tests passed. Four filter changes on 200 invented rows took a median of 110 ms before row reuse and 39 ms after in the same development walkthrough. A separate standalone run during packaging took 102 ms. Timing varies with load. Run scripts/benchmark_directory.py for the standalone check.
 
 The Windows walkthrough saved a two-person selection in displayed order while leaving an unselected student pending. The camera test ensures repeat reads of one frame object skip inference until the reader publishes a new frame. This does not detect replayed content. Backup verification accepted a valid snapshot, rejected a truncated snapshot and left the primary file unchanged. A semester with a missing database was restored from its remaining backup. The packaged classroom, recovery and register walkthroughs passed.
+
+## Day 1 · Lecture setup and preview
+
+87 unit tests passed. The simulated Day 1 rehearsal and the extracted Windows build passed register, recovery and lecture checks. The roster walkthrough tested hidden selections, reset, selected-only filtering and the choice to keep or remove unavailable entries. A 200-record example correctly counted 50 visible picks and 100 hidden picks.
+
+A camera offline during framing was available when the lecture started from paused preview. Both streams supplied the first checkpoint. Preview made no gallery query during the framing test. Checkpoints returned when leaving the framing panel. The preview tile tests also covered disconnection, blanking, reconnect and resizing only changed camera tiles.
+
+Four synthetic 1920 × 1080 BGR arrays occupied 24,883,200 bytes. Once the caller released them, the preview held no strong references to those arrays. Its combined image buffer occupied 1,555,200 bytes. This measures only that buffer. Camera readers, the GUI and recognition also use memory.
+
+One Balanced test configured a full-frame zone, two copies of one region and a tiny region. The detector ran once on the whole frame and once on the usable region. Real camera lag, classroom recognition accuracy and teacher usability remain unmeasured.

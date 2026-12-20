@@ -3,6 +3,7 @@ import sqlite3
 from ui import font, heading, line, quiet, BLUE, INK, RUST, MUTED, WASH, CAMERA, HOVER
 from core.attendance import Lecture, Policy
 from core.roster import RosterSelection
+from core.preview import PreviewGrid, framing_rows
 from core.cameras import Camera, parse_sources, parse_zones
 from time import monotonic
 from weakref import ref
@@ -64,8 +65,7 @@ class LiveCaptureTab:
         self.framing_task = None
         self.frozen = False
         self.hidden = False
-        self.preview_key = None
-        self.preview_frames = {}
+        self.preview_grid = PreviewGrid()
         settings = self.app.settings_manager
         duration = int(settings.get("duration") or 60)
         interval = int(settings.get("analysis_interval") or 10)
@@ -104,7 +104,8 @@ class LiveCaptureTab:
         self.expressions = ExpressionPanel(options,self)
         self.activity = ctk.CTkFrame(options,fg_color="transparent")
         self.activity.pack(fill="both",expand=True,pady=(14,0))
-        ctk.CTkLabel(self.activity,text="Checkpoints",font=font(17,True)).pack(anchor="w")
+        self.activity_title = ctk.CTkLabel(self.activity,text="Checkpoints",font=font(17,True))
+        self.activity_title.pack(anchor="w")
         self.feed_container = ctk.CTkScrollableFrame(self.activity,fg_color="transparent")
         self.feed_container.pack(fill="both",expand=True,pady=(6,0))
         self.schedule=(duration,interval)
@@ -148,7 +149,21 @@ class LiveCaptureTab:
         self.check_btn = quiet(controls,"Check framing",self.check_framing,width=125,height=46)
         self.on_subject_selected(self.app.subject_var.get())
 
+    def show_framing(self,results,balanced,zones):
+        if not self.activity.winfo_manager():
+            self.toggle_expressions()
+        self.activity_title.configure(text="Camera check")
+        for child in self.feed_container.winfo_children():
+            child.destroy()
+        for index,detail,ok in framing_rows(len(self.cameras),results,balanced,zones):
+            row = ctk.CTkFrame(self.feed_container,fg_color="#F5F6F9",corner_radius=12)
+            row.pack(fill="x",pady=3)
+            ctk.CTkLabel(row,text=f"Camera {index}",font=font(14,True)).pack(anchor="w",padx=10)
+            ctk.CTkLabel(row,text=detail,font=font(13),text_color=INK if ok else RUST,
+                         wraplength=190,justify="left").pack(anchor="w",padx=10,pady=(0,5))
+
     def show_schedule(self,duration,interval):
+        self.activity_title.configure(text="Checkpoints")
         for child in self.feed_container.winfo_children():
             child.destroy()
         count = len(range(0,duration,interval))
@@ -166,7 +181,7 @@ class LiveCaptureTab:
         if self.activity.winfo_manager():
             self.activity.pack_forget()
             self.expressions.pack(fill="x",pady=15)
-            self.extras.configure(text="Checkpoints")
+            self.extras.configure(text=self.activity_title.cget("text"))
         else:
             self.expressions.pack_forget()
             self.activity.pack(fill="both",expand=True,pady=(14,0))
@@ -184,7 +199,7 @@ class LiveCaptureTab:
             return
         self.cameras = [Camera(s) for s in sources]
         self.previewing = True
-        self.preview_key = None
+        self.preview_grid.clear()
         self.idle.place_forget()
         self.capture_btn.pack_forget()
         self.stop_preview_btn.pack(side="left",padx=8)
@@ -197,6 +212,11 @@ class LiveCaptureTab:
         if not self.previewing:
             return
         self.previewing = False
+        if self.frozen:
+            self.activity_title.configure(text="Checkpoints")
+            self.extras.configure(text="Expressions" if self.activity.winfo_manager() else "Checkpoints")
+            if not reuse:
+                self.show_schedule(*self.schedule)
         if self.after_id:
             self.app.after_cancel(self.after_id)
             self.after_id = None
@@ -204,7 +224,7 @@ class LiveCaptureTab:
             for camera in self.cameras:
                 camera.stop.set()
             self.cameras.clear()
-        self.preview_frames = {}
+        self.preview_grid.clear()
         self.stop_preview_btn.pack_forget()
         self.check_btn.pack_forget()
         self.frozen = False
@@ -224,7 +244,10 @@ class LiveCaptureTab:
             return
         if self.frozen:
             self.frozen=False
-            self.preview_key=None
+            self.preview_grid.clear()
+            self.show_schedule(*self.schedule)
+            if not self.activity.winfo_manager():
+                self.extras.configure(text="Checkpoints")
             self.check_btn.configure(text="Check framing")
             self.update_status("Preview only. No attendance or photos saved.","blue")
             self.update_camera_feed()
@@ -235,7 +258,11 @@ class LiveCaptureTab:
             return
         settings=self.app.settings_manager
         balanced=settings.get("mode")=="Balanced"
-        zones=parse_zones(settings.get("zones") or "",len(self.cameras))
+        try:
+            zones=parse_zones(settings.get("zones") or "",len(self.cameras))
+        except ValueError as exc:
+            self.update_status(str(exc),"red")
+            return
         self.check_btn.configure(text="Checking...",state="disabled")
         self.check_btn.update_idletasks()
         self.update_status("Checking face size and focus without identifying anyone.","blue")
@@ -261,6 +288,7 @@ class LiveCaptureTab:
             if self.after_id:
                 self.app.after_cancel(self.after_id)
                 self.after_id=None
+            self.show_framing(result,balanced,zones)
             self.draw_preview({i:v[0] for i,v in result.items()})
             usable=sum(v[1] for v in result.values())
             total=sum(v[2] for v in result.values())
@@ -274,8 +302,7 @@ class LiveCaptureTab:
             return
         self.hidden = not self.hidden
         self.privacy.configure(text="Show view" if self.hidden else "Hide view")
-        self.preview_key = None
-        self.preview_frames = {}
+        self.preview_grid.clear()
         self.camera_label.configure(image=self.blank_image,text="Camera view hidden\nAttendance continues" if self.hidden else "")
 
     def record_checkpoint(self, captures, missing):
@@ -482,7 +509,7 @@ class LiveCaptureTab:
         lecture.live = True
         self.lecture = lecture
         self.unsaved.clear()
-        self.preview_key = None
+        self.preview_grid.clear()
         for child in self.feed_container.winfo_children():
             child.destroy()
         self.expressions.reset()
@@ -521,7 +548,7 @@ class LiveCaptureTab:
             camera.stop.set()
         self.cameras.clear()
         self.last_submitted.clear()
-        self.preview_frames = {}
+        self.preview_grid.clear()
         self.expressions.reset()
         self.show_schedule(*self.schedule)
         self.privacy.pack_forget()
@@ -553,7 +580,9 @@ class LiveCaptureTab:
             return
         frames = self.current_frames()
         if self.previewing:
-            self.session_label.configure(text=f"Preview only    /    Cameras connected   {len(frames)} of {len(self.cameras)}")
+            summary = f"Preview only    /    Cameras connected   {len(frames)} of {len(self.cameras)}"
+            if self.session_label.cget("text")!=summary:
+                self.session_label.configure(text=summary)
             self.draw_preview(frames)
             return
         now = monotonic()
@@ -584,33 +613,12 @@ class LiveCaptureTab:
         self.draw_preview(frames)
 
     def draw_preview(self,frames):
-        # Camera readers publish new arrays and never mutate published frames.
-        # Keep the last arrays alive so id reuse cannot mask a fresh frame.
-        key = (self.camera_feed_area.winfo_width(), self.camera_feed_area.winfo_height(),
-               tuple((index, id(frame)) for index, frame in frames.items()))
-        if key == self.preview_key:
-            self.after_id = self.app.after(200 if LIGHT else 120, self.update_camera_feed)
-            return
-        self.preview_key = key
-        self.preview_frames = frames
-        if frames:
-            columns = min(2, len(self.cameras))
-            mosaic = np.zeros((270 * ((len(self.cameras)+1)//2), 480*columns, 3), dtype=np.uint8)
-            for index in range(1, len(self.cameras) + 1):
-                row, column = divmod(index-1, columns)
-                tile = mosaic[row*270:(row+1)*270, column*480:(column+1)*480]
-                if index in frames:
-                    source = frames[index]
-                    height, width = source.shape[:2]
-                    scale = min(480/width, 270/height)
-                    w, h = max(1, int(scale*width)), max(1, int(scale*height))
-                    x, y = (480-w)//2, (270-h)//2
-                    tile[y:y+h, x:x+w] = cv2.resize(source, (w, h))
-                label = f"Camera {index}" if index in frames else f"Camera {index} offline"
-                cv2.putText(tile, label, (8, 24), cv2.FONT_HERSHEY_SIMPLEX, .65, (255,255,255), 2)
-            self._display_image_safe(mosaic)
-        else:
-            self.camera_label.configure(image=self.blank_image, text="Waiting for cameras")
+        viewport = self.camera_feed_area.winfo_width(), self.camera_feed_area.winfo_height()
+        if self.preview_grid.update(len(self.cameras),frames,viewport):
+            if self.preview_grid.canvas is None:
+                self.camera_label.configure(image=self.blank_image, text="Waiting for cameras")
+            else:
+                self._display_image_safe(self.preview_grid.canvas)
         if not self.frozen:
             self.after_id = self.app.after(200 if LIGHT else 120, self.update_camera_feed)
 

@@ -85,16 +85,32 @@ def smoke(root):
                 time.sleep(.02)
                 assert time.monotonic()<deadline
             assert tab.frozen and "2 of 2" in tab.session_label.cget("text")
+            assert tab.activity_title.cget("text")=="Camera check"
+            assert len(tab.feed_container.winfo_children())==2
             assert not app.history.unfinished() and not app.history.sessions()
             tab.check_framing()
-            assert not tab.frozen
+            assert not tab.frozen and tab.activity_title.cget("text")=="Checkpoints"
         tab.stop_preview()
         assert all(r.stop.is_set() for r in readers)
         tab.begin_preview()
         readers = tuple(tab.cameras)
+        readers[1].current = None
+        with patch.object(app.face_recognition,"framing",return_value=(image,1,1)):
+            tab.check_framing()
+            deadline=time.monotonic()+10
+            while tab.framing_task:
+                app.update()
+                time.sleep(.02)
+                assert time.monotonic()<deadline
+        assert tab.frozen
+        second=tab.feed_container.winfo_children()[1]
+        assert "Offline at check" in second.winfo_children()[1].cget("text")
+        readers[1].current = image
         tab.start_automated_session()
+        assert tab.activity_title.cget("text")=="Checkpoints" and not tab.frozen
         assert not tab.previewing and tuple(tab.cameras)==readers
         tab.toggle_privacy()
+        assert tab.preview_grid.canvas is None
         assert tab.hidden and tab.camera_label.cget("image") is tab.blank_image
         idle()
         assert tab.lecture.counts()["P1"] == 1 and len(tab.lecture.captures) == 2

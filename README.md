@@ -38,6 +38,12 @@ This repository contains the application source, the blank register template and
 
 Keep photos, filled registers, camera addresses, settings, reports and backups outside version control. Use a new filename when filling in the tracked blank template.
 
+## Checking cameras before a lecture
+
+Choose **Live capture → Preview cameras → Check framing**. The paused view shows a row for each camera with its resolution and usable face views, or an offline message. A face visible to two cameras counts in both rows. These counts describe the image quality and cannot establish student attendance. The check runs without matching students or saving evidence.
+
+Fast mode uses the whole frame. Balanced mode also checks configured zones or automatic overlapping zones on large frames. If fewer zones run than expected, check for duplicate zones, zones covering the whole image or crops smaller than 32 pixels on either side. Choose **Resume view** to return to the schedule. Starting a lecture from the paused check reads current frames.
+
 ## Reviewing lecture rosters
 
 In Live capture, choose a subject and open the roster. Filter by division or type words from a name and roll in any order. **Add visible** and **Clear visible** affect the displayed rows. Check the count selected outside the current view. Clear the search and choose All divisions before using **Selected only** to review everyone. **Reset selection** restores the original available names until you save.

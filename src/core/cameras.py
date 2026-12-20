@@ -100,19 +100,28 @@ class Camera:
             return self.latest if monotonic() - self.updated < 3 else None
 
 
+def zone_rectangles(shape,zones):
+    """Unique extra detector crops. The original frame always gets its own pass."""
+    height,width = shape[:2]
+    if not zones and max(height,width)>960:
+        zones = [(x,y,56,56) for y in (0,44) for x in (0,44)]
+    seen = {(0,0,width,height)}
+    for x,y,w,h in zones:
+        left,top = width*x//100,height*y//100
+        right,bottom = width*(x+w)//100,height*(y+h)//100
+        rectangle = left,top,right,bottom
+        if rectangle in seen or min(right-left,bottom-top)<32:
+            continue
+        seen.add(rectangle)
+        yield rectangle
+
+
 def detect(model, frame, balanced, zones):
     """Use overlapping tiles for large frames and merge duplicate boxes by overlap."""
     faces = list(model.get(frame))
     if not balanced:
         return faces
-    height, width = frame.shape[:2]
-    if not zones and max(height, width) > 960:
-        zones = [(x, y, 56, 56) for y in (0, 44) for x in (0, 44)]
-    for x, y, w, h in zones:
-        left, top = width*x//100, height*y//100
-        right, bottom = width*(x+w)//100, height*(y+h)//100
-        if min(right-left, bottom-top) < 32:
-            continue
+    for left,top,right,bottom in zone_rectangles(frame.shape,zones):
         for face in model.get(frame[top:bottom, left:right].copy()):
             # InsightFace 0.2.1 returns immutable named tuples.
             box = face.bbox + np.array([left, top, left, top])
