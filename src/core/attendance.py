@@ -1,0 +1,139 @@
+"""Lecture-level decisions. A missed detection is never evidence of absence."""
+from __future__ import annotations
+
+from datetime import date
+from uuid import uuid4
+from collections import Counter
+from dataclasses import dataclass, field
+import csv
+from math import isfinite
+
+
+@dataclass(frozen=True)
+class Policy:
+    review: float = 0.35
+    match: float = 0.50
+    strong: float = 0.65
+    margin: float = 0.05
+
+    def __post_init__(self):
+        if not (0 < self.review < self.match < self.strong <= 1 and 0 < self.margin <= 1):
+            raise ValueError("Use 0 < review < match < strong ≤ 1 and a positive margin ≤ 1.")
+
+    def decide(self, ranked):
+        if not ranked:
+            return None, 0.0, "unknown"
+        name, score = ranked[0]
+        if not isfinite(score) or score < self.review:
+            return None, score, "unknown"
+        if len(ranked) > 1 and score - ranked[1][1] < self.margin:
+            return name, score, "ambiguous"
+        if score >= self.strong:
+            return name, score, "strong"
+        return name, score, "probable" if score >= self.match else "review"
+
+
+def calibrate(path):
+    """Choose the most conservative match cutoff tied for lowest balanced error."""
+    groups = {"genuine": [], "impostor": []}
+    with open(path, encoding="utf-8-sig", newline="") as source:
+        for row in csv.DictReader(source):
+            label = row.get("label")
+            if label not in groups or not row.get("score"):
+                raise ValueError("Expected CSV columns label,score with genuine or impostor rows.")
+            score = float(row["score"])
+            if not -1 <= score <= 1:
+                raise ValueError("Cosine scores must be between -1 and 1.")
+            groups[label].append(score)
+    genuine, impostor = groups.values()
+    if not genuine or not impostor:
+        raise ValueError("Include both genuine and impostor scores.")
+    # Use a fixed grid so the threshold can be reproduced in the settings form.
+    def error(cutoff):
+        misses = sum(s < cutoff for s in genuine)
+        false_matches = sum(s >= cutoff for s in impostor)
+        return misses * len(impostor) + false_matches * len(genuine)
+
+    return min((i / 100 for i in range(99, 0, -1)), key=error)
+
+
+@dataclass
+class Detection:
+    box: tuple
+    student: str | None
+    score: float
+    decision: str
+    sample: object = field(default=None, repr=False)
+    spoof: float | None = None
+    original_score: float | None = None
+    stability: float | None = None
+
+    @property
+    def flagged(self):
+        return self.spoof is not None and self.spoof >= .85
+
+
+@dataclass
+class Capture:
+    time: str
+    detections: list[Detection]
+    image: bytes
+    camera: int = 1
+    checkpoint: int = 0
+    metrics: dict = field(default_factory=dict)
+
+
+@dataclass
+class Lecture:
+    subject: str
+    roster: tuple
+    policy: Policy
+    start: str
+    captures: list[Capture] = field(default_factory=list)
+
+    labels: dict = field(default_factory=dict)
+    day: str = field(default_factory=lambda: date.today().isoformat())
+
+    balanced: bool = False
+    zones: dict = field(default_factory=dict)
+    missing: dict = field(default_factory=dict)
+
+    draft_id: str = field(default_factory=lambda: uuid4().hex)
+    recovered: bool = False
+    live: bool = False
+    retry_mirror: bool = False
+    term: str = ""
+
+    def checkpoints(self):
+        groups = {}
+        for index, capture in enumerate(self.captures, 1):
+            groups.setdefault(capture.checkpoint or index, []).append(capture)
+        return groups
+
+    def label(self, key):
+        return self.labels.get(key, key.replace("_", " "))
+
+    def __post_init__(self):
+        if not self.roster:
+            raise ValueError("Select at least one student for this lecture.")
+        if len(set(self.roster)) != len(self.roster):
+            raise ValueError("The lecture roster contains duplicate students.")
+
+    def results(self, adaptive=True):
+        counts = self.counts(adaptive)
+        faces = [face for capture in self.captures for face in capture.detections if face.student]
+        strong = {face.student for face in faces if face.decision == "strong"}
+        seen = {face.student for face in faces}
+        return {
+            name: "Present" if name in strong or counts[name] >= 2
+            else "Review" if name in seen else "Not detected"
+            for name in self.roster
+        }
+
+    def counts(self, adaptive=True):
+        accepted = ("strong", "probable", "adaptive") if adaptive else ("strong", "probable")
+        counts = Counter()
+        for captures in self.checkpoints().values():
+            counts.update({face.student for capture in captures for face in capture.detections
+                           if face.decision in accepted})
+        return counts

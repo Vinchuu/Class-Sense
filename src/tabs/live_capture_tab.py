@@ -1,0 +1,995 @@
+import json
+import sqlite3
+from ui import font, heading, line, quiet, BLUE, INK, RUST, MUTED, WASH, CAMERA, HOVER
+from core.attendance import Lecture, Policy
+from core.cameras import Camera, parse_sources, parse_zones
+from time import monotonic
+from weakref import ref
+import numpy as np
+import cv2
+import logging
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
+from PIL import Image
+from tkinter import messagebox, filedialog, ttk
+import customtkinter as ctk
+from core.performance import LIGHT
+
+from config import (
+    THEME_COLORS, FONT_FAMILY, DATA_DIR, get_all_subjects
+)
+from io import BytesIO
+from emotion_overlay import ExpressionPanel
+
+logger = logging.getLogger(__name__)
+
+SELECT_SUBJECT_PLACEHOLDER = "Choose a subject"
+
+
+class LiveCaptureTab:
+    def __init__(self, app):
+        self.app = app
+        self.worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="lecture")
+        self.last_was_live = False
+        self.unsaved = set()
+        self.last_submitted = {}
+        # A real placeholder releases the previous Tk image on every stop/start.
+        self.blank_image = ctk.CTkImage(Image.new("RGB", (1, 1), CAMERA), size=(1, 1))
+        self.lecture = None
+        self.busy = False
+        self.finishing = False
+        self.cameras = []
+        self.roster_file = getattr(app.face_recognition.registry,"roster_path", DATA_DIR / "lecture_rosters.json")
+        self.camera_active = False
+        self.previewing = False
+        self.after_id = None
+        self.session_start_time = None
+        self._subject_reset_timer = None
+        self.next_capture = 0
+
+        # UI elements references
+        self.cam_container = None
+        self.camera_feed_area = None
+        self.camera_label = None
+        self.start_btn = None
+        self.capture_btn = None
+        self.status_label = None
+        self.feed_container = None
+        self.empty_feed_label = None
+        self.subject_dropdown = None
+
+    def render(self, container):
+        self.previewing = False
+        self.framing_task = None
+        self.frozen = False
+        self.hidden = False
+        self.preview_key = None
+        self.preview_frames = {}
+        settings = self.app.settings_manager
+        duration = int(settings.get("duration") or 60)
+        interval = int(settings.get("analysis_interval") or 10)
+        self.plan = f"{duration} minutes    /    Every {interval} min    /    {settings.get('mode') or 'Fast'}"
+        page = ctk.CTkFrame(container,fg_color="transparent")
+        page.pack(fill="both", expand=True, padx=24, pady=(20,18))
+        top = ctk.CTkFrame(page,fg_color="transparent")
+        top.pack(fill="x",pady=(0,18))
+        heading(top,"Live capture").pack(side="left")
+        term = getattr(self.app.face_recognition.registry,"term","")
+        if term:
+            ctk.CTkLabel(top,text=term,text_color=MUTED).pack(side="left",padx=12)
+        self.upload_btn = quiet(top,"Use a photo",self.upload_photo_attendance,height=41,width=128)
+        self.upload_btn.pack(side="right")
+        self.extras = ctk.CTkButton(top,text="Expressions",command=self.toggle_expressions,
+                                   fg_color="transparent",text_color=BLUE,hover_color=WASH,
+                                   width=125,height=41,font=font(14,True))
+        self.extras.pack(side="right",padx=10)
+        body = ctk.CTkFrame(page,fg_color="transparent")
+        body.pack(fill="both",expand=True)
+        options = ctk.CTkFrame(body,fg_color="transparent",width=260)
+        options.pack(side="right",fill="y",padx=(22,0))
+        options.pack_propagate(False)
+        ctk.CTkLabel(options,text="Lecture setup",font=font(18,True)).pack(anchor="w")
+        ctk.CTkLabel(options,text="Subject",font=font(13),text_color=MUTED).pack(anchor="w",pady=(10,2))
+        choices = [SELECT_SUBJECT_PLACEHOLDER]+list(get_all_subjects())
+        if self.app.subject_var.get() not in choices:
+            self.app.subject_var.set(choices[0])
+        self.subject_dropdown = ctk.CTkOptionMenu(options,variable=self.app.subject_var,values=choices,
+            height=42,
+            font=font(15,True),dynamic_resizing=False,command=self.on_subject_selected)
+        self.subject_dropdown.pack(fill="x")
+        self.roster_btn = quiet(options,"Select lecture roster",self.edit_roster,height=42)
+        self.roster_btn.pack(fill="x",pady=(10,16))
+        line(options)
+        self.expressions = ExpressionPanel(options,self)
+        self.activity = ctk.CTkFrame(options,fg_color="transparent")
+        self.activity.pack(fill="both",expand=True,pady=(14,0))
+        ctk.CTkLabel(self.activity,text="Checkpoints",font=font(17,True)).pack(anchor="w")
+        self.feed_container = ctk.CTkScrollableFrame(self.activity,fg_color="transparent")
+        self.feed_container.pack(fill="both",expand=True,pady=(6,0))
+        self.schedule=(duration,interval)
+        self.show_schedule(duration,interval)
+        main = ctk.CTkFrame(body,fg_color="transparent")
+        main.pack(side="left",fill="both",expand=True)
+        controls = ctk.CTkFrame(main,fg_color="transparent")
+        controls.pack(side="bottom",fill="x")
+        self.status_label = ctk.CTkLabel(controls,text="",font=font(13),text_color=MUTED,
+                                          anchor="w",justify="left",wraplength=405)
+        self.status_label.pack(fill="x",pady=(6,0),side="bottom")
+        self.start_btn = ctk.CTkButton(controls,text="Start lecture",height=46,width=155,
+                                      font=font(15,True),command=self.start_automated_session)
+        self.start_btn.pack(side="left")
+        self.capture_btn = quiet(controls,"Capture now",self.capture_and_process,width=124,height=46,state="disabled",
+                                 text_color_disabled="#8891A4")
+        self.capture_btn.pack(side="left",padx=10)
+        self.privacy = ctk.CTkButton(controls,text="Hide view",command=self.toggle_privacy,
+                                     fg_color="transparent",text_color=BLUE,hover_color=WASH,
+                                     width=96,height=46,font=font(14,True))
+        self.cam_container = ctk.CTkFrame(main,fg_color=CAMERA,corner_radius=20)
+        self.cam_container.pack(fill="both",expand=True,pady=(0,15))
+        strip = ctk.CTkFrame(self.cam_container,fg_color="transparent",height=42)
+        strip.pack(side="bottom",fill="x",padx=12,pady=(5,10))
+        self.session_label = ctk.CTkLabel(strip,text=self.plan,font=font(13,True),
+                                           text_color="#DCE0EC",wraplength=395)
+        self.session_label.pack()
+        self.camera_feed_area = ctk.CTkFrame(self.cam_container,fg_color=CAMERA,corner_radius=0)
+        self.camera_feed_area.pack(fill="both",expand=True,padx=8,pady=(8,0))
+        self.camera_label = ctk.CTkLabel(self.camera_feed_area,text="",text_color="white",font=font(18))
+        self.camera_label.place(relx=.5,rely=.5,anchor="center")
+        self.idle = ctk.CTkFrame(self.camera_feed_area,fg_color="transparent")
+        self.idle.place(relx=.5,rely=.49,anchor="center")
+        ctk.CTkLabel(self.idle,text="\ue714",font=font(36,family="Segoe MDL2 Assets"),text_color="#B8CBFF").pack(pady=(0,12))
+        ctk.CTkLabel(self.idle,text="Check the camera angle",font=font(21,True),text_color="white").pack()
+        ctk.CTkLabel(self.idle,text="Preview without recording attendance.",text_color="#C3C9D8",font=font(14)).pack(pady=(2,15))
+        self.try_btn = ctk.CTkButton(self.idle,text="Preview cameras",command=self.begin_preview,
+                                     corner_radius=21,fg_color="white",hover_color=WASH,text_color=INK,height=42,width=164,font=font(14,True))
+        self.try_btn.pack()
+        self.stop_preview_btn = quiet(controls,"Stop preview",self.stop_preview,width=119,height=46)
+        self.check_btn = quiet(controls,"Check framing",self.check_framing,width=125,height=46)
+        self.on_subject_selected(self.app.subject_var.get())
+
+    def show_schedule(self,duration,interval):
+        for child in self.feed_container.winfo_children():
+            child.destroy()
+        count = len(range(0,duration,interval))
+        for i in range(min(count,6)):
+            row = ctk.CTkFrame(self.feed_container,fg_color="transparent")
+            row.pack(fill="x",pady=4)
+            ctk.CTkLabel(row,text=f"{i+1:02}",width=34,fg_color="#F1F4FC",text_color=BLUE,
+                         corner_radius=14,font=font(13,True)).pack(side="left")
+            ctk.CTkLabel(row,text="At start" if not i else f"After {i*interval} min",
+                         text_color=MUTED,font=font(14)).pack(side="left",padx=12)
+        if count>6:
+            ctk.CTkLabel(self.feed_container,text=f"+ {count-6} more planned",text_color=MUTED).pack(anchor="w")
+
+    def toggle_expressions(self):
+        if self.activity.winfo_manager():
+            self.activity.pack_forget()
+            self.expressions.pack(fill="x",pady=15)
+            self.extras.configure(text="Checkpoints")
+        else:
+            self.expressions.pack_forget()
+            self.activity.pack(fill="both",expand=True,pady=(14,0))
+            self.extras.configure(text="Expressions")
+            self.expressions.switch.deselect()
+            self.expressions.toggle()
+
+    def begin_preview(self):
+        if self.lecture or self.busy or self.previewing:
+            return
+        try:
+            sources = parse_sources(self.app.settings_manager.get("sources") or "0")
+        except ValueError as exc:
+            self.update_status(str(exc),"red")
+            return
+        self.cameras = [Camera(s) for s in sources]
+        self.previewing = True
+        self.preview_key = None
+        self.idle.place_forget()
+        self.capture_btn.pack_forget()
+        self.stop_preview_btn.pack(side="left",padx=8)
+        self.check_btn.pack(side="left")
+        self.upload_btn.configure(state="disabled")
+        self.update_status("Preview only. No attendance or photos saved.","blue")
+        self.update_camera_feed()
+
+    def stop_preview(self, reuse=False):
+        if not self.previewing:
+            return
+        self.previewing = False
+        if self.after_id:
+            self.app.after_cancel(self.after_id)
+            self.after_id = None
+        if not reuse:
+            for camera in self.cameras:
+                camera.stop.set()
+            self.cameras.clear()
+        self.preview_frames = {}
+        self.stop_preview_btn.pack_forget()
+        self.check_btn.pack_forget()
+        self.frozen = False
+        if self.framing_task:
+            self.framing_task.cancel()
+            self.framing_task = None
+        self.check_btn.configure(text="Check framing",state="normal")
+        self.capture_btn.pack(side="left",padx=10)
+        self.upload_btn.configure(state="normal")
+        self.camera_label.configure(image=self.blank_image,text="")
+        self.session_label.configure(text=self.plan)
+        self.idle.place(relx=.5,rely=.49,anchor="center")
+        self.on_subject_selected(self.app.subject_var.get())
+
+    def check_framing(self):
+        if not self.previewing or self.framing_task:
+            return
+        if self.frozen:
+            self.frozen=False
+            self.preview_key=None
+            self.check_btn.configure(text="Check framing")
+            self.update_status("Preview only. No attendance or photos saved.","blue")
+            self.update_camera_feed()
+            return
+        frames=self.current_frames()
+        if not frames:
+            self.update_status("Wait for a camera to connect first.","red")
+            return
+        settings=self.app.settings_manager
+        balanced=settings.get("mode")=="Balanced"
+        zones=parse_zones(settings.get("zones") or "",len(self.cameras))
+        self.check_btn.configure(text="Checking...",state="disabled")
+        self.check_btn.update_idletasks()
+        self.update_status("Checking face size and focus without identifying anyone.","blue")
+        def check():
+            return {i:self.app.face_recognition.framing(f,balanced,zones.get(i,[])) for i,f in frames.items()}
+        task=self.framing_task=self.worker.submit(check)
+        def poll():
+            if self.framing_task is not task or not self.previewing:
+                return
+            if not task.done():
+                self.check_btn.after(80,poll)
+                return
+            self.framing_task=None
+            self.check_btn.configure(state="normal")
+            try:
+                result=task.result()
+            except Exception:
+                logger.exception("Framing check failed")
+                self.update_status("Could not check the preview. Try again.","red")
+                return
+            self.frozen=True
+            self.check_btn.configure(text="Resume view")
+            if self.after_id:
+                self.app.after_cancel(self.after_id)
+                self.after_id=None
+            self.draw_preview({i:v[0] for i,v in result.items()})
+            usable=sum(v[1] for v in result.values())
+            total=sum(v[2] for v in result.values())
+            self.session_label.configure(text=f"Paused preview    /    {usable} of {total} face views usable")
+            self.update_status("Green passes size and focus. Check amber boxes and seats without boxes."
+                               if total else "No faces detected. Check the angle, lighting and distance.","blue")
+        poll()
+
+    def toggle_privacy(self):
+        if not self.camera_active:
+            return
+        self.hidden = not self.hidden
+        self.privacy.configure(text="Show view" if self.hidden else "Hide view")
+        self.preview_key = None
+        self.preview_frames = {}
+        self.camera_label.configure(image=self.blank_image,text="Camera view hidden\nAttendance continues" if self.hidden else "")
+
+    def record_checkpoint(self, captures, missing):
+        row = ctk.CTkFrame(self.feed_container,fg_color="transparent")
+        children = self.feed_container.winfo_children()
+        row.pack(fill="x",pady=4,**({"before":children[-2]} if len(children)>1 else {}))
+        number = captures[0].checkpoint
+        ctk.CTkLabel(row,text=f"{number:02}",width=34,fg_color=WASH if not missing else "#FBE7CE",
+                     text_color=BLUE if not missing else RUST,corner_radius=14,font=font(13,True)).pack(side="left")
+        ctk.CTkLabel(row,text=captures[0].time,font=font(14,True)).pack(side="left",padx=10)
+        ctk.CTkLabel(row,text=f"{len(captures)} view"+("s" if len(captures)!=1 else ""),
+                     text_color=MUTED).pack(side="right",padx=5)
+        if len(children)>15:
+            children[0].destroy()
+
+    def auto_start_camera(self):
+        if getattr(self.app, 'current_page', None) == 'live_capture' and not self.camera_active:
+             self.start_automated_session()
+
+    def read_rosters(self):
+        if not self.roster_file.exists():
+            return {}
+        records = json.loads(self.roster_file.read_text(encoding="utf8"))
+        if not isinstance(records, dict) or any(
+                not isinstance(keys, list) or any(not isinstance(key, str) for key in keys)
+                or len(set(keys)) != len(keys) for keys in records.values()):
+            raise ValueError("Invalid roster file. Restore lecture_rosters.json from a valid copy.")
+        return records
+
+    def edit_roster(self):
+        subject = self.app.subject_var.get()
+        if self.lecture or subject not in get_all_subjects():
+            messagebox.showwarning("Roster", "Select a subject before starting a session.")
+            return
+        try:
+            rosters = self.read_rosters()
+        except (ValueError, OSError) as exc:
+            messagebox.showerror("Roster", str(exc))
+            return
+        students = self.app.face_recognition.get_all_students()
+        if not students:
+            messagebox.showwarning("Roster", "Enroll students first.")
+            return
+        dialog = ctk.CTkToplevel(self.app)
+        dialog.title("Lecture roster - " + subject)
+        dialog.geometry("580x540")
+        dialog.transient(self.app)
+        dialog.grab_set()
+        engine = self.app.face_recognition
+        records = engine.registry.students()
+        available = set(students)
+        students = [key for key in records if key in available] + sorted(available - records.keys())
+        chosen = set(rosters.get(subject, [])) & set(students)
+        labels = {key: engine.labels.get(key, key.replace("_", " ")) for key in students}
+        divisions = sorted({records[key].division for key in students if key in records})
+        controls = ctk.CTkFrame(dialog, fg_color="transparent")
+        controls.pack(fill="x", padx=12, pady=10)
+        search = ctk.CTkEntry(controls, placeholder_text="Search name, division or roll")
+        search.pack(side="left", fill="x", expand=True, padx=(0, 8))
+        division = ctk.CTkOptionMenu(controls, values=["All divisions", *divisions],
+                                    command=lambda _: refresh())
+        division.pack(side="right")
+        toolbar = ctk.CTkFrame(dialog, fg_color="transparent")
+        toolbar.pack(fill="x", padx=12)
+        count = ctk.CTkLabel(toolbar, text="")
+        count.pack(side="right")
+        panel = ctk.CTkFrame(dialog)
+        panel.pack(fill="both", expand=True, padx=12, pady=10)
+        table = ttk.Treeview(panel, columns=("selected", "student"), show="headings",
+                             selectmode="browse")
+        table.heading("selected", text="Include")
+        table.heading("student", text="Division / roll and name")
+        table.column("selected", width=94, stretch=False, anchor="center")
+        table.column("student", width=340)
+        scroll = ttk.Scrollbar(panel, command=table.yview)
+        table.configure(yscrollcommand=scroll.set)
+        scroll.pack(side="right", fill="y")
+        table.pack(fill="both", expand=True)
+
+        def update_count():
+            count.configure(text=f"{len(chosen)} selected")
+
+        def refresh(event=None):
+            table.delete(*table.get_children())
+            query = search.get().strip().casefold()
+            for key in students:
+                if division.get() != "All divisions" and (
+                        key not in records or division.get() != records[key].division):
+                    continue
+                if query in labels[key].casefold():
+                    table.insert("", "end", iid=key, values=("Yes" if key in chosen else "", labels[key]))
+            update_count()
+
+        def toggle(event):
+            key = table.identify_row(event.y) if event.keysym != "space" else table.focus()
+            if key:
+                chosen.symmetric_difference_update([key])
+                table.set(key, "selected", "Yes" if key in chosen else "")
+                update_count()
+
+        def select_visible(include):
+            if include:
+                chosen.update(table.get_children())
+            else:
+                chosen.difference_update(table.get_children())
+            refresh()
+
+        table.bind("<ButtonRelease-1>", toggle)
+        table.bind("<space>", toggle)
+        search.bind("<KeyRelease>", refresh)
+        for label, value in (("Add visible", True), ("Clear visible", False)):
+            ctk.CTkButton(toolbar, text=label, width=105, command=lambda v=value: select_visible(v)).pack(
+                side="left", padx=(0, 8))
+        refresh()
+
+        def save():
+            selected = [key for key in students if key in chosen]
+            if not selected:
+                messagebox.showwarning("Roster", "Select at least one student.", parent=dialog)
+                return
+            rosters[subject] = selected
+            try:
+                temp = self.roster_file.with_suffix(".tmp")
+                temp.write_text(json.dumps(rosters, indent=2), encoding="utf8")
+                temp.replace(self.roster_file)
+                engine.registry.reviewed(subject)
+            except (OSError,sqlite3.Error) as exc:
+                messagebox.showerror("Roster", str(exc), parent=dialog)
+                return
+            dialog.destroy()
+            self.on_subject_selected(subject)
+
+        ctk.CTkButton(dialog, text="Save roster", height=42, command=save).pack(side="bottom",before=panel,pady=10)
+
+    def new_lecture(self):
+        subject = self.app.subject_var.get()
+        try:
+            roster = self.read_rosters().get(subject, [])
+            if self.app.face_recognition.registry.needs_review(subject):
+                raise ValueError("The register changed. Review and save this lecture roster again.")
+            if not roster or not set(roster).issubset(self.app.face_recognition.get_all_students()):
+                raise ValueError("Select a current lecture roster before processing attendance.")
+            policy = Policy(**(self.app.settings_manager.get("recognition_policy") or {}))
+            settings = self.app.settings_manager
+            sources = parse_sources(settings.get("sources") or "0")
+            zones = parse_zones(settings.get("zones") or "", len(sources))
+            return Lecture(subject, tuple(roster), policy, datetime.now().strftime("%H:%M:%S"),
+                           labels=self.app.face_recognition.labels.copy(),term=self.app.face_recognition.registry.term,
+                           balanced=settings.get("mode") == "Balanced", zones=zones,
+                           retry_mirror=bool(settings.get("retry_mirror")))
+        except (ValueError, OSError, TypeError, sqlite3.Error) as exc:
+            messagebox.showwarning("Check lecture settings", str(exc))
+            return None
+
+    def start_automated_session(self):
+        if self.camera_active:
+            self.stop_camera()
+            return
+
+        selected_sub = self.app.subject_var.get()
+        if not selected_sub or selected_sub == SELECT_SUBJECT_PLACEHOLDER:
+            messagebox.showwarning(
+                "Select Subject", 
+                "Choose a subject under Lecture setup."
+            )
+            return
+            
+        if self.lecture or self.busy:
+            return
+        lecture = self.new_lecture()
+        if lecture is None:
+            return
+        settings = self.app.settings_manager
+        sources = parse_sources(settings.get("sources") or "0")
+        lecture.live = True
+        self.lecture = lecture
+        self.unsaved.clear()
+        self.preview_key = None
+        for child in self.feed_container.winfo_children():
+            child.destroy()
+        self.expressions.reset()
+        if self.previewing:
+            self.stop_preview(reuse=True)
+        else:
+            self.cameras = [Camera(source) for source in sources]
+        self.idle.place_forget()
+        self.upload_btn.configure(state="disabled")
+        self.roster_btn.configure(state="disabled")
+        self.privacy.pack(side="right")
+        self.hidden = False
+        self.camera_active = self.app.camera_active = True
+        self.session_start_time = monotonic()
+        self.next_capture = self.session_start_time
+        self.interval = 60 * int(settings.get("analysis_interval") or 10)
+        duration = int(settings.get("duration") or 60)
+        self.duration = duration
+        self.cancel_reset()
+        self._subject_reset_timer = self.app.after(duration * 60000, self.reset_subject_selection)
+        self.start_btn.configure(text="End lecture", fg_color=THEME_COLORS["danger"],hover_color="#892D22")
+        self.capture_btn.configure(state="normal")
+        self.subject_dropdown.configure(state="disabled")
+        self.update_status("Connecting cameras...", "blue")
+        self.update_camera_feed()
+
+    def stop_camera(self, send=True):
+        if not self.camera_active:
+            return
+        self.cancel_reset()
+        self.camera_active = self.app.camera_active = False
+        if self.after_id:
+            self.app.after_cancel(self.after_id)
+            self.after_id = None
+        for camera in self.cameras:
+            camera.stop.set()
+        self.cameras.clear()
+        self.last_submitted.clear()
+        self.preview_frames = {}
+        self.expressions.reset()
+        self.show_schedule(*self.schedule)
+        self.privacy.pack_forget()
+        self.hidden = False
+        self.upload_btn.configure(state="normal")
+        self.roster_btn.configure(state="normal")
+        self.idle.place(relx=.5,rely=.49,anchor="center")
+        self.session_label.configure(text=self.plan)
+        self.start_btn.configure(text="Start lecture", fg_color=BLUE,hover_color=HOVER)
+        self.capture_btn.configure(state="disabled")
+        self.camera_label.configure(image=self.blank_image, text="")
+        self.subject_dropdown.configure(state="normal")
+        self.finish_lecture(send)
+
+    def current_frames(self):
+        frames = {}
+        for index, camera in enumerate(self.cameras, 1):
+            frame = camera.snapshot()
+            if frame is not None:
+                frames[index] = frame
+        return frames
+
+    def fresh_views(self, frames):
+        return {index: frame for index, frame in frames.items()
+                if index not in self.last_submitted or self.last_submitted[index]() is not frame}
+
+    def update_camera_feed(self):
+        if self.frozen or (not self.camera_active and not self.previewing):
+            return
+        frames = self.current_frames()
+        if self.previewing:
+            self.session_label.configure(text=f"Preview only    /    Cameras connected   {len(frames)} of {len(self.cameras)}")
+            self.draw_preview(frames)
+            return
+        now = monotonic()
+        seconds_left = max(0, int(self.duration * 60 - (now - self.session_start_time)))
+        minutes, seconds = divmod(seconds_left, 60)
+        waiting = max(0, int(self.next_capture-now))
+        if self.busy:
+            detail = "Processing"
+        elif waiting >= seconds_left:
+            detail = "Last scheduled capture complete"
+        else:
+            detail = f"Next capture in {waiting//60:02}:{waiting%60:02}"
+        summary = f"Live   ·   {minutes:02}:{seconds:02} left    |    {len(frames)}/{len(self.cameras)} cameras    |    {detail}"
+        if summary != self.session_label.cget("text"):
+            self.session_label.configure(text=summary)
+        if not self.busy and now >= self.next_capture:
+            fresh = self.fresh_views(frames)
+            if fresh and (len(fresh) == len(self.cameras) or now - self.next_capture >= 6):
+                self.next_capture = now + self.interval
+                self.submit_frames(fresh)
+            elif not fresh and now - self.next_capture > 6:
+                self.update_status("Waiting for a fresh camera frame. Check connections.", "red")
+        if not self.busy:
+            self.expressions.update_live(frames)
+        if self.hidden:
+            self.after_id = self.app.after(200,self.update_camera_feed)
+            return
+        self.draw_preview(frames)
+
+    def draw_preview(self,frames):
+        # Camera readers publish new arrays and never mutate published frames.
+        # Keep the last arrays alive so id reuse cannot mask a fresh frame.
+        key = (self.camera_feed_area.winfo_width(), self.camera_feed_area.winfo_height(),
+               tuple((index, id(frame)) for index, frame in frames.items()))
+        if key == self.preview_key:
+            self.after_id = self.app.after(200 if LIGHT else 120, self.update_camera_feed)
+            return
+        self.preview_key = key
+        self.preview_frames = frames
+        if frames:
+            columns = min(2, len(self.cameras))
+            mosaic = np.zeros((270 * ((len(self.cameras)+1)//2), 480*columns, 3), dtype=np.uint8)
+            for index in range(1, len(self.cameras) + 1):
+                row, column = divmod(index-1, columns)
+                tile = mosaic[row*270:(row+1)*270, column*480:(column+1)*480]
+                if index in frames:
+                    source = frames[index]
+                    height, width = source.shape[:2]
+                    scale = min(480/width, 270/height)
+                    w, h = max(1, int(scale*width)), max(1, int(scale*height))
+                    x, y = (480-w)//2, (270-h)//2
+                    tile[y:y+h, x:x+w] = cv2.resize(source, (w, h))
+                label = f"Camera {index}" if index in frames else f"Camera {index} offline"
+                cv2.putText(tile, label, (8, 24), cv2.FONT_HERSHEY_SIMPLEX, .65, (255,255,255), 2)
+            self._display_image_safe(mosaic)
+        else:
+            self.camera_label.configure(image=self.blank_image, text="Waiting for cameras")
+        if not self.frozen:
+            self.after_id = self.app.after(200 if LIGHT else 120, self.update_camera_feed)
+
+    def capture_and_process(self):
+        if not self.camera_active or self.busy:
+            return
+        frames = self.fresh_views(self.current_frames())
+        if not frames:
+            self.update_status("Waiting for a fresh frame. Try again in a moment.", "red")
+            return
+        self.next_capture = monotonic() + self.interval
+        self.submit_frames(frames)
+
+    def submit_frames(self, frames):
+        self.busy = True
+        lecture = self.lecture
+        checkpoint = len(lecture.checkpoints()) + 1
+        camera_count = len(self.cameras) or 1
+        timestamp = datetime.now().strftime("%H:%M:%S")
+        self.update_status("Checking capture against lecture roster...", "blue")
+        health = {i: reader.health() for i, reader in enumerate(self.cameras,1) if hasattr(reader,"health")}
+        save_draft = self.last_was_live = self.camera_active
+        if save_draft:
+            self.last_submitted.update({index: ref(frame) for index, frame in frames.items()})
+
+        def process():
+            captures = []
+            image = None
+            for number, frame in frames.items():
+                try:
+                    capture, image = self.app.face_recognition.observe(
+                        frame, lecture, timestamp, number, checkpoint)
+                    capture.metrics.update(health.get(number, {}))
+                    captures.append(capture)
+                except Exception:
+                    logger.exception("Capture failed for camera %d", number)
+            successful = {capture.camera for capture in captures}
+            missing = sorted(set(range(1, camera_count+1)) - successful)
+            saved = True
+            if captures and save_draft:
+                try:
+                    self.app.history.checkpoint(lecture, captures, missing)
+                except Exception:
+                    logger.exception("Recovery checkpoint failed")
+                    saved = False
+            return captures, None if save_draft else image, missing, saved
+
+        self.run_job(process, self.capture_complete,
+                     lambda error: self.capture_complete([], None, [], False))
+
+    def run_job(self, task, complete, failed):
+        # All Tk operations stay on the event loop, including scheduling.
+        future = self.worker.submit(task)
+
+        def poll():
+            if not future.done():
+                self.app.after(75, poll)
+                return
+            try:
+                result = future.result()
+            except Exception as exc:
+                logger.exception("Lecture processing failed")
+                failed(str(exc))
+            else:
+                complete(*result)
+        poll()
+
+    def capture_complete(self, captures, image, missing, saved):
+        self.busy = False
+        if not captures:
+            self.update_status("Recognition failed. Check the image or retry.", "red")
+            self.next_capture = monotonic() + 10
+        else:
+            self.lecture.captures.extend(captures)
+            checkpoint = captures[0].checkpoint
+            if missing:
+                self.lecture.missing[checkpoint] = ", ".join(map(str, missing))
+            results = self.lecture.results()
+            self.app.last_attendance = results
+            if not saved:
+                self.unsaved.add(checkpoint)
+            flagged = sum(face.flagged for view in captures for face in view.detections)
+            issues = [f"Cam {v.camera} " + ", ".join(v.metrics["warnings"]) for v in captures
+                      if v.metrics.get("warnings")]
+            if flagged:
+                issues.insert(0, f"Check {flagged} photo flags in report")
+            if any(v.metrics.get("screening")=="Unavailable" for v in captures):
+                issues.append("Photo screening unavailable")
+            if self.unsaved:
+                self.update_status(f"Recovery incomplete for {sorted(self.unsaved)}. Finish to save the report.", "red")
+            else:
+                self.update_status(f"{checkpoint} checkpoints | {len(captures)} cameras recorded"
+                                   + (f" | Unavailable: {missing}" if missing else "")
+                                   + ("\n" + " | ".join(issues) if issues else ""), "#974109" if issues else "blue")
+            if self.camera_active:
+                self.record_checkpoint(captures,missing)
+            elif not self.finishing:
+                self.display_image(image)
+        if not self.camera_active and not self.finishing:
+            if captures:
+                self.finish_lecture()
+            else:
+                self.lecture = None
+                self.idle.place(relx=.5,rely=.49,anchor="center")
+
+    def finish_lecture(self, send=True):
+        if not self.finishing:
+            self.end_time = datetime.now().strftime("%H:%M:%S")
+        self.finishing = True
+        if self.busy:
+            self.app.after(100, self.finish_lecture, send)
+            return
+        lecture = self.lecture
+        if not lecture or not lecture.captures:
+            self.lecture = None
+            self.finishing = False
+            self.update_status("No usable captures. No report generated.", "red")
+            return
+        self.busy = True
+        end = self.end_time
+        settings = self.app.settings_manager
+        recipient = (settings.get("faculty_emails") or {}).get(lecture.subject)
+        email = send and settings.get("email_enabled")
+        self.update_status("Preparing lecture report...", "blue")
+
+        def export():
+            files = self.app.report_generator.lecture_report(lecture, end)
+            status = "Report saved locally."
+            if email and not recipient:
+                status += " No faculty email configured."
+            elif email:
+                try:
+                    delivered = self.app.email_automation.send_attendance_report(
+                        lecture.subject, files, recipient_email=recipient)
+                except Exception:
+                    logger.exception("Faculty email failed")
+                    delivered = False
+                status += " Email sent." if delivered else " Email delivery failed."
+            return lecture.results(), status, send
+
+        self.run_job(export, self.report_complete, lambda error: self.report_failed(error, send))
+
+    def report_failed(self, error, send):
+        self.busy = False
+        warning = ("Cancel keeps only saved checkpoints on the dashboard. Unsaved views will be lost."
+                   if self.last_was_live else "Cancel discards the upload. You can upload it again.")
+        if messagebox.askretrycancel("Report failed", error + "\n" + warning):
+            self.finish_lecture(send)
+        else:
+            self.lecture = None
+            self.finishing = False
+            self.camera_label.configure(image=self.blank_image,text="")
+            self.idle.place(relx=.5,rely=.49,anchor="center")
+            self.update_status("Report cancelled. Check the dashboard for saved checkpoints.", "red")
+
+    def report_complete(self, results, status, show):
+        self.busy = False
+        self.finishing = False
+        completed = self.lecture
+        self.lecture = None
+        self.camera_label.configure(image=self.blank_image,text="")
+        self.idle.place(relx=.5,rely=.49,anchor="center")
+        self.update_status(status, "blue")
+        if show:
+            self._show_attendance_result_dialog(results, status, completed)
+
+    def on_subject_selected(self, selected_value):
+        try:
+            selected = self.read_rosters().get(selected_value, [])
+            count = len(selected)
+            engine = self.app.face_recognition
+            stale = bool(selected) and (engine.registry.needs_review(selected_value) or
+                                        bool(set(selected) - set(engine.get_all_students())))
+            records = engine.registry.students() if selected else {}
+            divisions = sorted({records[key].division for key in selected if key in records})
+            summary = "Ready to start."
+            if divisions:
+                summary = "Selected divisions   " + ", ".join(divisions[:4])
+                if len(divisions)>4:
+                    summary += f" and {len(divisions)-4} more"
+            if stale:
+                summary = "Roster changed. Edit the roster before starting."
+            self.roster_btn.configure(text=f"Edit roster   ·   {count} selected" if count else "Select lecture roster")
+            if not self.previewing:
+                self.update_status("Choose a subject to begin." if selected_value==SELECT_SUBJECT_PLACEHOLDER
+                                   else summary if count else "Select the students attending this lecture.","red" if stale else "blue")
+        except (OSError, ValueError, sqlite3.Error) as exc:
+            self.update_status(str(exc), "red")
+
+    def cancel_reset(self):
+        if self._subject_reset_timer:
+            self.app.after_cancel(self._subject_reset_timer)
+            self._subject_reset_timer = None
+
+    def reset_subject_selection(self):
+        self._subject_reset_timer = None
+        self.stop_camera()
+        self.app.subject_var.set(SELECT_SUBJECT_PLACEHOLDER)
+        self.roster_btn.configure(text="Select lecture roster")
+
+    def update_status(self, text, color):
+        color = {"blue":MUTED,"green":BLUE,"red":"#A7372F"}.get(color,color)
+        def _update():
+            if hasattr(self, 'status_label') and self.status_label and self.status_label.winfo_exists():
+                if text != self.status_label.cget("text") or color != self.status_label.cget("text_color"):
+                    self.status_label.configure(text=text, text_color=color)
+        _update()
+
+    def upload_photo_attendance(self):
+        selected_sub = self.app.subject_var.get()
+        if not selected_sub or selected_sub == SELECT_SUBJECT_PLACEHOLDER:
+            messagebox.showwarning(
+                "Select Subject", 
+                "Choose a subject before uploading a photo."
+            )
+            return
+
+        if self.lecture or self.busy or self.previewing:
+            messagebox.showinfo("Session active", "Finish the current lecture before uploading.")
+            return
+        lecture = self.new_lecture()
+        if not lecture:
+            return
+        path = filedialog.askopenfilename(filetypes=[("Images", "*.jpg;*.png;*.jpeg")])
+        if path:
+            try:
+                image = cv2.imdecode(np.fromfile(path, dtype=np.uint8), cv2.IMREAD_COLOR)
+            except (cv2.error, OSError):
+                image = None
+            if image is None:
+                messagebox.showerror("Photo", "Unable to read the selected image.")
+                return
+            self.idle.place_forget()
+            self.lecture = lecture
+            self.unsaved.clear()
+            self.submit_frames({1: image})
+            self.expressions.submit([image])
+
+    def display_image(self, img):
+        self._display_image_safe(img)
+
+    def _display_image_safe(self, img):
+        if not hasattr(self, 'cam_container') or not self.cam_container or not self.cam_container.winfo_exists():
+            return
+        scale = self.camera_feed_area._get_widget_scaling()
+        cw = self.camera_feed_area.winfo_width()
+        ch = self.camera_feed_area.winfo_height()
+        if cw < 10 or ch < 10: return
+        
+        h, w = img.shape[:2]
+        ratio = min(cw/w, ch/h)
+        new_w, new_h = max(1, int(w * ratio)), max(1, int(h * ratio))
+        
+        resized = cv2.resize(img, (new_w, new_h))
+        img_rgb = cv2.cvtColor(resized, cv2.COLOR_BGR2RGB)
+        img_pil = Image.fromarray(img_rgb)
+        ctk_img = ctk.CTkImage(img_pil, size=(max(1,int(new_w/scale)), max(1,int(new_h/scale))))
+        if hasattr(self, 'camera_label') and self.camera_label and self.camera_label.winfo_exists():
+            self.camera_label.configure(image=ctk_img, text="")
+
+    def review_updates(self, parent, lecture):
+        engine = self.app.face_recognition
+        items = list(engine.suggestions(lecture))
+        if not items:
+            messagebox.showinfo("Appearance review", "No eligible new samples.", parent=parent)
+            return
+        window = ctk.CTkToplevel(parent)
+        window.title("Review appearance updates")
+        window.transient(parent)
+        window.grab_set()
+        title = ctk.CTkLabel(window, text="")
+        title.pack(pady=12)
+        pictures = ctk.CTkFrame(window)
+        pictures.pack(padx=15)
+        panels = []
+        for caption in ("Original", "Recent"):
+            panel = ctk.CTkLabel(pictures, text=caption, compound="top")
+            panel.pack(side="left", padx=10, pady=10)
+            panels.append(panel)
+
+        def advance(approve=False):
+            if approve:
+                name, face, _ = items[-1]
+                try:
+                    engine.registry.approve(name, face.sample)
+                    engine.refresh_student(name)
+                except Exception as exc:
+                    messagebox.showerror("Update failed", str(exc), parent=window)
+                    return
+            items.pop()
+            if items:
+                display()
+            else:
+                window.destroy()
+                parent.grab_set()
+
+        def display():
+            name, face, capture = items[-1]
+            title.configure(text=f"{lecture.label(name)}   |   {capture.time}")
+            original = Image.open(BytesIO(engine.registry.reference(name)))
+            recent = Image.open(BytesIO(capture.image)).crop(face.box)
+            for panel, picture in zip(panels, (original, recent)):
+                picture.thumbnail((270, 270))
+                panel.configure(image=ctk.CTkImage(picture, size=picture.size))
+
+        ctk.CTkButton(window, text="Skip", command=advance).pack(side="left", padx=12, pady=15)
+        ctk.CTkButton(window, text="Approve same person", command=lambda: advance(True)).pack(
+            side="right", padx=12, pady=15)
+        display()
+
+    def _show_attendance_result_dialog(self, attendance, status, lecture):
+        present = [name for name, status in attendance.items() if status == "Present"]
+        absent = [name for name, status in attendance.items() if status != "Present"]
+        
+        dialog = ctk.CTkToplevel(self.app)
+        dialog.title("Attendance Result")
+        dialog.geometry("640x550")
+        dialog.minsize(530, 540)
+        
+        dialog.transient(self.app)
+        container = ctk.CTkFrame(dialog, fg_color=THEME_COLORS['background'])
+        container.pack(fill="both", expand=True)
+        
+        header = ctk.CTkFrame(container, fg_color=THEME_COLORS['success'], corner_radius=0)
+        header.pack(fill="x")
+        ctk.CTkLabel(header, text=status, wraplength=500,
+                    font=ctk.CTkFont(size=20, weight="bold"),
+                    text_color="white").pack(pady=20)
+        
+        stats_frame = ctk.CTkFrame(container, fg_color=THEME_COLORS['surface'], corner_radius=10)
+        stats_frame.pack(fill="x", padx=20, pady=20)
+        
+        stats_grid = ctk.CTkFrame(stats_frame, fg_color="transparent")
+        stats_grid.pack(pady=15)
+        stats_grid.grid_columnconfigure((0, 1, 2), weight=1)
+        
+        ctk.CTkLabel(stats_grid, text=str(len(attendance)),
+                    font=ctk.CTkFont(size=32, weight="bold"),
+                    text_color=THEME_COLORS['text']).grid(row=0, column=0, padx=20)
+        ctk.CTkLabel(stats_grid, text="Total", text_color="gray").grid(row=1, column=0)
+        
+        ctk.CTkLabel(stats_grid, text=str(len(present)),
+                    font=ctk.CTkFont(size=32, weight="bold"),
+                    text_color=THEME_COLORS['success']).grid(row=0, column=1, padx=20)
+        ctk.CTkLabel(stats_grid, text="Present", text_color="gray").grid(row=1, column=1)
+        
+        ctk.CTkLabel(stats_grid, text=str(len(absent)),
+                    font=ctk.CTkFont(size=32, weight="bold"),
+                    text_color=THEME_COLORS['danger']).grid(row=0, column=2, padx=20)
+        ctk.CTkLabel(stats_grid, text="To check", text_color="gray").grid(row=1, column=2)
+        
+        list_frame = ctk.CTkFrame(container, fg_color="transparent")
+
+        
+        ctk.CTkLabel(list_frame, text="Lecture roster",
+                    font=ctk.CTkFont(size=14, weight="bold"),
+                    anchor="w").pack(fill="x", pady=(0, 10))
+        
+        tools = ctk.CTkFrame(list_frame, fg_color="transparent")
+        tools.pack(fill="x", pady=(0, 8))
+        search = ctk.CTkEntry(tools, placeholder_text="Name, division or roll")
+        search.pack(side="left", fill="x", expand=True)
+        table = ttk.Treeview(list_frame, columns=("Student", "Observations", "Status"), show="headings", height=8)
+        for label, width in (("Student", 300), ("Observations", 142), ("Status", 146)):
+            table.heading(label, text=label, anchor="w")
+            table.column(label, width=width, stretch=label=="Student")
+        scroll = ttk.Scrollbar(list_frame, command=table.yview)
+        table.configure(yscrollcommand=scroll.set)
+        scroll.pack(side="right", fill="y")
+        table.pack(fill="both", expand=True)
+        table.tag_configure("pending", foreground="#954508")
+        counts, total = lecture.counts(), len(lecture.checkpoints())
+
+        def refresh(event=None):
+            table.delete(*table.get_children())
+            query = search.get().strip().casefold()
+            mode = selection.get()
+            for name, decision in attendance.items():
+                if mode == "To check" and decision == "Present":
+                    continue
+                if mode not in ("All", "To check") and mode != decision:
+                    continue
+                label = lecture.label(name)
+                if query in label.casefold():
+                    table.insert("", "end", values=(label, f"{counts[name]}/{total}", decision),
+                                 tags=("pending",) if decision != "Present" else ())
+
+        selection = ctk.CTkOptionMenu(tools, values=["All", "To check", "Review", "Not detected", "Present"],
+                                      command=refresh)
+        selection.pack(side="right", padx=(8, 0))
+        search.bind("<KeyRelease>", refresh)
+        refresh()
+
+        footer=ctk.CTkFrame(container,fg_color="transparent")
+        footer.pack(side="bottom",fill="x",padx=20,pady=14)
+        ctk.CTkButton(footer,text="Done",command=dialog.destroy,height=42,width=100).pack(side="right")
+        quiet(footer,"Review appearance updates",lambda:self.review_updates(dialog,lecture),
+              height=42,width=215).pack(side="left")
+        cover=ctk.CTkFrame(container,fg_color="transparent")
+        def reveal():
+            cover.pack_forget()
+            list_frame.pack(fill="both",expand=True,padx=20,pady=6)
+            search.focus_set()
+        def hide():
+            list_frame.pack_forget()
+            cover.pack(fill="both",expand=True)
+        ctk.CTkLabel(cover,text="Student names are hidden on this display.",text_color=MUTED).pack(pady=(32,8))
+        ctk.CTkButton(cover,text="Show roster",height=42,command=reveal).pack()
+        quiet(tools,"Hide",hide,height=32,width=66).pack(side="right",padx=6)
+        hide()
+        dialog.grab_set()
+        dialog.focus_set()

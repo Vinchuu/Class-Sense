@@ -1,0 +1,327 @@
+import logging
+import re
+from tkinter import messagebox, filedialog
+from dataclasses import asdict
+from core.attendance import Policy, calibrate
+from core.cameras import parse_sources, parse_zones
+import customtkinter as ctk
+
+import config
+from ui import font, heading, MUTED
+from config import (
+    THEME_COLORS, FONT_FAMILY, get_all_subjects
+)
+
+from tabs.live_capture_tab import SELECT_SUBJECT_PLACEHOLDER
+
+logger = logging.getLogger(__name__)
+
+
+class SettingsTab:
+    def __init__(self, app):
+        self.app = app
+        self.email_checkbox = None
+        self.analysis_interval = None
+        self.attendance_interval = None
+        self.email_entry = None
+        self.pass_entry = None
+        self.current_subjects = {}
+        self.fac_entries = {}
+
+    def render(self, container):
+        page=ctk.CTkFrame(container,fg_color="transparent")
+        page.pack(fill="both",expand=True,padx=28,pady=24)
+        top=ctk.CTkFrame(page,fg_color="transparent")
+        top.pack(fill="x",pady=(0,18))
+        heading(top,"Settings").pack(side="left")
+        ctk.CTkButton(top,text="Save settings",height=42,command=self.save_settings,font=font(14,True)).pack(side="right")
+        categories=["Lecture","Recognition","Subjects","Email"]
+        sections={}
+        def show(name):
+            for section in sections.values():
+                section.pack_forget()
+            sections[name].pack(fill="both",expand=True)
+        tabs=ctk.CTkSegmentedButton(page,values=categories,command=show,height=40,font=font(14,True))
+        tabs.pack(fill="x",pady=(0,14))
+        for name in categories:
+            sections[name]=ctk.CTkScrollableFrame(page,fg_color="white",corner_radius=16)
+        tabs.set(categories[0])
+        show(categories[0])
+        gen_card=sections["Lecture"]
+        ctk.CTkLabel(gen_card,text="Capture schedule",font=font(18,True)).pack(anchor="w",padx=20,pady=(15,4))
+        fields=ctk.CTkFrame(gen_card,fg_color="transparent")
+        fields.pack(fill="x",padx=20,pady=(4,18))
+        def minutes(label,key,default):
+            col=ctk.CTkFrame(fields,fg_color="transparent")
+            col.pack(side="left",padx=(0,30))
+            ctk.CTkLabel(col,text=label,text_color=MUTED).pack(anchor="w")
+            entry=ctk.CTkEntry(col,width=185,height=38)
+            entry.insert(0,str(self.app.settings_manager.get(key) or default))
+            entry.pack(anchor="w")
+            return entry
+        self.duration=minutes("Lecture length (min)","duration",60)
+        self.analysis_interval=minutes("Capture every (min)","analysis_interval",10)
+        ctk.CTkLabel(gen_card, text="Lecture cameras | One USB index or stream URL per line").pack(
+            anchor="w", padx=20)
+        self.sources = ctk.CTkTextbox(gen_card, height=80)
+        self.sources.pack(fill="x", padx=20, pady=5)
+        self.original_sources = self.app.settings_manager.get("sources") or "0"
+        self.sources_hidden = "://" in self.original_sources
+        self.sources.insert("1.0", "Stream addresses hidden" if self.sources_hidden else self.original_sources)
+        if self.sources_hidden:
+            self.sources.configure(state="disabled")
+            def reveal():
+                self.sources_hidden = False
+                self.sources.configure(state="normal")
+                self.sources.delete("1.0","end")
+                self.sources.insert("1.0",self.original_sources)
+                reveal_btn.destroy()
+            reveal_btn = ctk.CTkButton(gen_card,text="Show and edit stream addresses",command=reveal,height=36)
+            reveal_btn.pack(anchor="w",padx=20,pady=4)
+        ctk.CTkLabel(gen_card, text="Fast uses the whole frame. Balanced also checks overlapping zones.").pack(
+            anchor="w", padx=20)
+        self.mode = ctk.CTkOptionMenu(gen_card, values=["Fast", "Balanced"])
+        self.mode.set(self.app.settings_manager.get("mode") or "Fast")
+        self.mode.pack(anchor="w", padx=20, pady=8)
+        ctk.CTkLabel(gen_card, text="Optional zones | Camera (1-based), left %, top %, width %, height %").pack(
+            anchor="w", padx=20)
+        ctk.CTkLabel(gen_card, text="One per line, e.g. 1,0,0,55,55. Leave blank for automatic tiles.").pack(
+            anchor="w", padx=20)
+        self.zones = ctk.CTkTextbox(gen_card, height=80)
+        self.zones.pack(fill="x", padx=20, pady=(0, 12))
+        self.zones.insert("1.0", self.app.settings_manager.get("zones") or "")
+        gen_card=sections["Recognition"]
+        ctk.CTkLabel(gen_card, text="Match thresholds",
+                     font=ctk.CTkFont(weight="bold")).pack(anchor="w", padx=20)
+        self.cutoffs = {}
+        policy = Policy(**(self.app.settings_manager.get("recognition_policy") or {}))
+        for key, value in asdict(policy).items():
+            line = ctk.CTkFrame(gen_card, fg_color="transparent")
+            line.pack(fill="x", padx=20, pady=3)
+            ctk.CTkLabel(line, text=key.title(), anchor="w", width=200).pack(side="left")
+            entry = ctk.CTkEntry(line, width=80)
+            entry.insert(0, str(value))
+            entry.pack(side="left", padx=10)
+            self.cutoffs[key] = entry
+        ctk.CTkButton(gen_card, text="Estimate match threshold from labelled CSV",
+                      command=self.estimate_match).pack(anchor="w", padx=20, pady=8)
+        ctk.CTkLabel(gen_card, text="Columns: label,score   |   Labels: genuine or impostor",
+                     text_color=THEME_COLORS["text_dim"]).pack(anchor="w", padx=20, pady=(0, 12))
+
+        self.retry_mirror = ctk.CTkCheckBox(gen_card, text="Retry borderline faces with mirrored ArcFace views (experimental)")
+        if self.app.settings_manager.get("retry_mirror"):
+            self.retry_mirror.select()
+        self.retry_mirror.pack(anchor="w", padx=20, pady=6)
+        ctk.CTkLabel(gen_card, text="Adds processing time. A retry still needs another checkpoint for attendance.",
+                     wraplength=470, justify="left").pack(anchor="w", padx=20, pady=(0,8))
+        smtp_card=sections["Email"]
+        ctk.CTkLabel(smtp_card, text="Email delivery", 
+                    font=ctk.CTkFont(family=FONT_FAMILY, size=18, weight="bold"),
+                    text_color=THEME_COLORS['primary']).pack(anchor="w", padx=20, pady=(20, 10))
+        
+        self.email_checkbox = ctk.CTkCheckBox(smtp_card, text="Send reports by email after each lecture",
+                                             font=ctk.CTkFont(family=FONT_FAMILY),
+                                             fg_color=THEME_COLORS['primary'],
+                                             hover_color=THEME_COLORS['primary_dark'])
+        if self.app.settings_manager.get("email_enabled"):
+            self.email_checkbox.select()
+        self.email_checkbox.pack(anchor="w", padx=20, pady=10)
+        
+        ctk.CTkLabel(smtp_card, text="Sender email", anchor="w", 
+                    font=ctk.CTkFont(family=FONT_FAMILY, weight="bold"),
+                    text_color=THEME_COLORS['text_dim']).pack(fill="x", padx=20, pady=(10, 5))
+        self.email_entry = ctk.CTkEntry(smtp_card, height=35, font=ctk.CTkFont(family=FONT_FAMILY),
+                                       border_color=THEME_COLORS['primary'])
+        self.email_entry.insert(0, self.app.email_automation.sender_email or "")
+        self.email_entry.pack(fill="x", padx=20, pady=(0, 15))
+        
+        ctk.CTkLabel(smtp_card, text="App password", anchor="w", 
+                    font=ctk.CTkFont(family=FONT_FAMILY, weight="bold"),
+                    text_color=THEME_COLORS['text_dim']).pack(fill="x", padx=20, pady=(0, 5))
+        self.pass_entry = ctk.CTkEntry(smtp_card, show="*", height=35, font=ctk.CTkFont(family=FONT_FAMILY),
+                                      border_color=THEME_COLORS['primary'])
+        self.pass_entry.insert(0, self.app.email_automation.sender_password or "")
+        self.pass_entry.pack(fill="x", padx=20, pady=(0, 20))
+
+        fac_card=sections["Subjects"]
+        ctk.CTkLabel(fac_card, text="Subjects and faculty", 
+                    font=ctk.CTkFont(family=FONT_FAMILY, size=18, weight="bold"),
+                    text_color=THEME_COLORS['primary']).pack(anchor="w", padx=20, pady=(20, 10))
+        
+        ctk.CTkLabel(fac_card, text="Each subject has its own roster and an optional report recipient.", 
+                    text_color=THEME_COLORS['text_dim'], font=ctk.CTkFont(family=FONT_FAMILY)).pack(anchor="w", padx=20, pady=(0, 15))
+
+        # Add New Subject Bar
+        add_card = ctk.CTkFrame(fac_card, fg_color=THEME_COLORS['background'], corner_radius=14,
+                               border_width=1, border_color=THEME_COLORS['border'])
+        add_card.pack(fill="x", padx=20, pady=(0, 15))
+
+        add_bar = ctk.CTkFrame(add_card, fg_color="transparent")
+        add_bar.pack(fill="x", padx=10, pady=10)
+        add_bar.columnconfigure(0, weight=2)
+        add_bar.columnconfigure(1, weight=3)
+        add_bar.columnconfigure(2, weight=0)
+
+        self.new_sub_entry = ctk.CTkEntry(add_bar, placeholder_text="Subject name", height=36,
+                                          font=ctk.CTkFont(family=FONT_FAMILY), border_color=THEME_COLORS['primary'])
+        self.new_sub_entry.grid(row=0, column=0, padx=(0, 8), sticky="ew")
+
+        self.new_email_entry = ctk.CTkEntry(add_bar, placeholder_text="Faculty Email (optional)", height=36,
+                                            font=ctk.CTkFont(family=FONT_FAMILY), border_color=THEME_COLORS['primary'])
+        self.new_email_entry.grid(row=0, column=1, padx=(0, 8), sticky="ew")
+
+        saved_emails = self.app.settings_manager.get("faculty_emails")
+        if not saved_emails or not isinstance(saved_emails, dict):
+            saved_emails = {sub: "" for sub in get_all_subjects()}
+        self.current_subjects = dict(saved_emails)
+        self.fac_entries = {}
+
+        self.subject_list_frame = ctk.CTkFrame(fac_card, fg_color="transparent")
+        self.subject_list_frame.pack(fill="x", padx=20, pady=(0, 20))
+
+        add_btn = ctk.CTkButton(add_bar, text="Add subject", command=self.add_subject, height=36,
+                                font=ctk.CTkFont(family=FONT_FAMILY, weight="bold"),
+                                fg_color=THEME_COLORS['primary'], hover_color=THEME_COLORS['primary_dark'],
+                                text_color="white")
+        add_btn.grid(row=0, column=2, sticky="e")
+
+        self.render_subject_rows()
+
+    def render_subject_rows(self):
+        for sub, entry in list(self.fac_entries.items()):
+            try:
+                if entry.winfo_exists():
+                    self.current_subjects[sub] = entry.get().strip()
+            except Exception:
+                pass
+        
+        for child in self.subject_list_frame.winfo_children():
+            child.destroy()
+        self.fac_entries.clear()
+
+        if not self.current_subjects:
+            empty_lbl = ctk.CTkLabel(self.subject_list_frame, 
+                                    text="No subjects configured. Add a subject above to get started.",
+                                    text_color=THEME_COLORS['text_dim'],
+                                    font=ctk.CTkFont(family=FONT_FAMILY, slant="italic"))
+            empty_lbl.pack(pady=15)
+            return
+
+        self.subject_list_frame.columnconfigure(0, weight=0, minsize=140)
+        self.subject_list_frame.columnconfigure(1, weight=1)
+        self.subject_list_frame.columnconfigure(2, weight=0)
+
+        for i, (sub, email_val) in enumerate(sorted(self.current_subjects.items())):
+            ctk.CTkLabel(self.subject_list_frame, text=f"{sub}", anchor="w",
+                        font=ctk.CTkFont(family=FONT_FAMILY, weight="bold", size=13),
+                        text_color=THEME_COLORS['primary']).grid(row=i, column=0, padx=(0, 10), pady=6, sticky="w")
+            
+            entry = ctk.CTkEntry(self.subject_list_frame, placeholder_text="faculty@example.com", height=35,
+                                font=ctk.CTkFont(family=FONT_FAMILY), border_color=THEME_COLORS['primary'])
+            if email_val:
+                entry.insert(0, email_val)
+            entry.grid(row=i, column=1, padx=(0, 10), pady=6, sticky="ew")
+            self.fac_entries[sub] = entry
+
+            rm_btn = ctk.CTkButton(self.subject_list_frame, text="Remove", width=84, height=36,
+                                  fg_color="white", hover_color="#FCE6DF",
+                                  text_color=THEME_COLORS["danger"], font=ctk.CTkFont(size=13),
+                                  border_width=0,
+                                  command=lambda s=sub: self.remove_subject(s))
+            rm_btn.grid(row=i, column=2, pady=6, sticky="e")
+
+    def add_subject(self):
+        sub_name = self.new_sub_entry.get().strip() if self.new_sub_entry else ""
+        if not sub_name:
+            messagebox.showwarning("Empty Subject", "Please enter a subject name.")
+            return
+        sub_clean = "".join(c for c in sub_name if c.isalnum() or c in (' ', '_', '-')).strip()
+        if not sub_clean:
+            messagebox.showwarning("Invalid Name", "Subject name must contain alphanumeric characters.")
+            return
+        if sub_clean in self.current_subjects:
+            messagebox.showwarning("Duplicate Subject", f"Subject '{sub_clean}' already exists.")
+            return
+        
+        email_val = self.new_email_entry.get().strip() if self.new_email_entry else ""
+        self.current_subjects[sub_clean] = email_val
+        self.new_sub_entry.delete(0, 'end')
+        self.new_email_entry.delete(0, 'end')
+        self.render_subject_rows()
+
+    def remove_subject(self, target_sub):
+        if messagebox.askyesno("Remove Subject", f"Are you sure you want to remove '{target_sub}'?"):
+            for sub, entry in list(self.fac_entries.items()):
+                try:
+                    if entry.winfo_exists():
+                        self.current_subjects[sub] = entry.get().strip()
+                except Exception:
+                    pass
+            self.current_subjects.pop(target_sub, None)
+            self.fac_entries.pop(target_sub, None)
+            self.render_subject_rows()
+
+    def estimate_match(self):
+        path = filedialog.askopenfilename(filetypes=[("Labelled scores", "*.csv")])
+        if not path:
+            return
+        try:
+            cutoff = calibrate(path)
+        except (OSError, ValueError) as exc:
+            messagebox.showerror("Calibration", str(exc))
+            return
+        entry = self.cutoffs["match"]
+        entry.delete(0, "end")
+        entry.insert(0, str(cutoff))
+        messagebox.showinfo("Calibration", f"Estimated match threshold: {cutoff}. "
+                            "Check review, strong and margin values before saving.")
+
+    def save_settings(self):
+        try:
+            policy = Policy(**{key: float(entry.get()) for key, entry in self.cutoffs.items()})
+            analysis = int(self.analysis_interval.get())
+            duration = int(self.duration.get())
+            if not 1 <= analysis <= duration <= 1440:
+                raise ValueError("Use positive intervals up to the lecture duration (maximum 1440 minutes).")
+            sources = self.original_sources if self.sources_hidden else self.sources.get("1.0", "end").strip()
+            zones = self.zones.get("1.0", "end").strip()
+            parse_zones(zones, len(parse_sources(sources)))
+            values = dict(
+                recognition_policy=asdict(policy), email_enabled=self.email_checkbox.get() == 1,
+                analysis_interval=analysis, duration=duration, sources=sources, zones=zones,
+                mode=self.mode.get(), retry_mirror=bool(self.retry_mirror.get()))
+            sender = self.email_entry.get().strip()
+            password = self.pass_entry.get().strip()
+            if values["email_enabled"] and (not password or not re.fullmatch(r"[^@\s,;]+@[^@\s,;]+", sender)):
+                raise ValueError("Enter a sender email and app password before enabling email.")
+            fac_map = {}
+            for sub in list(self.current_subjects.keys()):
+                entry = self.fac_entries.get(sub)
+                if entry and entry.winfo_exists():
+                    fac_map[sub] = entry.get().strip()
+                else:
+                    fac_map[sub] = self.current_subjects.get(sub, "")
+            for subject, recipient in fac_map.items():
+                if recipient and not re.fullmatch(r"[^@\s,;]+@[^@\s,;]+", recipient):
+                    raise ValueError(f"Check the faculty email for {subject}.")
+            values.update(faculty_emails=fac_map, subjects_configured=True,
+                          sender_email=sender, sender_password=password)
+            self.app.settings_manager.update(values)
+            self.app.email_automation.sender_email = sender
+            self.app.email_automation.sender_password = password
+            config.TIMETABLE = fac_map
+
+            if hasattr(self.app, 'live_capture_tab') and hasattr(self.app.live_capture_tab, 'subject_dropdown') and self.app.live_capture_tab.subject_dropdown and self.app.live_capture_tab.subject_dropdown.winfo_exists():
+                sub_list = [SELECT_SUBJECT_PLACEHOLDER] + list(fac_map.keys())
+                self.app.live_capture_tab.subject_dropdown.configure(values=sub_list)
+                if hasattr(self.app, 'subject_var') and self.app.subject_var:
+                    if self.app.subject_var.get() not in sub_list:
+                        self.app.subject_var.set(SELECT_SUBJECT_PLACEHOLDER)
+            
+            messagebox.showinfo("Success", "Settings saved.")
+            logger.info("Settings saved successfully")
+        except ValueError as exc:
+            messagebox.showerror("Check intervals and recognition thresholds", str(exc))
+        except Exception as e:
+            logger.error(f"Settings save error: {e}")
+            messagebox.showerror("Error", f"Could not save settings. {str(e)}")

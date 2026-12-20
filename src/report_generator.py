@@ -1,0 +1,378 @@
+#!/usr/bin/env python3
+"""
+Report Generation Module
+Generate faculty review documents and separate technical scores.
+"""
+
+import os
+import csv
+from io import BytesIO
+from core.history import History
+from docx.oxml import OxmlElement
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from datetime import datetime
+from docx import Document
+from docx.shared import Inches, Pt, RGBColor
+from docx.enum.text import WD_ALIGN_PARAGRAPH
+import logging
+from config import *
+
+logger = logging.getLogger(__name__)
+
+
+class ReportGenerator:
+    """Attendance report banane wali class"""
+    
+    def __init__(self):
+        pass
+    
+    def _format_student_name(self, student_id):
+        """Student ID ko dhang se format karte hai"""
+        try:
+            parts = student_id.split('_')
+            if len(parts) >= 2:
+                roll_no = parts[0]
+                name = ' '.join(parts[1:]) 
+                return f"Roll No: {roll_no}, Name: {name}"
+            else:
+                return student_id
+        except Exception as e:
+            return student_id
+    
+    def lecture_report(self, lecture, end):
+        """Return the faculty attachments. Keep similarity scores local."""
+        if not lecture.captures:
+            raise ValueError("No captures available for this report.")
+        results = lecture.results()
+        counts = lecture.counts()
+        total = len(lecture.checkpoints())
+        now = datetime.now()
+        if not lecture.subject or any(ch in lecture.subject for ch in '/\\:*?"<>|'):
+            raise ValueError("The subject contains invalid filename characters.")
+        title = lecture.subject + (" - " + lecture.term if lecture.term else "")
+        base = f"{title}_{now:%Y%m%d_%H%M%S_%f}"
+        directory = Path(REPORTS_DIR)
+        scores = directory / "scores"
+        scores.mkdir(parents=True, exist_ok=True)
+        doc = Document()
+        section = doc.sections[0]
+        section.left_margin = section.right_margin = Inches(.7)
+        section.top_margin = section.bottom_margin = Inches(.65)
+        doc.styles["Normal"].font.size = Pt(10)
+        doc.styles["Normal"].paragraph_format.space_after = Pt(3)
+        section.footer.paragraphs[0].text = f"{title}   |   {lecture.day}   |   Faculty review"
+        doc.add_heading(title + " | Faculty review", 0)
+        doc.add_paragraph(f"{lecture.day}    {lecture.start} - {end}    {total} checkpoints")
+        if lecture.recovered:
+            doc.add_paragraph("Recovered from saved checkpoints. The end time is the last saved capture. "
+                              "Check for missing observations before recording attendance.")
+        summary = "   ".join(f"{label}: {list(results.values()).count(label)}"
+                             for label in ("Present", "Review", "Not detected"))
+        doc.add_paragraph(summary)
+        doc.add_paragraph("Each checkpoint counts once across cameras. Verify unresolved "
+                          "cases against the numbered photos before entering attendance in ERP.")
+        for checkpoint, missing in lecture.missing.items():
+            doc.add_paragraph(f"Checkpoint {checkpoint} | Missing cameras: {missing}")
+        table = doc.add_table(rows=1, cols=3)
+        table.style = "Light Grid Accent 1"
+        table.autofit = False
+        for column, width in zip(table.columns, (4.0, 1.25, 1.5)):
+            column.width = Inches(width)
+        table.rows[0]._tr.get_or_add_trPr().append(OxmlElement("w:tblHeader"))
+        for cell, column in zip(table.rows[0].cells, table.columns):
+            cell.width = column.width
+        for cell, heading in zip(table.rows[0].cells, ("Division / roll and name", "Observations", "Status")):
+            cell.text = heading
+        for student, status in results.items():
+            cells = table.add_row().cells
+            cells[0].text = lecture.label(student)
+            cells[1].text = f"{counts[student]}/{total}"
+            cells[2].text = status
+
+        for index, capture in enumerate(lecture.captures, 1):
+            doc.add_page_break()
+            doc.add_heading(f"Checkpoint {capture.checkpoint or index} | Camera {capture.camera} | {capture.time}", 1)
+            doc.add_picture(BytesIO(capture.image), width=Inches(6))
+            warnings = capture.metrics.get("warnings", [])
+            if warnings:
+                doc.add_paragraph("Camera checks  |  " + ", ".join(warnings))
+            if not capture.detections:
+                doc.add_paragraph("No faces detected. Check the image manually.")
+            flagged = [str(i) for i, f in enumerate(capture.detections, 1) if f.flagged]
+            if flagged:
+                doc.add_heading("Check possible photo or screen presentations", 2)
+                doc.add_paragraph("Face numbers " + ", ".join(flagged) +
+                                  ". Verify in person. Screening can make errors and does not decide attendance.")
+            if capture.metrics.get("screening") == "Unavailable":
+                doc.add_paragraph("Photo screening was unavailable.")
+            unresolved = []
+            confirmed = []
+            for number, face in enumerate(capture.detections, 1):
+                if face.student and results.get(face.student) == "Present" and face.decision in (
+                        "strong", "probable", "adaptive"):
+                    confirmed.append(f"{number} / {lecture.label(face.student)}")
+                else:
+                    candidate = lecture.label(face.student) if face.student else "Unidentified"
+                    unresolved.append(f"{number}. {candidate} ({face.decision})")
+            if unresolved:
+                doc.add_heading("Check these face numbers", 2)
+                doc.add_paragraph("    |    ".join(unresolved))
+            if confirmed:
+                doc.add_heading("Face number / student", 2)
+                doc.add_paragraph("    |    ".join(confirmed))
+
+        with TemporaryDirectory(dir=directory) as staging:
+            temp = Path(staging)
+            document = temp / (base + ".docx")
+            document_text = temp / (base + ".txt")
+            technical = temp / (base + ".csv")
+            doc.save(document)
+            with document_text.open("w", encoding="utf8") as output:
+                print(title, lecture.day, lecture.start, end, file=output)
+                if lecture.recovered:
+                    print("Recovered checkpoints only. End time is the last saved capture.", file=output)
+                print(summary, file=output)
+                for status in ("Present", "Review", "Not detected"):
+                    print("=" * 60, file=output)
+                    print(status.upper() + " STUDENTS", file=output)
+                    for i, (student, result) in enumerate(results.items(), 1):
+                        if result == status:
+                            print(f"{i}. {counts[student]}/{total}  Name: {lecture.label(student)}",
+                                  file=output)
+            with technical.open("w", newline="", encoding="utf-8-sig") as output:
+                writer = csv.writer(output)
+                writer.writerow(["checkpoint", "camera", "time", "face", "candidate", "score", "decision", "spoof_score", "before_mirror", "estimated_stability"])
+                for i, capture in enumerate(lecture.captures, 1):
+                    for j, face in enumerate(capture.detections, 1):
+                        score = "" if face.decision == "poor quality" else round(face.score, 6)
+                        writer.writerow([capture.checkpoint or i, capture.camera, capture.time, j, lecture.label(face.student) if face.student else "", score, face.decision, face.spoof,
+                                         face.original_score, face.stability])
+            published = []
+            try:
+                for source, destination in ((technical, scores), (document_text, directory),
+                                            (document, directory)):
+                    published.append(source.replace(destination / source.name))
+                History(directory).save(base, lecture, end, now)
+            except Exception:
+                for path in published:
+                    path.unlink(missing_ok=True)
+                raise
+        return [str(directory / document.name), str(directory / document_text.name)]
+
+    def generate_report(self, attendance, emotion_summary, subject, time_start, time_end, report_format='both', image_path=None):
+        """
+        Report generate karne ka function
+        """
+        report_files = []
+        
+        try:
+            # Filename banate hai timestamp ke saath
+            timestamp = datetime.now().strftime(REPORT_TIMESTAMP_FORMAT)
+            base_filename = f"{subject}_{timestamp}"
+            
+            # TXT report chahiye kya?
+            if report_format in ['txt', 'both']:
+                txt_file = self._generate_txt_report(
+                    attendance, emotion_summary, subject,
+                    time_start, time_end, base_filename
+                )
+                if txt_file:
+                    report_files.append(txt_file)
+            
+            # DOCX report chahiye kya?
+            if report_format in ['docx', 'both']:
+                docx_file = self._generate_docx_report(
+                    attendance, emotion_summary, subject,
+                    time_start, time_end, base_filename, image_path
+                )
+                if docx_file:
+                    report_files.append(docx_file)
+            
+            logger.info(f"{len(report_files)} reports ban gayi")
+            return report_files
+            
+        except Exception as e:
+            logger.error(f"Report banane me error aaya: {e}")
+            return []
+    
+    def _generate_txt_report(self, attendance, emotion_summary, subject, time_start, time_end, base_filename):
+        """TXT format report"""
+        try:
+            filepath = os.path.join(REPORTS_DIR, f"{base_filename}.txt")
+            
+            # Data prepare karte hai
+            date_str = datetime.now().strftime("%Y-%m-%d")
+            present = [name for name, status in attendance.items() if status == "Present"]
+            absent = [name for name, status in attendance.items() if status == "Absent"]
+            total = len(attendance)
+            attendance_rate = (len(present) / total * 100) if total > 0 else 0
+            
+            # Likhte hai file me
+            with open(filepath, 'w', encoding='utf-8') as f:
+                f.write("=" * 70 + "\n")
+                f.write(f"ATTENDANCE REPORT\n")
+                f.write("=" * 70 + "\n\n")
+                
+                f.write(f"Subject: {subject}\n")
+                f.write(f"Date: {date_str}\n")
+                f.write(f"Time: {time_start} – {time_end}\n\n")
+                
+                f.write("-" * 70 + "\n")
+                f.write("ATTENDANCE SUMMARY\n")
+                f.write("-" * 70 + "\n\n")
+                
+                f.write(f"Total Students: {total}\n")
+                f.write(f"Present: {len(present)}\n")
+                f.write(f"Absent: {len(absent)}\n")
+                f.write(f"Attendance Rate: {attendance_rate:.1f}%\n\n")
+                
+                f.write("-" * 70 + "\n")
+                f.write("PRESENT STUDENTS\n")
+                f.write("-" * 70 + "\n\n")
+                
+                if present:
+                    for i, name in enumerate(sorted(present), 1):
+                        formatted_name = self._format_student_name(name)
+                        f.write(f"{i}. {formatted_name}\n")
+                else:
+                    f.write("Koi nahi aaya (No students present)\n")
+                
+                f.write("\n")
+                f.write("-" * 70 + "\n")
+                f.write("ABSENT STUDENTS\n")
+                f.write("-" * 70 + "\n\n")
+                
+                if absent:
+                    for i, name in enumerate(sorted(absent), 1):
+                        formatted_name = self._format_student_name(name)
+                        f.write(f"{i}. {formatted_name}\n")
+                else:
+                    f.write("Sab present hai (No students absent)\n")
+                
+                # Emotion summary
+                f.write("\n")
+                f.write("-" * 70 + "\n")
+                f.write("CLASS EMOTION SUMMARY\n")
+                f.write("-" * 70 + "\n\n")
+                
+                if emotion_summary and len(emotion_summary) > 0:
+                    for emotion, percentage in emotion_summary.items():
+                        bar = "█" * int(percentage / 5)
+                        f.write(f"{emotion:12} {percentage:5.1f}%  {bar}\n")
+                else:
+                    f.write("Data nahi hai (manual upload)\n")
+                
+                f.write("\n")
+                f.write("=" * 70 + "\n")
+                f.write(f"Generated on: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n")
+                f.write("Smart System by Om Bhamare\n")
+                f.write("=" * 70 + "\n")
+            
+            logger.info(f"TXT report ban gayi: {filepath}")
+            return filepath
+            
+        except Exception as e:
+            logger.error(f"TXT report error: {e}")
+            return None
+    
+    def _generate_docx_report(self, attendance, emotion_summary, subject, time_start, time_end, base_filename, image_path=None):
+        """DOCX format report"""
+        try:
+            filepath = os.path.join(REPORTS_DIR, f"{base_filename}.docx")
+            
+            # Document create karte hai
+            doc = Document()
+            
+            # Font set karte hai
+            style = doc.styles['Normal']
+            font = style.font
+            font.name = 'Calibri'
+            font.size = Pt(11)
+            
+            # Title
+            title = doc.add_heading('Attendance Report', 0)
+            title.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            
+            # Metadata
+            date_str = datetime.now().strftime("%Y-%m-%d")
+            metadata = doc.add_paragraph()
+            metadata.add_run(f"Subject: ").bold = True
+            metadata.add_run(f"{subject}\n")
+            metadata.add_run(f"Date: ").bold = True
+            metadata.add_run(f"{date_str}\n")
+            metadata.add_run(f"Time: ").bold = True
+            metadata.add_run(f"{time_start} – {time_end}")
+            
+            # Class Photo agar hai toh
+            if image_path and os.path.exists(image_path):
+                doc.add_heading('Class Capture', 1)
+                try:
+                    doc.add_picture(image_path, width=Inches(6.0))
+                except Exception as e:
+                    logger.warning(f"Photo add nahi kar paye: {e}")
+            
+            # Summary
+            doc.add_heading('Attendance Summary', 1)
+            
+            present = [name for name, status in attendance.items() if status == "Present"]
+            absent = [name for name, status in attendance.items() if status == "Absent"]
+            total = len(attendance)
+            attendance_rate = (len(present) / total * 100) if total > 0 else 0
+            
+            # Summary table
+            table = doc.add_table(rows=4, cols=2)
+            table.style = 'Light Grid Accent 1'
+            
+            table.rows[0].cells[0].text = 'Total Students'
+            table.rows[0].cells[1].text = str(total)
+            table.rows[1].cells[0].text = 'Present'
+            table.rows[1].cells[1].text = str(len(present))
+            table.rows[2].cells[0].text = 'Absent'
+            table.rows[2].cells[1].text = str(len(absent))
+            table.rows[3].cells[0].text = 'Attendance Rate'
+            table.rows[3].cells[1].text = f"{attendance_rate:.1f}%"
+            
+            # Present students
+            doc.add_heading('Present Students', 1)
+            if present:
+                for i, name in enumerate(sorted(present), 1):
+                    formatted_name = self._format_student_name(name)
+                    doc.add_paragraph(f"{i}. {formatted_name}", style='List Number')
+            else:
+                doc.add_paragraph("No students present")
+            
+            # Absent students
+            doc.add_heading('Absent Students', 1)
+            if absent:
+                for i, name in enumerate(sorted(absent), 1):
+                    formatted_name = self._format_student_name(name)
+                    doc.add_paragraph(f"{i}. {formatted_name}", style='List Number')
+            else:
+                doc.add_paragraph("No students absent")
+            
+            # Emotion summary
+            doc.add_heading('Class Emotion Summary', 1)
+            if emotion_summary and len(emotion_summary) > 0:
+                for emotion, percentage in emotion_summary.items():
+                    p = doc.add_paragraph()
+                    p.add_run(f"{emotion}: ").bold = True
+                    p.add_run(f"{percentage:.1f}%")
+            else:
+                doc.add_paragraph("Data nahi hai (manual upload)")
+            
+            # Footer
+            doc.add_paragraph()
+            footer = doc.add_paragraph()
+            footer.add_run(f"Generated on: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n").italic = True
+            footer.add_run("Smart System by Om Bhamare").italic = True
+            footer.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            
+            # Save document
+            doc.save(filepath)
+            logger.info(f"DOCX report ban gayi: {filepath}")
+            return filepath
+            
+        except Exception as e:
+            logger.error(f"DOCX report error: {e}")
+            return None

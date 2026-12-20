@@ -1,0 +1,184 @@
+from datetime import datetime
+from ui import font, heading, line, quiet, BLUE, INK, RUST, WASH, LINE, MUTED
+import customtkinter as ctk
+from tkinter import messagebox
+from tabs.insights import Insights
+
+
+class DashboardTab:
+    def __init__(self, app):
+        self.app = app
+
+    def recover(self, key, button):
+        tab = self.app.live_capture_tab
+        if tab.busy:
+            return
+        button.configure(text="Saving...", state="disabled")
+        tab.busy = True
+
+        def export():
+            lecture = self.app.history.recover(key)
+            self.app.report_generator.lecture_report(lecture, lecture.captures[-1].time)
+            return (lecture.subject,)
+
+        def complete(subject):
+            tab.busy = False
+            self.app.show_dashboard()
+            messagebox.showinfo("Report recovered", f"{subject} saved in Reports. No email was sent.")
+
+        def failed(error):
+            tab.busy = False
+            button.configure(text="Save report", state="normal")
+            messagebox.showerror("Recovery failed", error)
+
+        tab.run_job(export, complete, failed)
+
+    def render(self, container):
+        (present, sessions, review), rows = self.app.history.dashboard(include_keys=True)
+        enrolled = len(self.app.face_recognition.get_all_students())
+        page = ctk.CTkFrame(container, fg_color="transparent")
+        page.pack(fill="both", expand=True, padx=32, pady=(26,18))
+        header = ctk.CTkFrame(page, fg_color="transparent")
+        header.pack(fill="x", pady=(0,22))
+        left = ctk.CTkFrame(header, fg_color="transparent")
+        left.pack(side="left")
+        ctk.CTkLabel(left, text=datetime.now().strftime("%A, %d %B %Y"), font=font(14),
+                     height=22,text_color=MUTED).pack(anchor="w")
+        heading(left,"Lectures").pack(anchor="w")
+        ctk.CTkButton(header,text="+   New lecture",height=45,width=155,font=font(15,True),
+                      command=self.app.show_live_capture).pack(side="right")
+        if rows:
+            quiet(header,"Analysis",self.open_analysis,height=45,width=145).pack(side="right",padx=10)
+        unfinished = self.app.history.unfinished()
+        if unfinished:
+            row=ctk.CTkFrame(page,fg_color="#FFE8C4",corner_radius=14)
+            row.pack(fill="x",pady=(0,14))
+            ctk.CTkLabel(row,text="Interrupted lectures",font=font(14,True),text_color=RUST).pack(side="left",padx=12)
+            choices = {f"{i}.  {datetime.fromisoformat(ts):%d %b, %H:%M}   /   {count} checkpoints":key
+                       for i,(key,ts,count) in enumerate(unfinished,1)}
+            select = ctk.CTkOptionMenu(row, values=list(choices), width=250, height=34,fg_color="white",
+                                       text_color=INK,button_color="white",button_hover_color=WASH)
+            select.pack(side="left",padx=6)
+            button=ctk.CTkButton(row,text="Save report",width=115,height=34)
+            button.configure(command=lambda:self.recover(choices[select.get()],button))
+            button.pack(side="right",padx=8,pady=6)
+        if not rows:
+            self.first_lecture(page,enrolled)
+            return
+        tools = ctk.CTkFrame(page, fg_color="transparent")
+        tools.pack(fill="x", pady=(0, 4))
+        search = ctk.CTkEntry(tools, placeholder_text="Search subject or date (YYYY-MM-DD)", height=40)
+        search.pack(side="left", fill="x", expand=True, padx=(0, 16))
+        selection = ctk.CTkSegmentedButton(tools, values=["All lectures", "Needs review"],
+                                            height=40, font=font(14, True))
+        selection.pack(side="right")
+        selection.set("All lectures")
+        ledger = ctk.CTkScrollableFrame(page, fg_color="white", corner_radius=0)
+        ledger.pack(fill="both", expand=True)
+        pending = None
+
+        def refresh(offset=0):
+            nonlocal pending
+            pending = None
+            records = self.app.history.find_lectures(search.get().strip(), selection.get()=="Needs review", offset)
+            for widget in ledger.winfo_children():
+                widget.destroy()
+            ledger._parent_canvas.yview_moveto(0)
+            if not records:
+                ctk.CTkLabel(ledger, text="No matching lectures", font=font(17, True)).pack(pady=(70, 4))
+                ctk.CTkLabel(ledger, text="Try another subject or date, or select All lectures.",
+                             text_color=MUTED).pack()
+            previous = None
+            for day, start, subject, points, yes, check, unseen, key in records[:12]:
+                if previous != day:
+                    date = datetime.fromisoformat(day)
+                    age = (datetime.now().date() - date.date()).days
+                    caption = {0:"Today", 1:"Yesterday"}.get(age, date.strftime("%A"))
+                    stamp = date.strftime("%d %b" if date.year==datetime.now().year else "%d %b %Y")
+                    ctk.CTkLabel(ledger, text=f"{caption}   ·   {stamp}", font=font(13, True),
+                                 text_color=MUTED).pack(anchor="w", padx=9, pady=(15, 3))
+                    previous = day
+                detail = f"{start[:5]}   ·   {points} checkpoint" + ("s" if points!=1 else "")
+                self.item(ledger, subject, detail, lambda k=key:self.open_analysis(k),
+                          counts=(yes, check+unseen))
+            if offset or len(records)>12:
+                pager = ctk.CTkFrame(ledger, fg_color="transparent")
+                pager.pack(fill="x", pady=12)
+                if offset:
+                    quiet(pager, "Newer lectures", lambda:refresh(offset-12), height=38).pack(side="left")
+                if len(records)>12:
+                    quiet(pager, "Older lectures", lambda:refresh(offset+12), height=38).pack(side="right")
+
+        def changed(event):
+            nonlocal pending
+            if pending:
+                search.after_cancel(pending)
+            pending = search.after(175, refresh)
+
+        search.bind("<KeyRelease>", changed)
+        selection.configure(command=changed)
+        refresh()
+
+    def open_analysis(self, key=None):
+        Insights(self.app, key)
+
+    def item(self, parent, title, detail, command, glyph=None, counts=None):
+        bg = "white" if counts else "#F5F7FB"
+        row = ctk.CTkFrame(parent, fg_color=bg, corner_radius=16, cursor="hand2")
+        row.pack(fill="x", pady=2 if counts else 5)
+        row.columnconfigure(1, weight=1)
+        initials = (title[:2] if len(title.split()) == 1 else "".join(w[0] for w in title.split()[:2])).upper()
+        icon = ctk.CTkLabel(row, text=glyph or initials, width=42, height=42, corner_radius=14,
+                            text_color=BLUE, fg_color=WASH if counts else "white",
+                            font=font(19, family="Segoe MDL2 Assets") if glyph else font(15, True))
+        icon.grid(row=0, column=0, rowspan=2, padx=(10, 14), pady=10)
+        ctk.CTkLabel(row, text=title, font=font(16, True), height=23, anchor="w", justify="left",
+                     wraplength=245 if counts else 400).grid(row=0, column=1, sticky="sw", pady=(9,0))
+        ctk.CTkLabel(row, text=detail, text_color=MUTED, font=font(13), height=21,
+                     anchor="w").grid(row=1, column=1, sticky="nw", pady=(0,9))
+        if counts:
+            present, unresolved = counts
+            ctk.CTkLabel(row, text=f"{present} / {present+unresolved} present",
+                         font=font(14)).grid(row=0, column=2, rowspan=2, padx=12)
+            ctk.CTkLabel(row, text=f"{unresolved} to review" if unresolved else "All present",
+                         font=font(13, True), width=105, height=29, corner_radius=14,
+                         text_color=RUST if unresolved else "#207354",
+                         fg_color="#FFF3DE" if unresolved else "#E5F6EE").grid(row=0, column=3, rowspan=2)
+        ctk.CTkLabel(row, text="\ue76c", font=font(12, family="Segoe MDL2 Assets"),
+                     text_color=MUTED).grid(row=0, column=4, rowspan=2, padx=16)
+        row._canvas.configure(takefocus=1)
+        row._canvas.bind("<Return>", lambda e:command())
+        row._canvas.bind("<FocusIn>", lambda e:row.configure(fg_color=WASH))
+        row._canvas.bind("<FocusOut>", lambda e:row.configure(fg_color=bg))
+        for widget in [row, *row.winfo_children()]:
+            widget.configure(cursor="hand2")
+            widget.bind("<Enter>", lambda e:row.configure(fg_color="#EFF3FD"))
+            widget.bind("<Leave>", lambda e:row.configure(fg_color=bg))
+            widget.bind("<Button-1>", lambda e:command())
+
+    def first_lecture(self, page, enrolled):
+        pane = ctk.CTkFrame(page, fg_color="transparent", width=555, height=390)
+        pane.place(relx=.5, rely=.56, anchor="center")
+        pane.pack_propagate(False)
+        import tkinter as tk
+        s = pane._get_widget_scaling()
+        art = tk.Canvas(pane, width=round(116*s), height=round(84*s), bg="white", highlightthickness=0)
+        art.pack()
+        art.create_oval(9, 10, 105, 78, fill="#EEF3FF", outline="")
+        art.create_polygon(26,16, 28,9, 35,8, 75,8, 82,10, 82,17, 82,65, 79,72, 72,72,
+                           34,72, 26,71, 26,65, smooth=True, fill="#DDE7FF", outline=BLUE, width=2*s)
+        for y in (24,39,54):
+            art.create_line(22,y,32,y,width=3*s,capstyle="round",fill=BLUE)
+            art.create_line(44,y,67,y,width=3*s,capstyle="round",fill="#8DAAF6")
+        art.create_oval(61,41,99,79,fill=BLUE,outline="white",width=3*s)
+        art.create_line(72,60,78,66,89,54,width=3*s,fill="white",capstyle="round",joinstyle="round")
+        art.scale("all",0,0,s,s)
+        ctk.CTkLabel(pane, text="Set up your first lecture", font=font(22, True)).pack(pady=(8,14))
+        for title, detail, cmd, glyph in [
+            ("Subjects and cameras", "Check the subject list and camera sources for this room.",
+             self.app.show_settings, "\ue713"),
+            ("Enroll students", f"{enrolled} enrolled so far" if enrolled else "Import a class list or add students individually.",
+             self.app.show_enrollment, "\ue8fa"),
+            ("Preview the classroom", "Choose a roster and check the view before taking attendance.",
+             self.app.show_live_capture, "\ue714")]:
+            self.item(pane, title, detail, cmd, glyph)

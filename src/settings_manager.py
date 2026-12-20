@@ -1,0 +1,65 @@
+import json
+import os
+import logging
+
+from pathlib import Path
+from core.protection import encode_setting, decode_setting
+
+SETTINGS_FILE = Path(__file__).resolve().parents[1] / "settings.json"
+
+DEFAULT_SETTINGS = {
+    "analysis_interval": 10,  # Minutes
+    "attendance_interval": 60, # Minutes
+    "email_enabled": False,
+    "theme": "Dark",
+    "faculty_emails": {},
+    "sender_email": "",
+    "sender_password": "",
+}
+
+class SettingsManager:
+    """Settings sambhalne wala class"""
+    
+    def __init__(self):
+        self.settings = DEFAULT_SETTINGS.copy()
+        self.load_settings()
+
+    def load_settings(self):
+        """JSON file se settings uthate hai"""
+        if os.path.exists(SETTINGS_FILE):
+            try:
+                with open(SETTINGS_FILE, 'r') as f:
+                    data = json.load(f)
+                    for key in ("sender_password", "sources"):
+                        if key in data:
+                            data[key] = decode_setting(data[key])
+                    self.settings.update(data)
+            except Exception as e:
+                raise RuntimeError("Could not load settings. Use the original Windows account or restore settings.json.") from e
+
+    def save_settings(self):
+        """Settings ko JSON me save karte hai"""
+        temp = SETTINGS_FILE.with_suffix(".tmp")
+        data = dict(self.settings)
+        for key in ("sender_password", "sources"):
+            if key in data:
+                data[key] = encode_setting(data[key])
+        temp.write_text(json.dumps(data, indent=4), encoding="utf8")
+        temp.replace(SETTINGS_FILE)
+
+    def get(self, key):
+        """Value nikalo"""
+        return self.settings.get(key, DEFAULT_SETTINGS.get(key))
+
+    def set(self, key, value):
+        """Value set karo aur save bhi karo"""
+        self.update({key: value})
+
+    def update(self, values):
+        previous = self.settings
+        self.settings = {**previous, **values}
+        try:
+            self.save_settings()
+        except Exception:
+            self.settings = previous
+            raise

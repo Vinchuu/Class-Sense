@@ -1,0 +1,73 @@
+"""Frame-level measurements and paired evaluation of the same observations."""
+from collections import Counter
+import csv
+import cv2
+import numpy as np
+
+
+def inspect_view(frame, detections):
+    height, width = frame.shape[:2]
+    scale = min(1, 640 / width)
+    small = cv2.resize(frame, (max(1, int(width*scale)), max(1, int(height*scale))),
+                       interpolation=cv2.INTER_AREA)
+    gray = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY)
+    light = round(float(gray.mean()), 1)
+    detail = round(float(cv2.Laplacian(gray, cv2.CV_32F).var()), 1)
+    warnings = []
+    if light < 50:
+        warnings.append("Low light")
+    elif light > 210:
+        warnings.append("Bright")
+    if detail < 25:
+        warnings.append("Low detail")
+    cells = [[0, 0] for _ in range(12)]
+    for face in detections:
+        x, y, r, b = face.box
+        col = max(0, min(3, int(2*(x+r)/width)))
+        row = max(0, min(2, int(1.5*(y+b)/height)))
+        cell = cells[4*row+col]
+        cell[0] += 1
+        cell[1] += int(face.decision != "poor quality")
+    if not detections:
+        warnings.append("No faces")
+    elif sum(c[1] for c in cells) < len(detections)/2:
+        warnings.append("Check face size or focus")
+    return dict(resolution=f"{width} x {height}", light=light, detail=detail, cells=cells,
+                warnings=warnings, flagged=sum(f.flagged for f in detections),
+                checked=sum(f.spoof is not None for f in detections))
+
+
+def coverage(views):
+    totals = [[0, 0] for _ in range(12)]
+    for view in views:
+        for cell, (seen, usable) in zip(totals, view.get("cells", [])):
+            cell[0] += seen
+            cell[1] += usable
+    return totals
+
+
+def compare(rows, labels):
+    """Rejoin independent labels by lecture and internal student key. Ignore any edited prediction columns."""
+    truth = {}
+    with open(labels, encoding="utf-8-sig", newline="") as stream:
+        reader = csv.DictReader(stream)
+        if not {"session", "student", "actual"} <= set(reader.fieldnames or ()):
+            raise ValueError("Use the exported template with session, student and actual.")
+        for i, row in enumerate(reader, 2):
+            key = row["session"], row["student"]
+            value = (row["actual"] or "").strip().lower()
+            if key in truth or value not in ("present", "absent"):
+                raise ValueError(f"Check duplicate or missing Present / Absent label on line {i}.")
+            truth[key] = value == "present"
+    if not rows or set(truth) != {(r[0],r[1]) for r in rows}:
+        raise ValueError("Use every student from this lecture exactly once.")
+    results = []
+    for index in (2,3):
+        counts = Counter((truth[r[0], r[1]], r[index]) for r in rows)
+        tp, fp = counts[True,"Present"], counts[False,"Present"]
+        n = sum(truth.values())
+        def rate(num, den):
+            return f"{num/den:.1%}" if den else "N/A"
+        results.append((rate(tp, tp+fp), rate(tp,n), fp, n-tp,
+                        counts[True,"Review"] + counts[False,"Review"]))
+    return results

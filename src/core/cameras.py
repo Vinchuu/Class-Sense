@@ -1,0 +1,131 @@
+"""Independent camera readers with fresh frames and configurable detection regions."""
+from threading import Event, Lock, Thread
+from time import monotonic
+from urllib.parse import urlsplit
+
+import cv2
+import numpy as np
+
+
+def parse_sources(text):
+    sources = []
+    for value in text.splitlines():
+        value = value.strip()
+        if not value:
+            continue
+        if value.isdecimal():
+            source = int(value)
+        elif urlsplit(value).scheme in ("rtsp", "rtsps", "http", "https") and urlsplit(value).hostname:
+            source = value
+        else:
+            raise ValueError("Enter one USB index or CCTV stream URL per line.")
+        if source in sources:
+            raise ValueError("Each camera must have a different source.")
+        sources.append(source)
+    if not sources:
+        raise ValueError("Configure at least one camera.")
+    return sources
+
+
+def parse_zones(text, count):
+    zones = {}
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        try:
+            camera, x, y, width, height = map(int, line.split(","))
+        except ValueError as exc:
+            raise ValueError("Use camera number, left, top, width, height for each zone.") from exc
+        if not (1 <= camera <= count and 0 <= x < x + width <= 100 and 0 <= y < y + height <= 100):
+            raise ValueError("Check the camera number and keep zones within 0-100 percent.")
+        zones.setdefault(camera, []).append((x, y, width, height))
+    return zones
+
+
+class Camera:
+    def __init__(self, source):
+        self.source = source
+        self.stop = Event()
+        self.lock = Lock()
+        self.latest = None
+        self.updated = 0
+        self.retries = 0
+        self.fps = None
+        self.worker = Thread(target=self.read, daemon=True)
+        self.worker.start()
+
+    def read(self):
+        while not self.stop.is_set():
+            cap = None
+            try:
+                if isinstance(self.source, int):
+                    cap = cv2.VideoCapture(self.source, cv2.CAP_DSHOW)
+                    if not cap.isOpened():
+                        cap.release()
+                        cap = cv2.VideoCapture(self.source)
+                    cap.set(cv2.CAP_PROP_FRAME_WIDTH, 1920)
+                    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 1080)
+                else:
+                    cap = cv2.VideoCapture(self.source, cv2.CAP_FFMPEG, [
+                        cv2.CAP_PROP_OPEN_TIMEOUT_MSEC, 5000, cv2.CAP_PROP_READ_TIMEOUT_MSEC, 5000])
+                while cap.isOpened() and not self.stop.is_set():
+                    ok, frame = cap.read()
+                    if not ok or frame is None:
+                        break
+                    with self.lock:
+                        now = monotonic()
+                        if self.updated and now > self.updated:
+                            rate = 1 / (now - self.updated)
+                            self.fps = rate if self.fps is None else .9 * self.fps + .1 * rate
+                        self.latest = frame
+                        self.updated = now
+            except cv2.error:
+                pass
+            finally:
+                if cap is not None:
+                    cap.release()
+            with self.lock:
+                self.retries += 1
+                self.updated = 0
+                self.latest = None
+                self.fps = None
+            self.stop.wait(3)
+
+    def health(self):
+        with self.lock:
+            return dict(retries=self.retries, fps=round(self.fps,1) if self.fps else None)
+
+    def snapshot(self):
+        with self.lock:
+            return self.latest if monotonic() - self.updated < 3 else None
+
+
+def detect(model, frame, balanced, zones):
+    """Use overlapping tiles for large frames and merge duplicate boxes by overlap."""
+    faces = list(model.get(frame))
+    if not balanced:
+        return faces
+    height, width = frame.shape[:2]
+    if not zones and max(height, width) > 960:
+        zones = [(x, y, 56, 56) for y in (0, 44) for x in (0, 44)]
+    for x, y, w, h in zones:
+        left, top = width*x//100, height*y//100
+        right, bottom = width*(x+w)//100, height*(y+h)//100
+        if min(right-left, bottom-top) < 32:
+            continue
+        for face in model.get(frame[top:bottom, left:right].copy()):
+            # InsightFace 0.2.1 returns immutable named tuples.
+            box = face.bbox + np.array([left, top, left, top])
+            if hasattr(face, "_replace"):
+                face = face._replace(bbox=box, kps=face.kps + [left, top] if face.kps is not None else None)
+            else:
+                face.bbox = box
+                if getattr(face, "kps", None) is not None:
+                    face.kps = face.kps + [left, top]
+            faces.append(face)
+    if not faces:
+        return []
+    boxes = np.array([f.bbox for f in faces], dtype=np.float32)
+    boxes[:, 2:] -= boxes[:, :2]
+    kept = cv2.dnn.NMSBoxes(boxes.tolist(), [float(f.det_score) for f in faces], 0.0, .4)
+    return [faces[i] for i in np.asarray(kept).flatten()]

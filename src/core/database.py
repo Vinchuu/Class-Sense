@@ -1,0 +1,185 @@
+"""
+Database Module for storing face embeddings.
+Uses pickle for simple, efficient storage.
+"""
+import pickle
+import numpy as np
+from pathlib import Path
+from typing import Dict, Optional
+
+class FaceDatabase:
+    """Pickle-based face embedding database supporting multiple embeddings per identity."""
+    
+    MAX_EMBEDDINGS_PER_IDENTITY = 20
+
+    def __init__(self, db_path="database/students.pkl"):
+        """
+        Initialize database.
+        
+        Args:
+            db_path: Path to pickle database file
+        """
+        self.db_path = Path(db_path)
+        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        self.data: Dict[str, list] = {}  # student_key -> list[np.ndarray]
+        self.load_database()
+    
+    def load_database(self):
+        """Load database from pickle file."""
+        if self.db_path.exists():
+            try:
+                with open(self.db_path, 'rb') as f:
+                    loaded = pickle.load(f)
+                    # Convert single numpy arrays to list if coming from legacy db
+                    self.data = {}
+                    for key, val in loaded.items():
+                        if isinstance(val, list):
+                            self.data[key] = val
+                        elif isinstance(val, np.ndarray):
+                            self.data[key] = [val]
+                        else:
+                            self.data[key] = []
+                print(f"Loaded database with {len(self.data)} students")
+            except Exception as e:
+                print(f"Error loading database: {e}")
+                self.data = {}
+        else:
+            self.data = {}
+            print("Creating new database")
+    
+    def save_database(self):
+        """Save database to pickle file."""
+        try:
+            with open(self.db_path, 'wb') as f:
+                pickle.dump(self.data, f)
+            print(f"Saved database with {len(self.data)} students")
+        except Exception as e:
+            print(f"Error saving database: {e}")
+            raise
+
+    @staticmethod
+    def _normalize(emb: np.ndarray) -> np.ndarray:
+        norm = np.linalg.norm(emb)
+        if norm == 0:
+            return emb
+        return emb / norm
+
+    def add_embedding(self, student_key: str, embedding: np.ndarray):
+        """
+        Add one normalized embedding sample for a student identity.
+        Caps stored list size at MAX_EMBEDDINGS_PER_IDENTITY.
+        """
+        if not isinstance(embedding, np.ndarray):
+            embedding = np.array(embedding)
+        embedding = self._normalize(embedding.astype(np.float32))
+
+        self.data.setdefault(student_key, [])
+        self.data[student_key].append(embedding)
+
+        if len(self.data[student_key]) > self.MAX_EMBEDDINGS_PER_IDENTITY:
+            self.data[student_key] = self.data[student_key][-self.MAX_EMBEDDINGS_PER_IDENTITY:]
+
+    def add_student(self, name: str, roll: str, embedding: np.ndarray):
+        """
+        Add or update a student embedding in the database.
+        
+        Args:
+            name: Student name
+            roll: Student roll number
+            embedding: Face embedding vector (normalized)
+        """
+        key = f"{roll}_{name}" if roll else name
+        self.add_embedding(key, embedding)
+        print(f"Added/Updated student sample for: {key}")
+
+    def _scores(self, probes, roster, top_k, peaks=None):
+        probes = np.asarray(probes, dtype=np.float32)
+        normalized = probes / np.maximum(np.linalg.norm(probes, axis=1, keepdims=True), 1e-12)
+        grouped = {}
+        for key in self.data if roster is None else roster:
+            samples = self.data.get(key)
+            if samples:
+                grouped.setdefault(len(samples), []).append(key)
+        names = []
+        averages = []
+        for size, keys in grouped.items():
+            references = np.asarray([self.data[key] for key in keys], dtype=np.float32)
+            scores = normalized @ references.reshape(-1, references.shape[-1]).T
+            scores = scores.reshape(len(probes), len(keys), size)
+            if peaks is not None:
+                peaks.append(float(scores[-1].max()))
+            scores.sort(axis=2)
+            averages.append(scores[:, :, -top_k:].mean(axis=2))
+            names.extend(keys)
+        return names, np.hstack(averages) if averages else np.empty((len(probes), 0))
+
+    def rank_batch(self, probes, roster=None, top_k=3, *, limit=None):
+        """Preserve stable tie order and avoid building unused candidate tuples."""
+        if not len(probes):
+            return []
+        names, scores = self._scores(probes, roster, top_k)
+        order = np.argsort(-scores, axis=1, kind="stable")[:, :limit]
+        return [list(zip([names[i] for i in indices], row[indices].tolist()))
+                for row, indices in zip(scores, order.tolist())]
+
+    def enrollment_matches(self, probes):
+        """Share the gallery pass for exact-photo detection and identity consensus."""
+        peaks = []
+        names, scores = self._scores(probes, None, 3, peaks)
+        order = np.argsort(-scores, axis=1, kind="stable")[:, :2]
+        rankings = [[(names[i],float(row[i])) for i in indices] for row,indices in zip(scores,order)]
+        return rankings, max(peaks,default=0.)
+
+    def candidates(self, probes, roster=None):
+        # Policy only consumes the winner and runner-up for its margin check.
+        return self.rank_batch(probes, roster, limit=2)
+
+    def best_match(self, probe_embedding, top_k=3, roster=None):
+        return self.rank_batch([probe_embedding], roster, top_k)[0]
+
+    def get_student(self, roll: str, name: str) -> Optional[list]:
+        """Get student embeddings list."""
+        key = f"{roll}_{name}" if roll else name
+        return self.data.get(key)
+    
+    def get_all_students(self) -> Dict[str, list]:
+        """
+        Get all enrolled students dictionary.
+        
+        Returns:
+            Dictionary mapping student keys to list of embeddings
+        """
+        return self.data.copy()
+    
+    def delete_student(self, roll: str, name: str) -> bool:
+        """Delete student from database."""
+        key = f"{roll}_{name}" if roll else name
+        if key in self.data:
+            del self.data[key]
+            print(f"Deleted student: {key}")
+            return True
+        return False
+    
+    def get_student_count(self) -> int:
+        """Get total number of enrolled students."""
+        return len(self.data)
+    
+    def search_by_key(self, key: str) -> Optional[list]:
+        """Search student embeddings by full key."""
+        return self.data.get(key)
+    
+    def remove_student(self, student_key: str) -> bool:
+        """Remove student using full key."""
+        if student_key in self.data:
+            del self.data[student_key]
+            print(f"Removed student: {student_key}")
+            return True
+        return False
+
+    def clear(self):
+        """Clear all student records from database."""
+        self.data.clear()
+        self.save_database()
+        print("Cleared database")
+
+

@@ -1,0 +1,154 @@
+{
+  "portraits": 10,
+  "skipped": 1,
+  "recognition": {
+    "clean": {
+      "original": {
+        "n": 10,
+        "supported": 10,
+        "wrong": 0,
+        "mean": 0.5594
+      },
+      "two_view": {
+        "n": 10,
+        "supported": 10,
+        "wrong": 0,
+        "mean": 0.5665
+      },
+      "selective": {
+        "n": 10,
+        "supported": 10,
+        "wrong": 0,
+        "mean": 0.5594
+      }
+    },
+    "overall": {
+      "original": {
+        "n": 200,
+        "supported": 87,
+        "wrong": 0,
+        "mean": 0.4467
+      },
+      "two_view": {
+        "n": 200,
+        "supported": 90,
+        "wrong": 0,
+        "mean": 0.4511
+      },
+      "selective": {
+        "n": 200,
+        "supported": 90,
+        "wrong": 0,
+        "mean": 0.4469
+      }
+    },
+    "small": {
+      "original": {
+        "n": 50,
+        "supported": 9,
+        "wrong": 0,
+        "mean": 0.3569
+      },
+      "two_view": {
+        "n": 50,
+        "supported": 8,
+        "wrong": 0,
+        "mean": 0.3597
+      },
+      "selective": {
+        "n": 50,
+        "supported": 9,
+        "wrong": 0,
+        "mean": 0.3569
+      }
+    },
+    "blur": {
+      "original": {
+        "n": 40,
+        "supported": 11,
+        "wrong": 0,
+        "mean": 0.423
+      },
+      "two_view": {
+        "n": 40,
+        "supported": 11,
+        "wrong": 0,
+        "mean": 0.4245
+      },
+      "selective": {
+        "n": 40,
+        "supported": 11,
+        "wrong": 0,
+        "mean": 0.423
+      }
+    },
+    "exposure": {
+      "original": {
+        "n": 40,
+        "supported": 36,
+        "wrong": 0,
+        "mean": 0.5417
+      },
+      "two_view": {
+        "n": 40,
+        "supported": 36,
+        "wrong": 0,
+        "mean": 0.5467
+      },
+      "selective": {
+        "n": 40,
+        "supported": 36,
+        "wrong": 0,
+        "mean": 0.5417
+      }
+    },
+    "noise": {
+      "original": {
+        "n": 30,
+        "supported": 15,
+        "wrong": 0,
+        "mean": 0.4854
+      },
+      "two_view": {
+        "n": 30,
+        "supported": 17,
+        "wrong": 0,
+        "mean": 0.4932
+      },
+      "selective": {
+        "n": 30,
+        "supported": 16,
+        "wrong": 0,
+        "mean": 0.4862
+      }
+    },
+    "jpeg": {
+      "original": {
+        "n": 30,
+        "supported": 6,
+        "wrong": 0,
+        "mean": 0.425
+      },
+      "two_view": {
+        "n": 30,
+        "supported": 8,
+        "wrong": 0,
+        "mean": 0.4306
+      },
+      "selective": {
+        "n": 30,
+        "supported": 8,
+        "wrong": 0,
+        "mean": 0.4259
+      }
+    }
+  },
+  "stability": {
+    "train_identities": 1,
+    "holdout_identities": 1,
+    "train_views": 100,
+    "holdout_views": 100,
+    "mae": 0.1004,
+    "constant_mae": 0.1648
+  }
+}

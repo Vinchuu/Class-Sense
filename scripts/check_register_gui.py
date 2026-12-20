@@ -1,0 +1,106 @@
+"""Windows enrollment walkthrough with a disposable database and no cameras."""
+import sys
+import time
+import tempfile
+from pathlib import Path
+from unittest.mock import patch
+from types import SimpleNamespace
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"src"))
+import main, config, settings_manager
+from tabs import reports_tab as reports
+
+with tempfile.TemporaryDirectory() as work:
+    config.DATA_DIR = Path(work)
+    settings_manager.SETTINGS_FILE = Path(work)/"settings.json"
+    main.REPORTS_DIR = reports.REPORTS_DIR = Path(work)/"reports"
+    main.REPORTS_DIR.mkdir()
+    eng = SimpleNamespace(registry=None,get_all_students=lambda:[], db=SimpleNamespace(data={}), labels={}, legacy={})
+    with patch.object(main,"FaceRecognitionModule",return_value=eng):
+        app = main.AttendanceApp()
+    app.geometry("990x590+0+0")
+    app.update()
+    from core.registry import Student, Registry
+    from tabs.register_review import RegisterReview
+    eng.registry = Registry(Path(work)/'students.sqlite')
+    errors = []
+    app.report_callback_exception = lambda cls,exc,tb:errors.append(exc)
+
+    def wait_for_review(dialog):
+        deadline = time.monotonic()+30
+        while dialog.pending is not None:
+            app.update()
+            time.sleep(.015)
+            assert not errors and time.monotonic()<deadline,errors
+        app.update()
+        assert not errors, errors
+
+    initial = Student.create("01","Demo student 1","A")
+    eng.registry.register([initial])
+    app.show_enrollment()
+    form = app.enrollment_tab
+    file = Path(work)/"Second year.csv"
+    file.write_text("Roll,Name,Division\n01,Demo student 1,A\n02,Demo student 2,A\n01,Demo student 3,B\n03,Demo student 4,A\n01,Different student,A\n04,,B\n05,Demo student 5,\n")
+    from threading import Event
+    started, release = Event(), Event()
+    def slow_read(*args):
+        started.set()
+        release.wait(5)
+        return ()
+    with patch("tabs.register_review.review_register",side_effect=slow_read):
+        cancelled = RegisterReview(app,file,form.imported)
+        try:
+            assert started.wait(3)
+            app.update()
+            cancelled.cancel()
+            assert not cancelled.winfo_exists()
+        finally:
+            release.set()
+    dialog = RegisterReview(app,file,form.imported)
+    wait_for_review(dialog)
+    assert dialog.blocked and len(dialog.table.get_children())==3
+    dialog.mode.set("All rows")
+    dialog.render_rows("All rows")
+    assert len(dialog.table.get_children())==7
+    dialog.commit()
+    assert len(eng.registry.students())==1
+    file.write_text("Roll,Name,Division\n01,Demo student 1,A\n02,Demo student 2,A\n01,Demo student 3,B\n03,Demo student 4,A\n")
+    dialog.recheck.invoke()
+    wait_for_review(dialog)
+    assert dialog.additions==3
+    dialog.destroy()
+    assert len(eng.registry.students())==1
+    dialog = RegisterReview(app,file,form.imported)
+    wait_for_review(dialog)
+    with patch('tabs.enrollment_tab.messagebox.showinfo'):
+        dialog.submit.invoke()
+        dialog.cancel()
+        wait_for_review(dialog)
+    app.update()
+    assert len(form.waiting)==4 and len(eng.registry.students())==4
+    form.select(initial.label)
+    assert form.fields[0].cget("state")=="disabled"
+    form.samples.append((b"temporary",None))
+    form.lock_search()
+    assert form.search.cget("state")=="disabled"
+    form.filter_waiting(None)
+    with patch('tabs.enrollment_tab.messagebox.askyesno',return_value=False):
+        form.select("Individual registration")
+        app.show_student_database()
+    assert form.samples and app.current_page=="enrollment" and form.register.get()==initial.label
+    with patch('tabs.enrollment_tab.messagebox.askyesno',return_value=True):
+        form.select("Individual registration")
+    assert not form.samples and form.fields[0].cget("state")=="normal"
+    file.write_text("Roll,Name,Division\n"+"".join(f"{i},Example {i},C\n" for i in range(205)))
+    dialog = RegisterReview(app,file,form.imported)
+    wait_for_review(dialog)
+    assert len(dialog.table.get_children())==100
+    dialog.next_page.invoke()
+    dialog.next_page.invoke()
+    assert len(dialog.table.get_children())==5
+    dialog.previous.invoke()
+    assert dialog.offset==100 and len(dialog.rows)==205
+    dialog.cancel()
+    assert len(eng.registry.students())==4
+    app.close_window()
+    print("Import preview, cancel, commit, pending identity and photo protection passed")

@@ -1,0 +1,109 @@
+# Student register verification
+
+This run used temporary Windows databases, invented names and synthetic observations. The working development database contained zero students when upgraded. The populated upgrade used test data.
+
+## Repeatable checks
+
+Run from the development directory in PowerShell.
+
+```powershell
+.\venv\Scripts\python.exe -B -m unittest discover -s tests
+.\venv\Scripts\python.exe -B scripts/check_recovery.py
+```
+
+All 45 unit tests passed. Register checks cover leading zeros, repeat imports, conflicting values, removing and reusing a roll, preserving references and updates during migration, saved rosters, protected evidence and draft recovery. A conflicting pair stops the upgrade with the old database intact.
+
+## Six-checkpoint recovery exercise
+
+One camera and six blank 640 × 480 images per lecture. All students except the last received synthetic strong observations at every checkpoint. Divisions A and B share names and rolls when the class contains more than 100 students. The script checks the exported labels and row order, Present and Not detected outcomes, image count, separate score candidates, monthly totals and removal of the saved draft.
+
+| Students | Read draft (s) | Write files and history (s) | Result |
+|---:|---:|---:|---|
+| 90 | 0.021 | 0.110 | Pass |
+| 100 | 0.012 | 0.090 | Pass |
+| 150 | 0.016 | 0.147 | Pass |
+| 200 | 0.160 | 6.388 | Pass |
+
+These are single observations on the development machine while a separate installer test was running. The slowest run warrants a controlled repeat. They cannot establish typical performance, scaling or recognition accuracy. No live camera, recognition inference, email or smartboard interaction is included in these timings.
+
+## Day 1 additions
+
+The expanded suite passed 50 tests. New cases include reporting multiple bad rows, detecting a conflict with a saved name, importing the exact snapshot displayed, rolling back on a stale preview and reporting formula cells. The temporary GUI walkthrough covered switching between all rows and errors, cancelling, committing, locking pending student fields and keeping photos after declining to switch. The practice walkthrough used synthetic inputs and no email.
+
+```powershell
+.\venv\Scripts\python.exe -B scripts/check_register_gui.py
+.\venv\Scripts\python.exe -B scripts/day_one.py --check
+```
+
+The installer checksum and embedded payload matched the build, and the register walkthrough passed against its extracted source with development Python. The full bundled runtime was not retested on a second Windows computer. Keep the prior intermittent 200-student recovery timeout under investigation.
+
+## Day 1 follow-up · Register performance and stale records
+
+Run `venv\Scripts\python.exe -B scripts/benchmark_register.py` to compare the old row-by-row transaction and the current batch transaction. Each measurement uses a fresh database. Seven paired runs alternate the order. These development-machine medians exclude file parsing, rendering, and enrollment. They are single-run measurements of the benchmark and may vary.
+
+| Register size | Already registered | Previous median, ms | Batch median, ms |
+|---:|---:|---:|---:|
+| 200 | 0 | 7.72 | 6.97 |
+| 200 | 100 | 7.34 | 7.53 |
+| 200 | 200 | 0.96 | 0.90 |
+| 1,000 | 0 | 10.45 | 8.69 |
+| 1,000 | 500 | 10.98 | 10.43 |
+| 1,000 | 1,000 | 2.98 | 2.91 |
+
+The largest improvement was the all-new 1,000-row case. The mixed 200-row case was slightly slower. For a typical class, keeping file reads and writes off the interface thread and limiting table rendering are likely more noticeable than the database timings. Existing rows now preserve their original internal keys during review. Saving a pending enrollment or importing an old snapshot after a profile was deleted and replaced is rejected, even if the student details match.
+
+## Day 1 · Final verification of the seven register updates
+
+70 unit tests passed. After a clean extraction of the Windows installer, the packaged source matched the development source. No working data directory or settings file was included. All three walkthroughs passed under the embedded Python runtime.
+
+| Test | Observed outcome |
+|---|---|
+| Profile transfer | Roll and division edits preserved photos and approved vectors. A conflicting roll was rejected. Affected lecture lists required review. |
+| Recovery bin | Recovery returned all five references and approved updates. Another student taking the roll prevented restoration. Undoing a backup restore preserved the deleted record's original expiry. |
+| Register snapshots | Truncation, unreadable content, a wrong semester and an invalid vector were rejected. A safety snapshot could reverse a replacement. |
+| Duplicate screening | Separate and combined gallery comparisons returned matching rankings on synthetic inputs. Single reused vectors and repeated candidate matches were detected. |
+| Capture guidance | The demo image produced an 83/100 quality score and a suggestion to move closer. This is a capture heuristic. |
+| Semester isolation | Blank and copied registers, separate rosters, opening the original register, interrupted session recovery and monthly summaries passed. |
+| Diagnostics | Tests reported invalid embeddings, unreadable photos and stale roster entries. The restored 200-student test register had zero reported issues. |
+
+The packaged storage test used 200 invented identities, 1,000 synthetic JPEGs of 108 × 108 pixels and generated vectors. One run produced a 17.69 MiB snapshot in 0.42 seconds and restored it in 3.52 seconds including the safety copy. An earlier development run took 36.38 seconds to restore. These are observations under different loads, not a guaranteed speed or a measurement of full-resolution classroom photos.
+
+The packaged walkthrough also exercised camera preview, hidden capture, stopping during inference, two simulated camera streams, five analysis pages, 200-student lecture recovery, a directory with 1,004 reports, partial upload and the expression model. The previous intermittent lecture recovery timeout should still be checked on intended hardware. The installed InsightFace dependency emits a deprecation warning from its alignment library.
+
+Reproduce from the development directory in PowerShell.
+
+```powershell
+.\venv\Scripts\python.exe -B -m unittest discover -s tests
+.\venv\Scripts\python.exe -B scripts/check_register_tools.py
+.\venv\Scripts\python.exe -B scripts/check_class_backup.py
+.\venv\Scripts\python.exe -B scripts/smoke_gui.py
+```
+
+In an extracted installation use the bundled runtime in place of the development interpreter for the three scripts. The development unit tests are separate. The full app uses the Windows account's local data protection. Losing that account or disk can also make its backups unavailable.
+
+## Day 1 · Enrollment and offline recovery
+
+75 unit tests passed. The register walkthrough exercised Select all, Transfer, the duplicate comparison and the Quality page with synthetic data. Tests checked closest-reference selection, roll conflict rollback, stale selections, retention of scores across deletion and recovery, semester copying and backup restoration. Recovery rejected a damaged backup, a busy app lock and an outstanding SQLite transaction file.
+
+The extracted Windows build matched the development Python sources and contained no data folder. A separate recovery window test restored a damaged temporary register from a local backup. The packaged register and classroom walkthroughs passed, including a cropped enrollment thumbnail and undo. The alignment library still issued a deprecation warning.
+
+A development run with 200 invented profiles and 1,000 synthetic 108 × 108 images produced a 17.71 MiB snapshot in 0.32 seconds. Restore including the safety copy took 3.16 seconds. Undo passed. No class or teacher participated. These tests establish workflow behavior only. Classroom accuracy and usability remain unmeasured.
+
+## Day 1 · Smartboard, enrollment, CPU and directory checks
+
+78 unit tests passed. The Windows walkthrough exercised full-screen entry and exit with a selected student, touch-style selection, sorting in both directions, word search, clearing filters, transfer and Next pending. The extracted build passed the register, recovery and simulated classroom walkthroughs. Light mode also passed the simulated classroom walkthrough in development.
+
+The benchmark used one sample face repeated twelve times and a synthetic gallery. These are medians over three runs after warm-up on one development PC. The working set was observed after the Balanced run.
+
+| Mode | Inference threads | Fast | Balanced | Working set | Peak |
+|---|---:|---:|---:|---:|---:|
+| Standard | 8 | 1.14 s | 1.67 s | 515.4 MiB | 607.0 MiB |
+| Light | 2 | 3.06 s | 3.97 s | 468.1 MiB | 606.2 MiB |
+
+Choose standard for speed on this PC. Light trades processing time for a smaller inference thread pool and reduced preview work. Peak memory was similar. CPU utilization, teacher task times, actual smartboard touch behavior and classroom recognition accuracy remain unmeasured. The InsightFace alignment dependency emitted a deprecation warning.
+
+## Day 1 · Search, enrollment queue and backup checks
+
+81 tests passed. Four filter changes on 200 invented rows took a median of 110 ms before row reuse and 39 ms after in the same development walkthrough. A separate standalone run during packaging took 102 ms. Timing varies with load. Run scripts/benchmark_directory.py for the standalone check.
+
+The Windows walkthrough saved a two-person selection in displayed order while leaving an unselected student pending. The camera test ensures repeat reads of one frame object skip inference until the reader publishes a new frame. This does not detect replayed content. Backup verification accepted a valid snapshot, rejected a truncated snapshot and left the primary file unchanged. A semester with a missing database was restored from its remaining backup. The packaged classroom, recovery and register walkthroughs passed.

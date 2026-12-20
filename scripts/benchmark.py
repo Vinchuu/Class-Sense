@@ -1,0 +1,67 @@
+"""Reproducible CPU smoke benchmark. No cameras, student data or email."""
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from time import perf_counter
+from statistics import median
+import sys
+
+import cv2
+import numpy as np
+from skimage import data
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+import config
+from face_recognition_module import FaceRecognitionModule
+from core.attendance import Lecture, Policy
+from core.registry import unit
+
+
+def measure(name, operation, repetitions):
+    result = operation()
+    times = []
+    for _ in range(repetitions):
+        start = perf_counter()
+        result = operation()
+        times.append(1000 * (perf_counter() - start))
+    print(f"{name} median {median(times):.2f} ms over {repetitions} runs", flush=True)
+    return result
+
+
+def benchmark(root):
+    config.DATA_DIR = root
+    config.ENCODINGS_FILE = root / "empty.pkl"
+    engine = FaceRecognitionModule()
+    import win32api
+    import win32process
+
+    def memory():
+        stats = win32process.GetProcessMemoryInfo(win32api.GetCurrentProcess())
+        print("Process working set %.1f MiB, peak %.1f MiB" %
+              (stats["WorkingSetSize"]/2**20, stats["PeakWorkingSetSize"]/2**20))
+    from core.performance import LIGHT,THREADS
+    print("Light mode",LIGHT,"inference threads",THREADS)
+    memory()
+    print("Recognition input", engine.app.models["recognition"].session.get_inputs()[0].shape)
+    rng = np.random.default_rng(42)
+    engine.db.data = {str(i): [unit(rng.normal(size=512)) for _ in range(5)] for i in range(200)}
+    probes = rng.normal(size=(100, 512)).astype(np.float32)
+    roster = tuple(engine.db.data)
+    measure("100 probes / 200 students", lambda: engine.db.rank_batch(probes, roster), 20)
+    if hasattr(engine.db, "candidates"):
+        measure("Decision shortlist", lambda: engine.db.candidates(probes, roster), 20)
+    photo = cv2.cvtColor(data.astronaut(), cv2.COLOR_RGB2BGR)
+    tile = cv2.resize(photo[:300, 75:375], (270, 270))
+    frame = np.tile(tile, (3, 4, 1))
+    engine.db.data["sample"] = [unit(engine.app.get(photo)[0].embedding)]
+    for balanced in (False, True):
+        lecture = Lecture("Trial", (*roster, "sample"), Policy(), "09:00", balanced=balanced)
+        capture, _ = measure("Balanced" if balanced else "Fast",
+                             lambda: engine.observe(frame, lecture, "09:10"), 3)
+        print(len(capture.detections), "faces,", sum(f.student == "sample" for f in capture.detections),
+              "matched sample,", [round(f.score, 3) for f in capture.detections])
+        memory()
+
+
+if __name__ == "__main__":
+    with TemporaryDirectory() as folder:
+        benchmark(Path(folder))

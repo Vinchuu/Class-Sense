@@ -1,0 +1,228 @@
+"""Store the proposed attendance independently of the exported documents."""
+from contextlib import closing, contextmanager
+from datetime import date, datetime, timedelta
+from pathlib import Path
+import sqlite3
+import json
+from dataclasses import asdict
+from core.attendance import Lecture, Policy, Capture, Detection
+from core.protection import PREFIX, protect, unprotect
+
+
+def protected_json(value):
+    return protect(json.dumps(value, allow_nan=False).encode("utf8"))
+
+
+def decode(blob):
+    if not blob.startswith(PREFIX):
+        raise ValueError("Unprotected recovery record")
+    return unprotect(blob)
+
+
+class History:
+    def __init__(self, reports):
+        self.reports = Path(reports)
+        self.path = self.reports.parent / "lectures.sqlite"
+        with self.connect() as db:
+            db.executescript("""
+                CREATE TABLE IF NOT EXISTS lectures(
+                    id TEXT PRIMARY KEY, day TEXT, subject TEXT, start TEXT, finish TEXT,
+                    captures INTEGER, recorded TEXT);
+                CREATE TABLE IF NOT EXISTS observations(
+                    lecture TEXT REFERENCES lectures ON DELETE CASCADE,
+                    student TEXT, label TEXT, status TEXT, sightings INTEGER,
+                    PRIMARY KEY(lecture,student));
+                CREATE INDEX IF NOT EXISTS by_day ON lectures(day);
+                CREATE INDEX IF NOT EXISTS by_recorded ON lectures(recorded DESC);
+                CREATE TABLE IF NOT EXISTS lecture_terms(
+                    session_id TEXT PRIMARY KEY REFERENCES lectures ON DELETE CASCADE, term TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS baseline(
+                    lecture TEXT REFERENCES lectures ON DELETE CASCADE, student TEXT, status TEXT,
+                    PRIMARY KEY(lecture,student));
+                CREATE TABLE IF NOT EXISTS camera_views(
+                    lecture TEXT REFERENCES lectures ON DELETE CASCADE, position INTEGER,
+                    point INTEGER, camera INTEGER, stamp TEXT, metrics TEXT, faces BLOB,
+                    PRIMARY KEY(lecture,position));
+                CREATE TABLE IF NOT EXISTS drafts(
+                    id TEXT PRIMARY KEY, created TEXT, header BLOB NOT NULL);
+                CREATE TABLE IF NOT EXISTS draft_views(
+                    draft TEXT REFERENCES drafts ON DELETE CASCADE, checkpoint INTEGER,
+                    camera INTEGER, details BLOB NOT NULL, image BLOB NOT NULL,
+                    PRIMARY KEY(draft,checkpoint,camera));
+            """)
+
+    @contextmanager
+    def connect(self):
+        with closing(sqlite3.connect(self.path)) as db:
+            db.execute("PRAGMA foreign_keys=ON")
+            db.execute("PRAGMA secure_delete=ON")
+            with db:
+                yield db
+
+    def checkpoint(self, lecture, captures, missing):
+        """Commit all views together. Exclude adaptive vectors and expression data."""
+        header = dict(subject=lecture.subject, term=lecture.term, roster=lecture.roster, day=lecture.day,
+                      start=lecture.start, policy=asdict(lecture.policy),
+                      labels={key: lecture.label(key) for key in lecture.roster})
+        rows = []
+        for view in captures:
+            faces = [(f.box, f.student, float(f.score), f.decision, f.spoof, f.original_score, f.stability) for f in view.detections]
+            details = protected_json([view.time, faces, missing, view.metrics])
+            rows.append((lecture.draft_id, view.checkpoint, view.camera, details, protect(view.image)))
+        if not rows:
+            return
+        with self.connect() as db:
+            db.execute("INSERT OR IGNORE INTO drafts VALUES(?,?,?)",
+                       (lecture.draft_id, datetime.now().isoformat(), protected_json(header)))
+            db.executemany("INSERT INTO draft_views VALUES(?,?,?,?,?)", rows)
+
+    def unfinished(self):
+        cutoff = (datetime.now() - timedelta(days=15)).isoformat()
+        with self.connect() as db:
+            return db.execute("""SELECT id, created, COUNT(DISTINCT checkpoint)
+                FROM drafts JOIN draft_views ON draft=id WHERE created>=?
+                GROUP BY id ORDER BY created DESC""", (cutoff,)).fetchall()
+
+    def recover(self, key):
+        with self.connect() as db:
+            cutoff = (datetime.now() - timedelta(days=15)).isoformat()
+            row = db.execute("SELECT header FROM drafts WHERE id=? AND created>=?", (key, cutoff)).fetchone()
+            if not row:
+                raise ValueError("This lecture was saved or expired.")
+            data = json.loads(decode(row[0]))
+            data["roster"] = tuple(data["roster"])
+            data["policy"] = Policy(**data["policy"])
+            lecture = Lecture(**data, draft_id=key, recovered=True)
+            for point, camera, details, image in db.execute(
+                    """SELECT checkpoint,camera,details,image FROM draft_views WHERE draft=?
+                       ORDER BY checkpoint,camera""", (key,)):
+                timestamp, faces, missing, *extra = json.loads(decode(details))
+                detections = [Detection(tuple(f[0]), *f[1:4], spoof=f[4] if len(f)>4 else None,
+                                        original_score=f[5] if len(f)>5 else None,
+                                        stability=f[6] if len(f)>6 else None)
+                              for f in faces]
+                lecture.captures.append(Capture(timestamp, detections, decode(image), camera, point,
+                                                extra[0] if extra else {}))
+                if missing:
+                    lecture.missing[point] = ", ".join(map(str, missing))
+        if not lecture.captures:
+            raise ValueError("No saved checkpoints found.")
+        return lecture
+
+    def save(self, key, lecture, end, now):
+        counts = lecture.counts()
+        with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if lecture.recovered:
+                count = db.execute("SELECT COUNT(*) FROM draft_views WHERE draft=?",
+                                   (lecture.draft_id,)).fetchone()[0]
+                if count != len(lecture.captures):
+                    raise ValueError("Saved checkpoints changed. Reopen the dashboard.")
+            created = db.execute("SELECT created FROM drafts WHERE id=?", (lecture.draft_id,)).fetchone()
+            db.execute("DELETE FROM drafts WHERE id=?", (lecture.draft_id,))
+            db.execute("INSERT INTO lectures VALUES(?,?,?,?,?,?,?)",
+                       (key, lecture.day, lecture.subject, lecture.start, end,
+                        len(lecture.checkpoints()), created[0] if created else now.isoformat()))
+            if lecture.term:
+                db.execute("INSERT INTO lecture_terms VALUES(?,?)",(key,lecture.term))
+            db.executemany("INSERT INTO observations VALUES(?,?,?,?,?)",
+                           [(key, student, lecture.label(student), status, counts[student])
+                            for student, status in lecture.results().items()])
+
+            db.executemany("INSERT INTO baseline VALUES(?,?,?)",
+                           [(key, student, status) for student, status in lecture.results(False).items()])
+            for pos, view in enumerate(lecture.captures, 1):
+                details = [[f.student, f.decision, f.box, f.flagged] for f in view.detections]
+                metrics = dict(view.metrics, missing=lecture.missing.get(view.checkpoint, ""))
+                db.execute("INSERT INTO camera_views VALUES(?,?,?,?,?,?,?)",
+                           (key, pos, view.checkpoint or pos, view.camera, view.time,
+                            json.dumps(metrics), protected_json(details)))
+
+    def sessions(self):
+        with self.connect() as db:
+            return db.execute("""SELECT id,day,start,subject || coalesce(' · ' || term,''),captures
+                FROM lectures LEFT JOIN lecture_terms ON session_id=id
+                ORDER BY recorded DESC""").fetchall()
+
+    def paired(self, key):
+        with self.connect() as db:
+            return db.execute("""SELECT o.lecture,o.student,b.status,o.status,o.label,o.sightings
+                FROM observations o LEFT JOIN baseline b USING(lecture,student)
+                WHERE o.lecture=? ORDER BY o.label""", (key,)).fetchall()
+
+    def views(self, key):
+        cutoff = (datetime.now() - timedelta(days=15)).isoformat()
+        with self.connect() as db:
+            rows = db.execute("""SELECT position,point,camera,stamp,metrics,
+                CASE WHEN recorded>=? THEN faces END FROM camera_views JOIN lectures ON id=lecture
+                WHERE id=? ORDER BY position""", (cutoff, key))
+            result = []
+            for position,point,camera,stamp,metrics,faces in rows:
+                try:
+                    details = json.loads(decode(faces)) if faces else None
+                except Exception:
+                    details = None
+                result.append(dict(position=position, point=point, camera=camera, time=stamp,
+                                   faces=details, **json.loads(metrics)))
+            return result
+
+    def dashboard(self, include_keys=False):
+        with self.connect() as db:
+            today = db.execute("""
+                SELECT COUNT(DISTINCT CASE WHEN status='Present' THEN student END),
+                       COUNT(DISTINCT id), SUM(status='Review')
+                FROM lectures JOIN observations ON id=lecture WHERE day=?""",
+                (date.today().isoformat(),)).fetchone()
+            rows = db.execute("""
+                SELECT day, start, subject || coalesce(' · ' || term,''), captures, SUM(status='Present'),
+                       SUM(status='Review'), SUM(status='Not detected'), id
+                FROM (SELECT * FROM lectures ORDER BY recorded DESC LIMIT 12) LEFT JOIN lecture_terms ON session_id=id
+                JOIN observations ON id=lecture GROUP BY id ORDER BY recorded DESC""").fetchall()
+            return today, rows if include_keys else [r[:-1] for r in rows]
+
+    def find_lectures(self, query="", unresolved=False, offset=0):
+        """Return one page and a lookahead row, with literal subject/date search."""
+        with self.connect() as db:
+            return db.execute("""
+                SELECT day, start, subject || coalesce(' · ' || term,''), captures, SUM(status='Present'),
+                       SUM(status='Review'), SUM(status='Not detected'), id
+                FROM lectures JOIN observations ON id=lecture LEFT JOIN lecture_terms ON session_id=id
+                WHERE instr(lower(subject || ' ' || day || ' ' || coalesce(term,'')), lower(?)) > 0
+                GROUP BY id HAVING ?=0 OR SUM(status IN ('Review','Not detected'))>0
+                ORDER BY day DESC, start DESC, recorded DESC, id DESC LIMIT 13 OFFSET ?
+                """, (query, int(unresolved), offset)).fetchall()
+
+    def month(self, month):
+        with self.connect() as db:
+            return db.execute("""
+                SELECT subject || coalesce(' · ' || term,''), student, MAX(label), COUNT(*), SUM(status='Present'),
+                       SUM(status='Review'), SUM(status='Not detected')
+                FROM lectures JOIN observations ON id=lecture LEFT JOIN lecture_terms ON session_id=id
+                WHERE day BETWEEN ? AND ? GROUP BY subject, term, student ORDER BY subject, term, MAX(label)
+                """, (month + "-01", month + "-31")).fetchall()
+
+    def expired(self, days=15):
+        cutoff = (datetime.now() - timedelta(days=days)).isoformat()
+        with self.connect() as db:
+            keys = db.execute("SELECT id FROM lectures WHERE recorded < ?", (cutoff,)).fetchall()
+        for (key,) in keys:
+            for folder, suffix in ((self.reports, ".docx"), (self.reports / "scores", ".csv")):
+                path = folder / (key + suffix)
+                if path.resolve().parent == folder.resolve() and path.is_file() and not path.is_symlink():
+                    yield path
+
+    def purge(self):
+        with self.connect() as db:
+            db.execute("DELETE FROM drafts WHERE created<?",
+                       ((datetime.now() - timedelta(days=15)).isoformat(),))
+            db.execute("""UPDATE camera_views SET faces=NULL WHERE faces IS NOT NULL AND lecture IN
+                        (SELECT id FROM lectures WHERE recorded<?)""",
+                       ((datetime.now()-timedelta(days=15)).isoformat(),))
+        removed, failed = 0, []
+        for path in self.expired():
+            try:
+                path.unlink()
+                removed += 1
+            except OSError:
+                failed.append(path.name)
+        return removed, failed

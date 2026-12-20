@@ -1,0 +1,103 @@
+"""Isolated tests for recovery, retention and ranking behavior."""
+from datetime import datetime, timedelta
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+import sys
+import unittest
+
+import cv2
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from core.attendance import Capture, Detection, Lecture, Policy
+from core.database import FaceDatabase
+from core.history import History
+from core.protection import PREFIX
+from core.registry import Registry, Student, unit
+from report_generator import ReportGenerator
+
+
+class OptimizationTests(unittest.TestCase):
+    def setUp(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.folder = self.root / "reports"
+        self.history = History(self.folder)
+        self.lecture = Lecture("Trial", ("A", "B"), Policy(), "09:00", labels={"A": "Student A"})
+        self.photo = cv2.imencode(".jpg", np.zeros((120,120,3), np.uint8))[1].tobytes()
+
+    def view(self, point, camera=1):
+        face = Detection((1,2,3,4), "A", .56, "probable", np.ones(512))
+        return Capture("09:10", [face], self.photo, camera, point)
+
+    def test_checkpoint_roundtrip_and_replay(self):
+        self.history.checkpoint(self.lecture, [self.view(1), self.view(1, 2)], [])
+        self.history.checkpoint(self.lecture, [self.view(2)], [2])
+        reopened = History(self.folder)
+        key, _, count = reopened.unfinished()[0]
+        self.assertEqual(count, 2)
+        with reopened.connect() as db:
+            blobs = db.execute("SELECT details,image FROM draft_views").fetchone()
+            self.assertTrue(all(b.startswith(PREFIX) for b in blobs))
+        restored = reopened.recover(key)
+        self.assertEqual(restored.results(), {"A": "Present", "B": "Not detected"})
+        self.assertEqual(restored.missing, {2: "2"})
+        self.assertEqual(restored.captures[0].image, self.photo)
+        self.assertIsNone(restored.captures[0].detections[0].sample)
+        with patch("report_generator.REPORTS_DIR", self.folder):
+            files = ReportGenerator().lecture_report(restored, "09:10")
+            self.assertIn("Recovered", Path(files[1]).read_text())
+            with self.assertRaises(ValueError):
+                ReportGenerator().lecture_report(restored, "09:10")
+        self.assertFalse(reopened.unfinished())
+        self.assertEqual(len(list(self.folder.glob("*.docx"))), 1)
+        self.assertEqual(reopened.dashboard()[0], (1, 1, 0))
+
+    def test_save_failure_preserves_draft(self):
+        self.history.checkpoint(self.lecture, [self.view(1)], [])
+        with self.history.connect() as db:
+            db.execute("""CREATE TRIGGER failure BEFORE INSERT ON observations
+                       BEGIN SELECT RAISE(ABORT, 'Interrupted'); END""")
+        import sqlite3
+        with patch("report_generator.REPORTS_DIR", self.folder), self.assertRaises(sqlite3.IntegrityError):
+            ReportGenerator().lecture_report(self.history.recover(self.lecture.draft_id), "09:30")
+        self.assertTrue(self.history.unfinished())
+        self.assertFalse(list(self.folder.glob("*.docx")))
+        self.assertFalse(self.history.dashboard()[1])
+
+    def test_expiry(self):
+        self.history.checkpoint(self.lecture, [self.view(1)], [])
+        with self.history.connect() as db:
+            db.execute("UPDATE drafts SET created=?", ((datetime.now()-timedelta(days=16)).isoformat(),))
+        self.assertFalse(self.history.unfinished())
+        with self.assertRaises(ValueError):
+            self.history.recover(self.lecture.draft_id)
+        self.history.purge()
+        with self.history.connect() as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM draft_views").fetchone()[0], 0)
+
+    def test_filtered_gallery(self):
+        registry = Registry(self.root / "test.sqlite")
+        samples = [(self.photo, np.ones(512))] * 5
+        for key in ("A", "B"):
+            registry.enroll(Student(key, "Test", "D", key), samples)
+            registry.approve(key, np.ones(512))
+        originals, recent = registry.gallery("A")
+        self.assertEqual(list(originals), ["A"])
+        self.assertEqual(list(recent), ["A"])
+
+    def test_ranking_matches_reference(self):
+        db = FaceDatabase(self.root / "empty.pkl")
+        rng = np.random.default_rng(123)
+        probes = [unit(rng.normal(size=512)) for _ in range(4)]
+        db.data = {str(i): [unit(rng.normal(size=512)) for _ in range(i%5+1)] for i in range(20)}
+        roster = tuple(db.data)[:-1]
+        for probe, row in zip(probes, db.candidates(probes, roster)):
+            expected = sorted(((k, np.mean(sorted(probe @ v for v in db.data[k])[-3:]))
+                               for k in roster), key=lambda x: -x[1])[:2]
+            self.assertEqual([k for k, _ in row], [k for k, _ in expected])
+            np.testing.assert_allclose([s for _, s in row], [s for _, s in expected], atol=1e-6)
+        self.assertEqual(db.candidates(probes, []), [[] for _ in probes])
+        self.assertEqual(db.candidates([], roster), [])
