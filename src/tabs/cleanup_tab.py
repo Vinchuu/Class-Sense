@@ -8,7 +8,7 @@ class CleanupTab:
         self.app = app
 
     def render(self, container):
-        panel = ctk.CTkFrame(container, fg_color="white")
+        panel = ctk.CTkFrame(container, fg_color="#FFFEF9")
         panel.pack(fill="x", padx=24, pady=24)
         heading(panel,"Evidence retention").pack(
             anchor="w", padx=20, pady=16)

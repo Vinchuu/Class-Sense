@@ -8,7 +8,7 @@ import customtkinter as ctk
 from core.diagnostics import check_register
 from core.register_backup import save_backup, restore_backup, snapshots, verify_backup
 from core.terms import MAIN, Terms
-from ui import heading, quiet, font, MUTED, BLUE, RUST, SOFT
+from ui import heading, quiet, font, MUTED, ACCENT, RUST, SOFT
 
 
 class RegisterTools(ctk.CTkToplevel):
@@ -28,12 +28,12 @@ class RegisterTools(ctk.CTkToplevel):
         self.grab_set()
         self.protocol("WM_DELETE_WINDOW",self.close)
         self.bind("<Escape>",lambda _:self.close())
-        page = ctk.CTkFrame(self,fg_color="white")
+        page = ctk.CTkFrame(self,fg_color="#FFFEF9")
         page.pack(fill="both",expand=True,padx=10,pady=10)
         header = ctk.CTkFrame(page,fg_color="transparent")
         header.pack(fill="x",padx=22,pady=(16,10))
         heading(header,"Register tools").pack(side="left")
-        ctk.CTkLabel(header,text=self.registry.term or MAIN,text_color=BLUE,font=font(15,True)).pack(side="right")
+        ctk.CTkLabel(header,text=self.registry.term or MAIN,text_color=ACCENT,font=font(15,True)).pack(side="right")
         self.nav = ctk.CTkSegmentedButton(page,values=list(self.sections),command=self.show,height=40)
         self.nav.pack(fill="x",padx=22)
         self.status = ctk.CTkLabel(page,text="",anchor="w",justify="left",text_color=MUTED,wraplength=580)
@@ -210,7 +210,7 @@ class RegisterTools(ctk.CTkToplevel):
             def done(result):
                 profiles,enrolled,photos = result
                 self.status.configure(text=f"Verified {rows[index][0]}    ·    {profiles} students    ·    "
-                                           f"{enrolled} enrolled    ·    {photos} photos",text_color=BLUE)
+                                           f"{enrolled} enrolled    ·    {photos} photos",text_color=ACCENT)
             self.run(lambda:verify_backup(self.registry,paths[index],self.messages.put),done)
 
         quiet(actions,"Verify selected",verify,height=40).pack(side="left",padx=(10,0))
@@ -240,7 +240,7 @@ class RegisterTools(ctk.CTkToplevel):
             button.configure(state="disabled")
             self.table(("Check","Issues"),list(counts.items()))
             self.status.configure(text=f"{total} registered    ·    {enrolled} enrolled    ·    {sum(counts.values())} issues",
-                                  text_color=RUST if any(counts.values()) else BLUE)
+                                  text_color=RUST if any(counts.values()) else ACCENT)
         button.configure(command=lambda:self.run(lambda:check_register(
             self.registry,self.app.history,self.engine.legacy),done))
 

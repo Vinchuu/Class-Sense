@@ -21,6 +21,7 @@ class SettingsManager:
     """Settings sambhalne wala class"""
     
     def __init__(self):
+        self.revision = 0
         self.settings = DEFAULT_SETTINGS.copy()
         self.load_settings()
 
@@ -60,6 +61,7 @@ class SettingsManager:
         self.settings = {**previous, **values}
         try:
             self.save_settings()
+            self.revision += 1
         except Exception:
             self.settings = previous
             raise

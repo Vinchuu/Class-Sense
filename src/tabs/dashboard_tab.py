@@ -1,5 +1,5 @@
 from datetime import datetime
-from ui import font, heading, line, quiet, BLUE, INK, RUST, WASH, LINE, MUTED
+from ui import font, heading, line, quiet, ACCENT, INK, RUST, WASH, LINE, MUTED
 import customtkinter as ctk
 from tkinter import messagebox
 from tabs.insights import Insights
@@ -56,7 +56,7 @@ class DashboardTab:
             ctk.CTkLabel(row,text="Interrupted lectures",font=font(14,True),text_color=RUST).pack(side="left",padx=12)
             choices = {f"{i}.  {datetime.fromisoformat(ts):%d %b, %H:%M}   /   {count} checkpoints":key
                        for i,(key,ts,count) in enumerate(unfinished,1)}
-            select = ctk.CTkOptionMenu(row, values=list(choices), width=250, height=34,fg_color="white",
+            select = ctk.CTkOptionMenu(row, values=list(choices), width=250, height=34,fg_color="#FFFEF9",
                                        text_color=INK,button_color="white",button_hover_color=WASH)
             select.pack(side="left",padx=6)
             button=ctk.CTkButton(row,text="Save report",width=115,height=34)
@@ -73,7 +73,7 @@ class DashboardTab:
                                             height=40, font=font(14, True))
         selection.pack(side="right")
         selection.set("All lectures")
-        ledger = ctk.CTkScrollableFrame(page, fg_color="white", corner_radius=0)
+        ledger = ctk.CTkScrollableFrame(page, fg_color="#FFFEF9", corner_radius=0)
         ledger.pack(fill="both", expand=True)
         pending = None
 
@@ -123,13 +123,13 @@ class DashboardTab:
         Insights(self.app, key)
 
     def item(self, parent, title, detail, command, glyph=None, counts=None):
-        bg = "white" if counts else "#F5F7FB"
+        bg = "white" if counts else "#F2F3EB"
         row = ctk.CTkFrame(parent, fg_color=bg, corner_radius=16, cursor="hand2")
         row.pack(fill="x", pady=2 if counts else 5)
         row.columnconfigure(1, weight=1)
         initials = (title[:2] if len(title.split()) == 1 else "".join(w[0] for w in title.split()[:2])).upper()
         icon = ctk.CTkLabel(row, text=glyph or initials, width=42, height=42, corner_radius=14,
-                            text_color=BLUE, fg_color=WASH if counts else "white",
+                            text_color=ACCENT, fg_color=WASH if counts else "white",
                             font=font(19, family="Segoe MDL2 Assets") if glyph else font(15, True))
         icon.grid(row=0, column=0, rowspan=2, padx=(10, 14), pady=10)
         ctk.CTkLabel(row, text=title, font=font(16, True), height=23, anchor="w", justify="left",
@@ -152,7 +152,7 @@ class DashboardTab:
         row._canvas.bind("<FocusOut>", lambda e:row.configure(fg_color=bg))
         for widget in [row, *row.winfo_children()]:
             widget.configure(cursor="hand2")
-            widget.bind("<Enter>", lambda e:row.configure(fg_color="#EFF3FD"))
+            widget.bind("<Enter>", lambda e:row.configure(fg_color="#E6EEE2"))
             widget.bind("<Leave>", lambda e:row.configure(fg_color=bg))
             widget.bind("<Button-1>", lambda e:command())
 
@@ -162,15 +162,15 @@ class DashboardTab:
         pane.pack_propagate(False)
         import tkinter as tk
         s = pane._get_widget_scaling()
-        art = tk.Canvas(pane, width=round(116*s), height=round(84*s), bg="white", highlightthickness=0)
+        art = tk.Canvas(pane, width=round(116*s), height=round(84*s), bg="#FFFEF9", highlightthickness=0)
         art.pack()
-        art.create_oval(9, 10, 105, 78, fill="#EEF3FF", outline="")
+        art.create_oval(9, 10, 105, 78, fill="#FBEBCF", outline="")
         art.create_polygon(26,16, 28,9, 35,8, 75,8, 82,10, 82,17, 82,65, 79,72, 72,72,
-                           34,72, 26,71, 26,65, smooth=True, fill="#DDE7FF", outline=BLUE, width=2*s)
+                           34,72, 26,71, 26,65, smooth=True, fill="#E3F1E5", outline=ACCENT, width=2*s)
         for y in (24,39,54):
-            art.create_line(22,y,32,y,width=3*s,capstyle="round",fill=BLUE)
-            art.create_line(44,y,67,y,width=3*s,capstyle="round",fill="#8DAAF6")
-        art.create_oval(61,41,99,79,fill=BLUE,outline="white",width=3*s)
+            art.create_line(22,y,32,y,width=3*s,capstyle="round",fill=ACCENT)
+            art.create_line(44,y,67,y,width=3*s,capstyle="round",fill="#83AF98")
+        art.create_oval(61,41,99,79,fill=ACCENT,outline="white",width=3*s)
         art.create_line(72,60,78,66,89,54,width=3*s,fill="white",capstyle="round",joinstyle="round")
         art.scale("all",0,0,s,s)
         ctk.CTkLabel(pane, text="Set up your first lecture", font=font(22, True)).pack(pady=(8,14))

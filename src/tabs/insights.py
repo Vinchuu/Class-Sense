@@ -42,7 +42,7 @@ def table(parent, columns, height=8):
 
 
 def note(parent, text):
-    label = ctk.CTkLabel(parent, text=text, text_color="#344868", wraplength=720,
+    label = ctk.CTkLabel(parent, text=text, text_color="#385849", wraplength=720,
                          justify="left", anchor="w")
     label.pack(fill="x", pady=4)
     return label
@@ -70,7 +70,7 @@ class Insights(ctk.CTkToplevel):
         self.session_index = {name:i for i,name in enumerate(names)}
         self.lecture = ctk.CTkComboBox(top, values=names, state="readonly", width=375, height=39,
                                       fg_color="white", border_width=0, corner_radius=12,
-                                      button_color="white", button_hover_color="#E8EEFF",
+                                      button_color="white", button_hover_color="#DCEFE4",
                                       command=self.load)
         self.lecture.pack(side="right")
         self.lecture.set(names[next((i for i,r in enumerate(self.sessions) if r[0]==key),0)])
@@ -110,9 +110,9 @@ class Insights(ctk.CTkToplevel):
             views = [v for v in self.views if v["camera"] == int(value.split()[-1])]
             for i, (seen, good) in enumerate(coverage(views)):
                 r, c = divmod(i, 4)
-                color = "#eff3f8" if not seen else "#c5eee0" if good/seen >= .75 else "#ffe4b9"
+                color = "#F0F3EC" if not seen else "#c5eee0" if good/seen >= .75 else "#ffe4b9"
                 text = f"{'ABC'[r]}{c+1}\n{good} / {seen}" if seen else f"{'ABC'[r]}{c+1}\nNo detections"
-                ctk.CTkLabel(grid, text=text, fg_color=color, text_color="#193550",
+                ctk.CTkLabel(grid, text=text, fg_color=color, text_color="#1C382E",
                              corner_radius=10, font=ctk.CTkFont(size=15, weight="bold")).grid(
                                  row=r, column=c, sticky="nsew", padx=4, pady=4)
         choices = [f"Camera {n}" for n in cameras]
@@ -175,7 +175,7 @@ class Insights(ctk.CTkToplevel):
         left = ctk.CTkFrame(panel,fg_color="transparent")
         left.pack(side="left", fill="both", expand=True)
         t = table(left,[("Point",50),("Time",76),("Cam",45),("Face / decision",175)])
-        preview = ctk.CTkLabel(panel, text="", width=350, fg_color="#132842", text_color="white",wraplength=300)
+        preview = ctk.CTkLabel(panel, text="", width=350, fg_color="#18312A", text_color="white",wraplength=300)
         preview.pack(side="right",fill="both",expand=True,padx=(10,0))
         def show(event=None):
             if not t.selection():
@@ -196,7 +196,7 @@ class Insights(ctk.CTkToplevel):
                 img.thumbnail((350,330))
                 preview.configure(image=ctk.CTkImage(img,size=img.size),text="")
             except Exception:
-                preview.configure(image=ctk.CTkImage(Image.new("RGB",(1,1),"#132842"), size=(1,1)),
+                preview.configure(image=ctk.CTkImage(Image.new("RGB",(1,1),"#18312A"), size=(1,1)),
                                   text="Image unavailable. Check the original DOCX in Reports.")
         def populate(event=None):
             t.delete(*t.get_children())
@@ -232,9 +232,9 @@ class Insights(ctk.CTkToplevel):
     def overview(self):
         counts = Counter(r[3] for r in self.rows)
         note(self.box, f"{len(self.rows)} roster entries   /   {self.points} checkpoints   /   {len(self.views)} stored camera views")
-        for status, color in (("Present","#12826a"),("Review","#ce8426"),("Not detected","#7385a2")):
+        for status, color in (("Present","#12826a"),("Review","#ce8426"),("Not detected","#597963")):
             note(self.box, f"{status}   {counts[status]}   ({counts[status]/max(1,len(self.rows)):.1%})")
-            bar = ctk.CTkProgressBar(self.box, progress_color=color, fg_color="#e9eef5", height=10)
+            bar = ctk.CTkProgressBar(self.box, progress_color=color, fg_color="#E9EEE3", height=10)
             bar.pack(fill="x")
             bar.set(counts[status]/max(1,len(self.rows)))
         filters = ctk.CTkFrame(self.box,fg_color="transparent")

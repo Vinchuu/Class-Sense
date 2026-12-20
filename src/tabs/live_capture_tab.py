@@ -1,6 +1,6 @@
 import json
 import sqlite3
-from ui import font, heading, line, quiet, BLUE, INK, RUST, MUTED, WASH, CAMERA, HOVER
+from ui import font, heading, line, quiet, ACCENT, INK, RUST, MUTED, WASH, CAMERA, HOVER
 from core.attendance import Lecture, Policy
 from core.roster import RosterSelection
 from core.preview import PreviewGrid, framing_rows
@@ -81,7 +81,7 @@ class LiveCaptureTab:
         self.upload_btn = quiet(top,"Use a photo",self.upload_photo_attendance,height=41,width=128)
         self.upload_btn.pack(side="right")
         self.extras = ctk.CTkButton(top,text="Expressions",command=self.toggle_expressions,
-                                   fg_color="transparent",text_color=BLUE,hover_color=WASH,
+                                   fg_color="transparent",text_color=ACCENT,hover_color=WASH,
                                    width=125,height=41,font=font(14,True))
         self.extras.pack(side="right",padx=10)
         body = ctk.CTkFrame(page,fg_color="transparent")
@@ -121,17 +121,17 @@ class LiveCaptureTab:
                                       font=font(15,True),command=self.start_automated_session)
         self.start_btn.pack(side="left")
         self.capture_btn = quiet(controls,"Capture now",self.capture_and_process,width=124,height=46,state="disabled",
-                                 text_color_disabled="#8891A4")
+                                 text_color_disabled="#88978D")
         self.capture_btn.pack(side="left",padx=10)
         self.privacy = ctk.CTkButton(controls,text="Hide view",command=self.toggle_privacy,
-                                     fg_color="transparent",text_color=BLUE,hover_color=WASH,
+                                     fg_color="transparent",text_color=ACCENT,hover_color=WASH,
                                      width=96,height=46,font=font(14,True))
         self.cam_container = ctk.CTkFrame(main,fg_color=CAMERA,corner_radius=20)
         self.cam_container.pack(fill="both",expand=True,pady=(0,15))
         strip = ctk.CTkFrame(self.cam_container,fg_color="transparent",height=42)
         strip.pack(side="bottom",fill="x",padx=12,pady=(5,10))
         self.session_label = ctk.CTkLabel(strip,text=self.plan,font=font(13,True),
-                                           text_color="#DCE0EC",wraplength=395)
+                                           text_color="#E0EDE2",wraplength=395)
         self.session_label.pack()
         self.camera_feed_area = ctk.CTkFrame(self.cam_container,fg_color=CAMERA,corner_radius=0)
         self.camera_feed_area.pack(fill="both",expand=True,padx=8,pady=(8,0))
@@ -139,9 +139,9 @@ class LiveCaptureTab:
         self.camera_label.place(relx=.5,rely=.5,anchor="center")
         self.idle = ctk.CTkFrame(self.camera_feed_area,fg_color="transparent")
         self.idle.place(relx=.5,rely=.49,anchor="center")
-        ctk.CTkLabel(self.idle,text="\ue714",font=font(36,family="Segoe MDL2 Assets"),text_color="#B8CBFF").pack(pady=(0,12))
+        ctk.CTkLabel(self.idle,text="\ue714",font=font(36,family="Segoe MDL2 Assets"),text_color="#F6BC79").pack(pady=(0,12))
         ctk.CTkLabel(self.idle,text="Check the camera angle",font=font(21,True),text_color="white").pack()
-        ctk.CTkLabel(self.idle,text="Preview without recording attendance.",text_color="#C3C9D8",font=font(14)).pack(pady=(2,15))
+        ctk.CTkLabel(self.idle,text="Preview without recording attendance.",text_color="#BDCEC4",font=font(14)).pack(pady=(2,15))
         self.try_btn = ctk.CTkButton(self.idle,text="Preview cameras",command=self.begin_preview,
                                      corner_radius=21,fg_color="white",hover_color=WASH,text_color=INK,height=42,width=164,font=font(14,True))
         self.try_btn.pack()
@@ -156,7 +156,7 @@ class LiveCaptureTab:
         for child in self.feed_container.winfo_children():
             child.destroy()
         for index,detail,ok in framing_rows(len(self.cameras),results,balanced,zones):
-            row = ctk.CTkFrame(self.feed_container,fg_color="#F5F6F9",corner_radius=12)
+            row = ctk.CTkFrame(self.feed_container,fg_color="#F1F3EB",corner_radius=12)
             row.pack(fill="x",pady=3)
             ctk.CTkLabel(row,text=f"Camera {index}",font=font(14,True)).pack(anchor="w",padx=10)
             ctk.CTkLabel(row,text=detail,font=font(13),text_color=INK if ok else RUST,
@@ -170,7 +170,7 @@ class LiveCaptureTab:
         for i in range(min(count,6)):
             row = ctk.CTkFrame(self.feed_container,fg_color="transparent")
             row.pack(fill="x",pady=4)
-            ctk.CTkLabel(row,text=f"{i+1:02}",width=34,fg_color="#F1F4FC",text_color=BLUE,
+            ctk.CTkLabel(row,text=f"{i+1:02}",width=34,fg_color="#E0EEE3",text_color=ACCENT,
                          corner_radius=14,font=font(13,True)).pack(side="left")
             ctk.CTkLabel(row,text="At start" if not i else f"After {i*interval} min",
                          text_color=MUTED,font=font(14)).pack(side="left",padx=12)
@@ -311,7 +311,7 @@ class LiveCaptureTab:
         row.pack(fill="x",pady=4,**({"before":children[-2]} if len(children)>1 else {}))
         number = captures[0].checkpoint
         ctk.CTkLabel(row,text=f"{number:02}",width=34,fg_color=WASH if not missing else "#FBE7CE",
-                     text_color=BLUE if not missing else RUST,corner_radius=14,font=font(13,True)).pack(side="left")
+                     text_color=ACCENT if not missing else RUST,corner_radius=14,font=font(13,True)).pack(side="left")
         ctk.CTkLabel(row,text=captures[0].time,font=font(14,True)).pack(side="left",padx=10)
         ctk.CTkLabel(row,text=f"{len(captures)} view"+("s" if len(captures)!=1 else ""),
                      text_color=MUTED).pack(side="right",padx=5)
@@ -557,7 +557,7 @@ class LiveCaptureTab:
         self.roster_btn.configure(state="normal")
         self.idle.place(relx=.5,rely=.49,anchor="center")
         self.session_label.configure(text=self.plan)
-        self.start_btn.configure(text="Start lecture", fg_color=BLUE,hover_color=HOVER)
+        self.start_btn.configure(text="Start lecture", fg_color=ACCENT,hover_color=HOVER)
         self.capture_btn.configure(state="disabled")
         self.camera_label.configure(image=self.blank_image, text="")
         self.subject_dropdown.configure(state="normal")
@@ -820,7 +820,7 @@ class LiveCaptureTab:
         self.roster_btn.configure(text="Select lecture roster")
 
     def update_status(self, text, color):
-        color = {"blue":MUTED,"green":BLUE,"red":"#A7372F"}.get(color,color)
+        color = {"blue":MUTED,"green":ACCENT,"red":"#A7372F"}.get(color,color)
         def _update():
             if hasattr(self, 'status_label') and self.status_label and self.status_label.winfo_exists():
                 if text != self.status_label.cget("text") or color != self.status_label.cget("text_color"):

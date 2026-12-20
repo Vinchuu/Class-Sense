@@ -45,7 +45,7 @@ logger = logging.getLogger(__name__)
 
 # Appearance configuration
 ctk.set_appearance_mode("Light")
-ctk.set_default_color_theme("blue")
+ctk.set_default_color_theme("green")
 
 
 class AttendanceApp(ctk.CTk):
@@ -102,7 +102,8 @@ class AttendanceApp(ctk.CTk):
         self.create_sidebar()
         self.bind("<F11>",self.toggle_board)
         self.bind("<Escape>",lambda event: self.toggle_board(event) if self.board_mode else None)
-        self.create_main_area()
+        self.pages = {}
+        self.main_frame = None
 
         # Initial view: Dashboard
         self.show_dashboard()
@@ -125,84 +126,125 @@ class AttendanceApp(ctk.CTk):
     def create_sidebar(self):
         ui.sidebar(self)
 
-    def create_main_area(self):
-        """Creates the central main container frame for tabs"""
-        self.main_frame = ctk.CTkFrame(self, corner_radius=20, fg_color="white",border_width=1,border_color="#E5E7EE")
-        self.main_frame.grid(row=0, column=1, sticky="nsew", padx=(0,10), pady=10)
-        self.main_frame.grid_rowconfigure(0, weight=1)
-        self.main_frame.grid_columnconfigure(0, weight=1)
+    def page_version(self,key):
+        """Invalidate only pages whose underlying data changed between visits."""
+        def stamp(path):
+            try:
+                stat = path.stat()
+                return stat.st_mtime_ns,stat.st_size
+            except (AttributeError,OSError):
+                return None
 
-    def clear_content(self):
-        """Cleans up active camera feeds and resets grid layout when switching tabs"""
-        if self.live_capture_tab.lecture or self.live_capture_tab.busy:
+        if key=="settings":
+            return self.settings_manager.revision
+        today = datetime.now().date()
+        if key=="reports":
+            return today,stamp(self.history.reports),self.reports_tab.period
+        if key=="cleanup":
+            return today,stamp(self.history.reports),stamp(self.history.path)
+        engine = self.face_recognition
+        registry = engine.registry
+        register = (registry,stamp(getattr(registry,"path",None)),len(engine.db.data))
+        if key=="dashboard":
+            return today,stamp(self.history.path),register
+        if key=="live_capture":
+            return register,self.settings_manager.revision,stamp(self.live_capture_tab.roster_file)
+        return register
+
+    def navigate(self,key,command):
+        # Buttons and shortcuts never reload the active page. Data changes can
+        # still request an explicit refresh through the show_* methods.
+        if self.current_page==key or self.grab_current() is not None:
+            return
+        # Give immediate feedback on first visits without changing the active route.
+        ui.nav_state(self,pressed=key)
+        self.sidebar_frame.update_idletasks()
+        try:
+            command()
+        finally:
+            ui.nav_state(self)
+
+    def _show_page(self,key,tab):
+        live = self.live_capture_tab
+        if live.lecture or live.busy:
             messagebox.showinfo("Lecture in progress", "Stop the lecture and wait for its report before switching tabs.")
-            return False
-        if self.current_page == "enrollment":
+            return
+        previous = self.main_frame
+        old = self.current_page
+        if old=="enrollment":
             if not self.enrollment_tab.confirm_discard():
-                return False
+                return
             self.enrollment_tab.leave()
-        if self.current_page == "live_capture":
-            self.live_capture_tab.stop_preview()
-            self.live_capture_tab.cancel_reset()
+        if old=="live_capture":
+            live.stop_preview()
+            live.cancel_reset()
+            if not live.activity.winfo_manager():
+                live.toggle_expressions()
+            live.expressions.switch.deselect()
+            live.expressions.reset()
 
-        for col in range(3):
-            self.main_frame.grid_columnconfigure(col, weight=0)
-        self.main_frame.grid_rowconfigure(0, weight=1)
-        
-        for widget in self.main_frame.winfo_children():
-            widget.destroy()
-        return True
+        version = self.page_version(key)
+        cached,stamp = self.pages.get(key,(None,None))
+        reuse = cached is not None and key!=old and stamp==version
+        if reuse:
+            frame = cached
+            if key=="live_capture":
+                live.on_subject_selected(self.subject_var.get())
+        else:
+            frame = ctk.CTkFrame(self,corner_radius=22,fg_color=ui.SURFACE,
+                                 border_width=1,border_color=ui.LINE)
+            frame.grid_rowconfigure(0,weight=1)
+            frame.grid_columnconfigure(0,weight=1)
+            try:
+                tab.render(frame)
+            except Exception:
+                frame.destroy()
+                raise
 
-    # ================= TAB ROUTING =================
+        # Lay out behind the current sheet, then swap without a blank frame.
+        if previous is not None:
+            frame.lower(previous)
+        frame.grid(row=0,column=1,sticky="nsew",padx=(0,12),pady=12)
+        if previous is not None:
+            frame.update_idletasks()
+        self.current_page = key
+        self.main_frame = frame
+        self.pages[key] = frame,version
+        frame.lift()
+        self.focus_set()
+        ui.nav_state(self)
+        if previous is not None:
+            previous.grid_remove()
+        if not reuse and cached is not None:
+            cached.destroy()
+        if old=="settings" and key!=old:
+            settings = self.settings_tab
+            if not settings.sources_hidden and "://" in settings.sources.get("1.0","end"):
+                # Do not redisplay a revealed stream address on the smartboard.
+                self.pages.pop(old)[0].destroy()
+            elif settings.section in ("Email","Subjects"):
+                settings.select_section("Lecture")
 
     def show_dashboard(self):
-        if not self.clear_content():
-            return
-        self.current_page = "dashboard"
-        ui.nav_state(self)
-        self.dashboard_tab.render(self.main_frame)
+        self._show_page("dashboard",self.dashboard_tab)
 
     def show_live_capture(self):
-        if not self.clear_content():
-            return
-        self.current_page = "live_capture"
-        ui.nav_state(self)
-        self.live_capture_tab.render(self.main_frame)
+        self._show_page("live_capture",self.live_capture_tab)
 
     def show_enrollment(self):
-        if not self.clear_content():
-            return
-        self.current_page = "enrollment"
-        ui.nav_state(self)
-        self.enrollment_tab.render(self.main_frame)
+        self._show_page("enrollment",self.enrollment_tab)
 
     def show_student_database(self):
-        if not self.clear_content():
-            return
-        self.current_page = "students"
-        ui.nav_state(self)
-        self.students_tab.render(self.main_frame)
+        self._show_page("students",self.students_tab)
 
     def show_reports(self):
-        if not self.clear_content():
-            return
-        self.current_page = "reports"
-        ui.nav_state(self)
-        self.reports_tab.render(self.main_frame)
+        self._show_page("reports",self.reports_tab)
 
     def show_settings(self):
-        if not self.clear_content():
-            return
-        self.current_page = "settings"
-        ui.nav_state(self)
-        self.settings_tab.render(self.main_frame)
+        self._show_page("settings",self.settings_tab)
 
     def show_cleanup(self):
-        if not self.clear_content():
-            return
-        self.current_page = "cleanup"
-        ui.nav_state(self)
-        self.cleanup_tab.render(self.main_frame)
+        self._show_page("cleanup",self.cleanup_tab)
 
     # ================= DELEGATE HELPERS =================
 

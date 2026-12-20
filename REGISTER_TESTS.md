@@ -117,3 +117,15 @@ A camera offline during framing was available when the lecture started from paus
 Four synthetic 1920 × 1080 BGR arrays occupied 24,883,200 bytes. Once the caller released them, the preview held no strong references to those arrays. Its combined image buffer occupied 1,555,200 bytes. This measures only that buffer. Camera readers, the GUI and recognition also use memory.
 
 One Balanced test configured a full-frame zone, two copies of one region and a tiny region. The detector ran once on the whole frame and once on the usable region. Real camera lag, classroom recognition accuracy and teacher usability remain unmeasured.
+
+## Day 1 · Tab navigation and visual refresh
+
+Run scripts/check_navigation.py in the development environment or extracted build. It uses temporary student records and a mock recognition engine. At a 990 × 590 logical window size it times three rounds of seven page changes through a Windows GUI update. These figures include first visits and revisits. They do not measure camera startup or actual smartboard touch latency.
+
+| Run | Median across 21 changes | Repeat median |
+|---|---:|---:|
+| Development before page reuse | 310 ms | not recorded |
+| Development with page reuse | 89 ms | 84 ms |
+| Extracted Windows build | 112 ms | 109 ms |
+
+First visits remain sensitive to machine load. Opening Live capture for the first time took 563 ms in the packaged run. Tests checked single-page visibility, preserving search, invalidation after registration, sensitive settings, saving unopened sections and cancelling or discarding enrollment. 87 unit tests and the Day 1 rehearsal passed. A development smoke run exceeded the report recovery timeout. The repeat and extracted Windows walkthrough passed, including interrupted lecture recovery. Continue tracking this intermittent issue.

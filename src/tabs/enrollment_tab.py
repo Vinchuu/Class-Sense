@@ -8,7 +8,7 @@ from core.performance import LIGHT
 import numpy as np
 from PIL import Image
 from io import BytesIO
-from ui import heading, font, quiet, INK, MUTED, BLUE, LINE
+from ui import heading, font, quiet, INK, MUTED, ACCENT, LINE
 
 from core.registry import DuplicateFace, Student, validate_sample, register_template
 from tabs.register_review import RegisterReview
@@ -24,7 +24,7 @@ class EnrollmentTab:
     def __init__(self, app):
         self.app = app
         # A real placeholder releases the previous Tk image on every stop/start.
-        self.blank_image = ctk.CTkImage(Image.new("RGB", (1, 1), "#20232B"), size=(1, 1))
+        self.blank_image = ctk.CTkImage(Image.new("RGB", (1, 1), "#162C27"), size=(1, 1))
         self.camera_active = False
         self.frame_used = False
         self.reader = None
@@ -54,12 +54,12 @@ class EnrollmentTab:
         container.columnconfigure(0, weight=2)
         container.columnconfigure(1, weight=3)
         container.rowconfigure(0, weight=1)
-        form = ctk.CTkScrollableFrame(container, fg_color="white")
+        form = ctk.CTkScrollableFrame(container, fg_color="#FFFEF9")
         form.grid(row=0, column=0, sticky="nsew", padx=(20, 10), pady=20)
         heading(form,"Enrollment").pack(anchor="w",padx=15,pady=(12,15))
         quiet(form,"Import Excel or CSV",self.import_register,height=40).pack(fill="x",padx=15)
         ctk.CTkButton(form, text="Save blank Excel template", command=self.save_template,
-                      text_color=BLUE, fg_color="transparent", hover_color="#EEF1F8",
+                      text_color=ACCENT, fg_color="transparent", hover_color="#E9F0E6",
                       height=32, font=font(13,True)).pack(anchor="w",padx=15,pady=(3,0))
         self.search = ctk.CTkEntry(form, placeholder_text="Search pending students",height=36)
         self.search.pack(fill="x",padx=15,pady=(8,0))
@@ -78,10 +78,10 @@ class EnrollmentTab:
         self.refresh_register()
         panel = ctk.CTkFrame(container, fg_color="transparent")
         panel.grid(row=0, column=1, sticky="nsew", padx=(10, 20), pady=20)
-        preview_area=ctk.CTkFrame(panel,fg_color="#20232B",corner_radius=20)
+        preview_area=ctk.CTkFrame(panel,fg_color="#162C27",corner_radius=20)
         preview_area.pack(fill="both",expand=True)
         self.preview = ctk.CTkLabel(preview_area,text="Start the camera or upload five photos",
-                                    fg_color="#20232B", text_color="white",font=font(15))
+                                    fg_color="#162C27", text_color="white",font=font(15))
         self.preview.place(relx=.5,rely=.5,anchor="center",relwidth=.96,relheight=.90)
         self.hint = ctk.CTkLabel(panel,text="",wraplength=375,height=54,font=font(14,True))
         self.hint.pack(fill="x")
@@ -93,11 +93,11 @@ class EnrollmentTab:
         self.ratings=[]
         for i in range(5):
             strip.columnconfigure(i,weight=1,uniform="photos")
-            slot=ctk.CTkLabel(strip,text=str(i+1),height=57,fg_color="#EEF1F8",text_color=MUTED,
+            slot=ctk.CTkLabel(strip,text=str(i+1),height=57,fg_color="#E9F0E6",text_color=MUTED,
                               font=font(16,True),corner_radius=13)
             slot.grid(row=0,column=i,padx=3,sticky="ew")
             self.slots.append(slot)
-            rating = ctk.CTkLabel(strip,text="",height=21,font=font(12,True),text_color=BLUE)
+            rating = ctk.CTkLabel(strip,text="",height=21,font=font(12,True),text_color=ACCENT)
             rating.grid(row=1,column=i,pady=(1,0))
             self.ratings.append(rating)
             for target in (slot,rating):
@@ -118,7 +118,7 @@ class EnrollmentTab:
                 self.controls.append(button)
             if actions[-1][0]=="Save enrollment":
                 self.undo=ctk.CTkButton(row,text="Undo",command=self.undo_last,width=70,height=42,
-                                       fg_color="transparent",text_color=BLUE,hover_color="#EEF1F8")
+                                       fg_color="transparent",text_color=ACCENT,hover_color="#E9F0E6")
                 self.undo.pack(side="left",before=self.controls[5])
         self.update_progress()
 
@@ -283,14 +283,15 @@ class EnrollmentTab:
         self.preview.configure(image=self.blank_image, text="Camera stopped")
 
     def leave(self):
-        self.preview_sources = [None]*5
         self.stop_enrollment_camera()
-        self.generation += 1
-        self.samples.clear()
-        self.quality.clear()
-        self.crops.clear()
-        self.comparison = None
+        self.queue_ids = ()
+        self.queue_exit.pack_forget()
         self.pending = None
+        self.samples.clear()
+        self.select("Individual registration")
+        self.search.delete(0,"end")
+        self.set_choices(self.waiting)
+        self.register.set("Individual registration")
 
     def show_frame(self, frame):
         w = max(100, self.preview.winfo_width() - 12)
@@ -457,7 +458,7 @@ class EnrollmentTab:
         feedback = f"\nPhoto quality   ·   {self.quality[-1][1]}" if count else ""
         self.hint.configure(text=f"{count}/5   {next_step}{feedback}")
         self.controls[5].configure(state="normal" if count == 5 else "disabled",
-                                   fg_color=BLUE if count==5 else "#DFE4EF",text_color_disabled=MUTED)
+                                   fg_color=ACCENT if count==5 else "#E1E7DC",text_color_disabled=MUTED)
         missing = self.queue_ids and self.selected_id not in self.queue_ids
         for button in self.controls[1:4]:
             button.configure(state="disabled" if count == 5 or missing else "normal")
@@ -517,7 +518,7 @@ class EnrollmentTab:
         ctk.CTkLabel(window,text="This photo was rejected. Neither record has been changed.",
                      text_color=MUTED).pack(side="bottom")
         for image,label in zip(photos,["Submitted photo",engine.labels.get(key,"Stored reference")]):
-            card = ctk.CTkFrame(window,fg_color="white")
+            card = ctk.CTkFrame(window,fg_color="#FFFEF9")
             card.pack(side="left",expand=True,fill="both",padx=10,pady=6)
             ctk.CTkLabel(card,text=label,font=font(14,True),wraplength=300).pack(pady=5)
             ctk.CTkLabel(card,text="",image=ctk.CTkImage(image,size=image.size)).pack(expand=True)

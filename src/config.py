@@ -235,10 +235,10 @@ WINDOW_HEIGHT = 800
 WINDOW_RESIZABLE = True
 
 THEME_COLORS = {
-    "background":"#F1F3F7", "surface":"#FFFFFF", "primary":"#283147",
-    "primary_dark":"#1E2539", "secondary":"#51586C", "accent":"#E8EEFF",
+    "background":"#EDEBE3", "surface":"#FFFEF9", "primary":"#21493E",
+    "primary_dark":"#153D33", "secondary":"#546C61", "accent":"#DCEFE4",
     "success":"#18745B", "danger":"#C3353D", "warning":"#FFEDCD",
-    "info":"#335EDC", "text":"#20232C", "text_dim":"#646D7E", "border":"#E6E9F0"
+    "info":"#12634F", "text":"#1C302A", "text_dim":"#596B63", "border":"#DBDED4"
 }
 
 FONT_FAMILY = "Segoe UI"

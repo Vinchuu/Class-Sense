@@ -4,6 +4,12 @@ A Windows desktop application for preparing a faculty review report from periodi
 
 See the [30-day project plan](MONTH_PLAN.md) for the teacher workflow, recognition experiments and field tests.
 
+## Moving between screens
+
+Click a sidebar item or press Alt+1 through Alt+7 in sidebar order. Selecting the current page keeps your place. The app reuses pages while their data stays current, so searches and filters can survive a trip to another tab. Changes to the register, lecture history or saved settings can refresh the relevant pages.
+
+Save settings to apply edits. Leaving Email or Subjects returns Settings to the Lecture section. Leaving with a stream address exposed discards the settings page, including unsaved edits, to avoid showing that address again. Leaving Enrollment stops the camera and clears temporary photos after confirmation. A running lecture still needs to finish before you switch pages.
+
 ## Windows installation and analysis
 
 See [Deployment and analysis](DEPLOYMENT.md) for the Windows installer, camera diagnostics, coverage maps, evidence timeline, presentation checks and paired evaluation. Open Dashboard → Lecture analysis after a lecture.

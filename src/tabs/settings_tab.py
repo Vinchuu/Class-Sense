@@ -35,19 +35,37 @@ class SettingsTab:
         top.pack(fill="x",pady=(0,18))
         heading(top,"Settings").pack(side="left")
         ctk.CTkButton(top,text="Save settings",height=42,command=self.save_settings,font=font(14,True)).pack(side="right")
-        categories=["Lecture","Recognition","Subjects","Email"]
-        sections={}
-        def show(name):
-            for section in sections.values():
-                section.pack_forget()
-            sections[name].pack(fill="both",expand=True)
-        tabs=ctk.CTkSegmentedButton(page,values=categories,command=show,height=40,font=font(14,True))
-        tabs.pack(fill="x",pady=(0,14))
-        for name in categories:
-            sections[name]=ctk.CTkScrollableFrame(page,fg_color="white",corner_radius=16)
-        tabs.set(categories[0])
-        show(categories[0])
-        gen_card=sections["Lecture"]
+        self.sections = {}
+        self.builders = {"Lecture":self.lecture_controls, "Recognition":self.recognition_controls,
+                         "Subjects":self.subject_controls, "Email":self.email_controls}
+        self.section = None
+        self.tabs = ctk.CTkSegmentedButton(page,values=list(self.builders),command=self.select_section,
+                                           height=40,font=font(14,True))
+        self.tabs.pack(fill="x",pady=(0,14))
+        self.body = ctk.CTkFrame(page,fg_color="transparent")
+        self.body.pack(fill="both",expand=True)
+        self.body.rowconfigure(0,weight=1)
+        self.body.columnconfigure(0,weight=1)
+        self.select_section("Lecture")
+
+    def get_section(self,name):
+        if name not in self.sections:
+            section = ctk.CTkScrollableFrame(self.body,fg_color="#FFFEF9",corner_radius=16)
+            self.builders[name](section)
+            self.sections[name] = section
+        return self.sections[name]
+
+    def select_section(self,name):
+        if self.section==name:
+            return
+        section = self.get_section(name)
+        section.grid(row=0,column=0,sticky="nsew")
+        if self.section is not None:
+            self.sections[self.section].grid_forget()
+        self.section = name
+        self.tabs.set(name)
+
+    def lecture_controls(self,gen_card):
         ctk.CTkLabel(gen_card,text="Capture schedule",font=font(18,True)).pack(anchor="w",padx=20,pady=(15,4))
         fields=ctk.CTkFrame(gen_card,fg_color="transparent")
         fields.pack(fill="x",padx=20,pady=(4,18))
@@ -90,7 +108,8 @@ class SettingsTab:
         self.zones = ctk.CTkTextbox(gen_card, height=80)
         self.zones.pack(fill="x", padx=20, pady=(0, 12))
         self.zones.insert("1.0", self.app.settings_manager.get("zones") or "")
-        gen_card=sections["Recognition"]
+
+    def recognition_controls(self,gen_card):
         ctk.CTkLabel(gen_card, text="Match thresholds",
                      font=ctk.CTkFont(weight="bold")).pack(anchor="w", padx=20)
         self.cutoffs = {}
@@ -114,7 +133,8 @@ class SettingsTab:
         self.retry_mirror.pack(anchor="w", padx=20, pady=6)
         ctk.CTkLabel(gen_card, text="Adds processing time. A retry still needs another checkpoint for attendance.",
                      wraplength=470, justify="left").pack(anchor="w", padx=20, pady=(0,8))
-        smtp_card=sections["Email"]
+
+    def email_controls(self,smtp_card):
         ctk.CTkLabel(smtp_card, text="Email delivery", 
                     font=ctk.CTkFont(family=FONT_FAMILY, size=18, weight="bold"),
                     text_color=THEME_COLORS['primary']).pack(anchor="w", padx=20, pady=(20, 10))
@@ -143,7 +163,7 @@ class SettingsTab:
         self.pass_entry.insert(0, self.app.email_automation.sender_password or "")
         self.pass_entry.pack(fill="x", padx=20, pady=(0, 20))
 
-        fac_card=sections["Subjects"]
+    def subject_controls(self,fac_card):
         ctk.CTkLabel(fac_card, text="Subjects and faculty", 
                     font=ctk.CTkFont(family=FONT_FAMILY, size=18, weight="bold"),
                     text_color=THEME_COLORS['primary']).pack(anchor="w", padx=20, pady=(20, 10))
@@ -224,7 +244,7 @@ class SettingsTab:
             self.fac_entries[sub] = entry
 
             rm_btn = ctk.CTkButton(self.subject_list_frame, text="Remove", width=84, height=36,
-                                  fg_color="white", hover_color="#FCE6DF",
+                                  fg_color="#FFFEF9", hover_color="#FCE6DF",
                                   text_color=THEME_COLORS["danger"], font=ctk.CTkFont(size=13),
                                   border_width=0,
                                   command=lambda s=sub: self.remove_subject(s))
@@ -278,6 +298,8 @@ class SettingsTab:
 
     def save_settings(self):
         try:
+            for section in self.builders:
+                self.get_section(section)
             policy = Policy(**{key: float(entry.get()) for key, entry in self.cutoffs.items()})
             analysis = int(self.analysis_interval.get())
             duration = int(self.duration.get())

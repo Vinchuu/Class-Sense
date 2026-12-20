@@ -5,7 +5,7 @@ from pathlib import Path
 from tkinter import messagebox, ttk
 import customtkinter as ctk
 
-from ui import BLUE, INK, MUTED, RUST, SOFT, font, heading, quiet
+from ui import ACCENT, INK, MUTED, RUST, SOFT, font, heading, quiet
 from core.registry import review_register
 
 
@@ -99,7 +99,7 @@ class RegisterReview(ctk.CTkToplevel):
         enabled = self.additions and not self.blocked
         self.submit = ctk.CTkButton(actions,text=f"Import {self.additions} new" if enabled else "Import",
                                     height=42,font=font(14,True),command=self.commit,
-                                    fg_color=BLUE if enabled else "#E8EBF2",text_color_disabled=MUTED,
+                                    fg_color=ACCENT if enabled else "#E4E9DF",text_color_disabled=MUTED,
                                     state="normal" if enabled else "disabled")
         self.submit.pack(side="right")
         self.close_button = quiet(actions,"Cancel" if enabled else "Close",self.cancel,width=95,height=42)

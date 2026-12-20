@@ -1,6 +1,6 @@
 import os
 import logging
-from ui import font, heading, quiet, BLUE, MUTED
+from ui import font, heading, quiet, ACCENT, MUTED
 from datetime import datetime, timedelta
 from tkinter import messagebox, ttk
 import customtkinter as ctk
@@ -43,7 +43,7 @@ class ReportsTab:
         count.pack(side="right", padx=12)
         actions = ctk.CTkFrame(layout, fg_color="transparent")
         actions.pack(side="bottom", fill="x", pady=(12, 0))
-        body = ctk.CTkFrame(layout, fg_color="#F5F6F9", corner_radius=15)
+        body = ctk.CTkFrame(layout, fg_color="#F1F3EB", corner_radius=15)
         body.pack(fill="both", expand=True)
         table = ttk.Treeview(body, columns=("Report", "Type", "Generated"), show="headings",
                              selectmode="browse", height=3)
@@ -72,7 +72,7 @@ class ReportsTab:
                     rows.append((stamp, entry.name))
         rows.sort(reverse=True)
 
-        empty = ctk.CTkLabel(body,text="",text_color=MUTED,fg_color="white",font=font(15))
+        empty = ctk.CTkLabel(body,text="",text_color=MUTED,fg_color="#FFFEF9",font=font(15))
         def refresh(event=None):
             table.delete(*table.get_children())
             query = search.get().strip().casefold()
@@ -117,7 +117,7 @@ class ReportsTab:
         def update_actions(event=None):
             active = bool(table.selection())
             open_button.configure(state="normal" if active else "disabled",
-                                  fg_color=BLUE if active else "#E8EBF2")
+                                  fg_color=ACCENT if active else "#E4E9DF")
             remove_button.configure(state="normal" if active else "disabled")
 
         table.bind("<<TreeviewSelect>>", update_actions)

@@ -2,7 +2,7 @@
 import re
 from tkinter import messagebox, ttk
 import customtkinter as ctk
-from ui import heading, quiet, BLUE, MUTED, font
+from ui import heading, quiet, ACCENT, MUTED, font
 
 
 def natural_key(value):
@@ -45,7 +45,7 @@ class StudentsTab:
                                       command=lambda _:refresh())
         mode.set("All")
         mode.pack(side="right")
-        body = ctk.CTkFrame(layout, fg_color="#F5F6F9", corner_radius=15)
+        body = ctk.CTkFrame(layout, fg_color="#F1F3EB", corner_radius=15)
         body.pack(fill="both", expand=True)
         columns = ("Pick", "Division", "Roll", "Name", "Photos", "Updates")
         table = ttk.Treeview(body, columns=columns, show="headings", selectmode="extended", height=3)
@@ -92,13 +92,13 @@ class StudentsTab:
             if key!="Pick":
                 table.heading(key,command=lambda k=key:sort_by(k))
             table.column(key,width=round(width*scale),minwidth=round(45*scale),stretch=key=="Name")
-        table.tag_configure("pending",foreground="#915510")
+        table.tag_configure("pending",foreground="#665137")
         footer = ctk.CTkFrame(layout, fg_color="transparent")
         footer.pack(fill="x", pady=(14, 0))
         count = ctk.CTkLabel(footer, text="")
         count.pack(side="left")
 
-        empty = ctk.CTkLabel(body, text="", text_color=MUTED, fg_color="white", font=font(15))
+        empty = ctk.CTkLabel(body, text="", text_color=MUTED, fg_color="#FFFEF9", font=font(15))
         students = engine.registry.students()
         divisions = sorted({s.division for s in students.values()})
         division = ctk.CTkOptionMenu(toolbar, values=["All divisions", *divisions],
@@ -171,7 +171,7 @@ class StudentsTab:
             last_actions = actions
             enroll.configure(text="Enroll selected" if many and pending else "Complete enrollment",
                              state="normal" if pending else "disabled",
-                             fg_color=BLUE if pending else "#E8EBF2")
+                             fg_color=ACCENT if pending else "#E4E9DF")
             reset.configure(state="normal" if valid and not pending else "disabled")
             edit.configure(text="Transfer" if many else "Edit profile",
                            state="normal" if (many or valid) and hasattr(engine,"terms") else "disabled")

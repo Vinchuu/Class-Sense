@@ -60,6 +60,8 @@ On the development computer, use [Practice Day 1.cmd](<Practice Day 1.cmd>) and 
 
 ### Day 1 extension
 
+Navigation now keeps the current screen in place during the next layout, reuses unchanged pages and loads settings sections as needed. The rounded sidebar uses forest green, amber and ivory. Check contrast, first-open latency and repeat navigation on a physical smartboard during the future trial.
+
 Lecture setup now includes roster review with hidden selection counts, pending registration counts and reset. Framing checks show per-camera quality, resolution, offline cameras and zone use. The display reuses camera tiles and releases old source frames.
 
 Directory filtering reuses existing rows. Selected pending students can be enrolled in display order. Camera capture skips already processed frames. Register backups can be checked before a restore. Offline recovery also lists semesters with missing databases when local snapshots remain.

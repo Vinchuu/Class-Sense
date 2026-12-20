@@ -46,6 +46,8 @@ def smoke(root):
     app.face_recognition.db.data["P1"] = [base]
     app.show_settings()
     app.update()
+    assert set(app.settings_tab.sections)=={"Lecture"}
+    app.settings_tab.select_section("Recognition")
     assert not app.settings_tab.retry_mirror.get()
     app.show_live_capture()
     app.update()
