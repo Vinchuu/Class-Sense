@@ -294,7 +294,9 @@ class StudentsTab:
         table.bind("<Control-a>",select_all)
         table.bind("<Return>",edit_profile)
         table.bind("<<TreeviewSelect>>", update_actions)
-        search.bind("<KeyRelease>", refresh)
-        search.bind("<<Paste>>",lambda event:search.after_idle(refresh))
-        search.bind("<<Cut>>",lambda event:search.after_idle(refresh))
+        search.bind("<<FilterChanged>>", refresh)
+        def filter_changed(event):
+            event.widget.event_generate("<<FilterChanged>>",when="tail")
+        for action in ("<KeyRelease>","<<Paste>>","<<Cut>>"):
+            search.bind(action,filter_changed)
         rebuild()

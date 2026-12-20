@@ -81,7 +81,7 @@ with tempfile.TemporaryDirectory() as work:
     search.insert(0,"student 10 A")
     search.focus_set()
     app.update()
-    search._entry.event_generate("<KeyRelease-a>")
+    search._entry.event_generate("<<FilterChanged>>")
     app.update()
     assert len(table.get_children())==1 and not table.selection(),table.get_children()
     click(app.main_frame,"Clear")
@@ -179,6 +179,32 @@ with tempfile.TemporaryDirectory() as work:
             assert not failure.called,failure.call_args
         assert not form.camera_active and not form.samples and eng.registry.reference(students[index].student_id)==pic
     assert not form.queue_ids and list(form.waiting)==[students[3].label]
+    app.show_live_capture()
+    live=app.live_capture_tab
+    app.subject_var.set("Practice")
+    live.roster_file.write_text('{"Practice":["missing"]}',encoding="utf8")
+    with patch("tabs.live_capture_tab.get_all_subjects",return_value=["Practice"]):
+        live.edit_roster()
+    app.update()
+    dialog=app.grab_current()
+    table=next(w for w in widgets(dialog) if isinstance(w,ttk.Treeview))
+    assert len(table.get_children())==3
+    click(dialog,"Add visible")
+    click(dialog,"Reset selection")
+    assert all(not table.set(k,"selected") for k in table.get_children())
+    click(dialog,"Add visible")
+    only=next(w for w in widgets(dialog) if isinstance(w,ctk.CTkCheckBox))
+    only.toggle()
+    click(dialog,"Clear visible")
+    assert not table.get_children()
+    only.toggle()
+    click(dialog,"Add visible")
+    with patch("tabs.live_capture_tab.messagebox.askyesno",return_value=False):
+        click(dialog,"Save roster")
+    assert live.read_rosters()["Practice"]==["missing"]
+    with patch("tabs.live_capture_tab.messagebox.askyesno",return_value=True):
+        click(dialog,"Save roster")
+    assert live.read_rosters()["Practice"]==[s.student_id for s in students[:3]]
     app.close_window()
     assert not errors,errors
     print("Edit, backup, restore, recovery, diagnostics, semester and quality controls passed")

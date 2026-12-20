@@ -2,6 +2,7 @@ import json
 import sqlite3
 from ui import font, heading, line, quiet, BLUE, INK, RUST, MUTED, WASH, CAMERA, HOVER
 from core.attendance import Lecture, Policy
+from core.roster import RosterSelection
 from core.cameras import Camera, parse_sources, parse_zones
 from time import monotonic
 from weakref import ref
@@ -320,27 +321,30 @@ class LiveCaptureTab:
             return
         dialog = ctk.CTkToplevel(self.app)
         dialog.title("Lecture roster - " + subject)
-        dialog.geometry("580x540")
+        dialog.geometry("640x520")
+        dialog.minsize(570,450)
         dialog.transient(self.app)
         dialog.grab_set()
         engine = self.app.face_recognition
         records = engine.registry.students()
-        available = set(students)
-        students = [key for key in records if key in available] + sorted(available - records.keys())
-        chosen = set(rosters.get(subject, [])) & set(students)
-        labels = {key: engine.labels.get(key, key.replace("_", " ")) for key in students}
-        divisions = sorted({records[key].division for key in students if key in records})
+        model = RosterSelection(records,students,engine.labels,rosters.get(subject,[]))
+        chosen = model.chosen
+        original = chosen.copy()
         controls = ctk.CTkFrame(dialog, fg_color="transparent")
         controls.pack(fill="x", padx=12, pady=10)
-        search = ctk.CTkEntry(controls, placeholder_text="Search name, division or roll")
+        search = ctk.CTkEntry(controls, placeholder_text="Search name, division or roll",height=40)
         search.pack(side="left", fill="x", expand=True, padx=(0, 8))
-        division = ctk.CTkOptionMenu(controls, values=["All divisions", *divisions],
+        division = ctk.CTkOptionMenu(controls, values=["All divisions", *model.divisions],height=40,
                                     command=lambda _: refresh())
         division.pack(side="right")
         toolbar = ctk.CTkFrame(dialog, fg_color="transparent")
         toolbar.pack(fill="x", padx=12)
         count = ctk.CTkLabel(toolbar, text="")
         count.pack(side="right")
+        only = ctk.CTkCheckBox(toolbar,text="Selected only",command=lambda:refresh())
+        only.pack(side="right",padx=8)
+        details = ctk.CTkLabel(dialog,text="",anchor="w",text_color=MUTED,wraplength=530)
+        details.pack(fill="x",padx=16,pady=(6,0))
         panel = ctk.CTkFrame(dialog)
         panel.pack(fill="both", expand=True, padx=12, pady=10)
         table = ttk.Treeview(panel, columns=("selected", "student"), show="headings",
@@ -354,60 +358,86 @@ class LiveCaptureTab:
         scroll.pack(side="right", fill="y")
         table.pack(fill="both", expand=True)
 
-        def update_count():
-            count.configure(text=f"{len(chosen)} selected")
+        for key in model.keys:
+            table.insert("", "end", iid=key, values=("Yes" if key in chosen else "", model.labels[key]))
 
         def refresh(event=None):
-            table.delete(*table.get_children())
-            query = search.get().strip().casefold()
-            for key in students:
-                if division.get() != "All divisions" and (
-                        key not in records or division.get() != records[key].division):
-                    continue
-                if query in labels[key].casefold():
-                    table.insert("", "end", iid=key, values=("Yes" if key in chosen else "", labels[key]))
-            update_count()
+            group = None if division.get()=="All divisions" else division.get()
+            shown = model.visible(search.get(),group,only.get())
+            table.set_children("",*shown)
+            if table.focus() not in shown:
+                table.focus("")
+            count.configure(text=f"{len(chosen)} selected")
+            details.configure(text=model.summary(shown,group),
+                              text_color=RUST if model.unavailable else MUTED)
+
+        def apply_selection(keys,include):
+            for key in keys:
+                if include:
+                    chosen.add(key)
+                else:
+                    chosen.discard(key)
+                table.set(key,"selected","Yes" if include else "")
+            refresh()
 
         def toggle(event):
-            key = table.identify_row(event.y) if event.keysym != "space" else table.focus()
-            if key:
-                chosen.symmetric_difference_update([key])
-                table.set(key, "selected", "Yes" if key in chosen else "")
-                update_count()
-
-        def select_visible(include):
-            if include:
-                chosen.update(table.get_children())
+            if event.keysym=="space":
+                key = table.focus()
+            elif table.identify_region(event.x,event.y)=="cell":
+                key = table.identify_row(event.y)
             else:
-                chosen.difference_update(table.get_children())
+                return
+            if key and key in table.get_children():
+                apply_selection([key],key not in chosen)
+            return "break"
+
+        def undo_changes():
+            changed = chosen ^ original
+            chosen.clear()
+            chosen.update(original)
+            for key in changed:
+                table.set(key,"selected","Yes" if key in chosen else "")
             refresh()
 
         table.bind("<ButtonRelease-1>", toggle)
         table.bind("<space>", toggle)
         search.bind("<KeyRelease>", refresh)
+        for action in ("<<Paste>>","<<Cut>>"):
+            search.bind(action,lambda event:search.after_idle(refresh))
         for label, value in (("Add visible", True), ("Clear visible", False)):
-            ctk.CTkButton(toolbar, text=label, width=105, command=lambda v=value: select_visible(v)).pack(
+            quiet(toolbar,label,lambda v=value:apply_selection(table.get_children(),v),width=105,height=40).pack(
                 side="left", padx=(0, 8))
         refresh()
 
         def save():
-            selected = [key for key in students if key in chosen]
+            selected = model.selected()
             if not selected:
                 messagebox.showwarning("Roster", "Select at least one student.", parent=dialog)
                 return
-            rosters[subject] = selected
+            if model.unavailable and not messagebox.askyesno("Review unavailable students",
+                    f"{len(model.unavailable)} previously selected students are no longer enrolled. "
+                    f"Save this roster without them? {len(selected)} students will remain.",
+                    default="no",parent=dialog):
+                return
             try:
+                if self.read_rosters()!=rosters or engine.registry.students()!=records:
+                    messagebox.showwarning("Roster changed","Reopen the roster to review newer changes.",parent=dialog)
+                    return
+                updated = {**rosters,subject:selected}
                 temp = self.roster_file.with_suffix(".tmp")
-                temp.write_text(json.dumps(rosters, indent=2), encoding="utf8")
+                temp.write_text(json.dumps(updated, indent=2), encoding="utf8")
                 temp.replace(self.roster_file)
                 engine.registry.reviewed(subject)
-            except (OSError,sqlite3.Error) as exc:
+            except (OSError,ValueError,sqlite3.Error) as exc:
                 messagebox.showerror("Roster", str(exc), parent=dialog)
                 return
             dialog.destroy()
             self.on_subject_selected(subject)
 
-        ctk.CTkButton(dialog, text="Save roster", height=42, command=save).pack(side="bottom",before=panel,pady=10)
+        actions = ctk.CTkFrame(dialog,fg_color="transparent")
+        actions.pack(side="bottom",before=panel,fill="x",padx=12,pady=(0,12))
+        quiet(actions,"Reset selection",undo_changes,height=42).pack(side="left")
+        ctk.CTkButton(actions,text="Save roster",height=42,command=save).pack(side="right")
 
     def new_lecture(self):
         subject = self.app.subject_var.get()

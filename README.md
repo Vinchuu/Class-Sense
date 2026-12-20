@@ -38,6 +38,12 @@ This repository contains the application source, the blank register template and
 
 Keep photos, filled registers, camera addresses, settings, reports and backups outside version control. Use a new filename when filling in the tracked blank template.
 
+## Reviewing lecture rosters
+
+In Live capture, choose a subject and open the roster. Filter by division or type words from a name and roll in any order. **Add visible** and **Clear visible** affect the displayed rows. Check the count selected outside the current view. Clear the search and choose All divisions before using **Selected only** to review everyone. **Reset selection** restores the original available names until you save.
+
+The count awaiting photos covers the selected division, including students outside the search results. They cannot be matched yet. If a saved student is unavailable, you must confirm their removal when saving. If the register or roster file changes while you edit, reopen the roster first.
+
 ## Day 1 · Managing student records
 
 **Students → Edit profile** changes the name, roll or division while preserving the student's internal key, original photos and approved updates. A transfer or roll change blocks affected saved rosters until someone opens and saves them again. Remove students who have changed class before saving. Historical lectures retain their original labels. To assign a roll to a different person, remove the old registration and create a new one. Editing the name would keep the original person's photos.

@@ -41,7 +41,7 @@ def main():
             search.delete(0,"end")
             if query:
                 search.insert(0,query)
-            search._entry.event_generate("<KeyRelease-a>")
+            search._entry.event_generate("<<FilterChanged>>")
             app.update()
             assert len(table.get_children())==expected,(query,len(table.get_children()))
         times.append(1000*(perf_counter()-start))
