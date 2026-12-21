@@ -137,3 +137,9 @@ The extracted Windows build passed check_board, check_navigation, check_register
 The navigation script waits for idle preparation on Lectures. In one packaged run first visits to Live capture and Enrollment took 196 and 224 ms respectively. Across three rounds of seven page changes the median was 82 ms. The repeat median was 77.5 ms. The previous packaged benchmark did not wait for idle preparation. These observations do not establish immediate startup latency or physical smartboard performance.
 
 The Windows test display reported 1920 × 1080 with 125% Windows scaling and zero touch points. The sample window was captured at 1150 × 700 pixels. Test input flagged one unreadable last-row label and preserved untested ratings. These inputs were simulated. Do not treat the test screenshot or ratings as classroom evidence.
+
+## Day 2 · Board layout and lecture clock
+
+90 unit tests passed. The board test ran in separate Windows processes at simulated app scales of 85%, 100%, 125% and 150% with the minimum 850 × 530 logical window. Target, touch, glare and footer controls fit. The physical display remained at 1920 × 1080 with Windows scaling at 125%. Run scripts/check_board.py --scale 1.5 to repeat the largest case. Checks include a simulated unreadable label, a glare finding and a mouse-only input result.
+
+The hidden camera view uses the existing lecture timer. Tests cover hour boundaries, processing a capture, the last scheduled interval and the end of the lecture. The GUI test simulates a loss of both cameras and checks that returning to video removes the countdown. Real desk and last-row observations remain open.

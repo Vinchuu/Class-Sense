@@ -8,7 +8,9 @@ See the [30-day project plan](MONTH_PLAN.md) for the teacher workflow, recogniti
 
 Open **Settings → Board check** and move the sample window onto the classroom display. Read each row from the desk and the last row. Rate the two positions separately, record glare, then tap the three targets and choose the touch result. Leave anything you could not observe untested. A mouse click can activate a target and does not prove touch support.
 
-Choose **Save local check** to save the sample window at its displayed pixel size and a JSON checklist under the local data/board_checks folder. **Open folder** shows that run. Each save creates a separate folder. No camera is used. The screenshot covers the sample window, not the entire display. Keep this window unobstructed. These local checks remain until manually removed.
+Choose **Save local check** to save the sample window at its displayed pixel size and a JSON checklist under the local data/board_checks folder. **Open folder** shows that run. Each save creates a separate folder. Open summary.txt for the desk and last-row checklist, glare and touch observations and follow-up suggestions. A ! marks hard-to-read items. No camera is used. The screenshot covers the sample window, not the entire display. Keep this window unobstructed. These local checks remain until manually removed.
+
+During a live lecture, use **Hide view** to replace the camera image with the remaining lecture time, next capture and connected camera count. Missing cameras appear in amber. The clock uses the existing lecture schedule. **Show view** returns to video. Hiding the preview does not stop capture or hide other panels.
 
 ## Moving between screens
 

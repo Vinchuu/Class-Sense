@@ -32,6 +32,38 @@ def display_info(window):
                     "touch_points_reported_by_windows":win32api.GetSystemMetrics(95)}
 
 
+def field_notes(evidence):
+    """Describe manual findings separately from operating system capabilities."""
+    info=evidence["display"]
+    width,height=info["resolution"]
+    lines=["ClassSense board check",evidence["timestamp"],
+           f"{width} × {height}   Windows {info['windows_scale_percent']}%   App {info['widget_scale_percent']}%"]
+    for side,label in (("desk","Desk"),("last_row","Last row")):
+        lines.extend(["",label])
+        for name,pair in evidence["ratings"].items():
+            value=pair[side]
+            mark="!" if value in ("Difficult","Unreadable") else "-" if value=="Untested" else "+"
+            lines.append(f"  {mark} {name}   {value}")
+        lines.append(f"  Glare   {evidence['glare'][side]}")
+    lines.extend(["",f"Input   {evidence['touch']}",
+                  f"Targets activated   {len(evidence['targets_activated'])} of 3",
+                  "Target clicks alone cannot verify physical touch input.","","Follow-up"])
+    if evidence["review"]:
+        lines.append("Recheck in full screen or with a larger Windows scale.")
+        lines.extend("  "+name for name in evidence["review"])
+    if any(value in ("Some","Severe") for value in evidence["glare"].values()):
+        lines.append("Adjust blinds or room lighting and repeat the glare check.")
+    if evidence["touch"]=="Missed taps":
+        lines.append("Check touch calibration and retry the targets.")
+    if evidence["touch"] in ("Touch untested","Mouse only"):
+        lines.append("Physical touch remains unverified.")
+    if "Untested" in evidence["glare"].values() or any("Untested" in pair.values() for pair in evidence["ratings"].values()):
+        lines.append("Complete the remaining viewing checks on site.")
+    if lines[-1]=="Follow-up":
+        lines.append("No issues marked in the recorded observations.")
+    return "\n".join(lines)+"\n"
+
+
 class BoardCheck(ctk.CTkToplevel):
     def __init__(self,app):
         super().__init__(app)
@@ -128,6 +160,7 @@ class BoardCheck(ctk.CTkToplevel):
                           targets_activated=sorted(self.taps),image_pixels=photo.size)
             destination.mkdir(parents=True)
             photo.save(destination/"board.png")
+            (destination/"summary.txt").write_text(field_notes(evidence),encoding="utf8")
             (destination/"check.json").write_text(json.dumps(evidence,indent=2),encoding="utf8")
         except Exception as exc:
             messagebox.showerror("Could not save board check",str(exc),parent=self)

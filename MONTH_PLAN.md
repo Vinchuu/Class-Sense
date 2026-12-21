@@ -76,7 +76,7 @@ Profile editing, division transfers, seven-day recovery, local register backups,
 
 The first-load work now prepares Live capture and Enrollment in small steps while Lectures is visible. The expression panel opens on demand. The checkpoint schedule uses a single timeline.
 
-Settings → Board check records the monitor resolution and Windows scaling, saves the sample window, and lists controls flagged at each viewing position. The development display was checked at 1920 × 1080 and 125% scaling. Physical board observations from the desk and last row, glare and touch accuracy remain pending. Keep those entries untested until someone checks them on site.
+Settings → Board check records the monitor resolution and Windows scaling, saves the sample window, and lists controls flagged at each viewing position. The development display was checked at 1920 × 1080 and 125% scaling. The camera-hidden view now includes a large countdown and connection status. Board checks include a readable follow-up summary. Physical board observations from the desk and last row, glare and touch accuracy remain pending. Keep those entries untested until someone checks them on site.
 
 ## Days 1–10 · Teacher experience
 

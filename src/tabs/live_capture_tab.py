@@ -3,6 +3,7 @@ import sqlite3
 from ui import font, heading, line, quiet, ACCENT, INK, RUST, MUTED, WASH, CAMERA, HOVER
 from core.attendance import Lecture, Policy
 from core.roster import RosterSelection
+from tabs.lecture_clock import LectureClock, clock_text
 from core.preview import PreviewGrid, framing_rows
 from core.cameras import Camera, parse_sources, parse_zones
 from time import monotonic
@@ -69,6 +70,7 @@ class LiveCaptureTab:
         self.framing_task = None
         self.frozen = False
         self.hidden = False
+        self.clock = None
         self.preview_grid = PreviewGrid()
         settings = self.app.settings_manager
         duration = int(settings.get("duration") or 60)
@@ -102,7 +104,7 @@ class LiveCaptureTab:
             self.app.subject_var.set(choices[0])
         self.subject_dropdown = ctk.CTkOptionMenu(options,variable=self.app.subject_var,values=choices,
             height=42,
-            font=font(15,True),dynamic_resizing=False,command=self.on_subject_selected)
+            font=font(15,True),text_color_disabled=INK,dynamic_resizing=False,command=self.on_subject_selected)
         self.subject_dropdown.pack(fill="x")
         self.roster_btn = quiet(options,"Select lecture roster",self.edit_roster,height=42)
         self.roster_btn.pack(fill="x",pady=(10,16))
@@ -341,7 +343,15 @@ class LiveCaptureTab:
         self.hidden = not self.hidden
         self.privacy.configure(text="Show view" if self.hidden else "Hide view")
         self.preview_grid.clear()
-        self.camera_label.configure(image=self.blank_image,text="Camera view hidden\nAttendance continues" if self.hidden else "")
+        self.camera_label.configure(image=self.blank_image,text="")
+        if self.hidden:
+            if self.clock is None:
+                self.clock = LectureClock(self.camera_feed_area)
+            self.clock.place(x=0,y=0,relwidth=1,relheight=1)
+            self.clock.tk.call("raise",self.clock)
+        else:
+            self.clock.place_forget()
+        self.refresh_clock(monotonic(),len(self.current_frames()))
 
     def record_checkpoint(self, captures, missing):
         row = ctk.CTkFrame(self.feed_container,fg_color="transparent")
@@ -590,6 +600,9 @@ class LiveCaptureTab:
         self.reset_expressions()
         self.show_schedule(*self.schedule)
         self.privacy.pack_forget()
+        self.privacy.configure(text="Hide view")
+        if self.clock is not None:
+            self.clock.place_forget()
         self.hidden = False
         self.upload_btn.configure(state="normal")
         self.roster_btn.configure(state="normal")
@@ -613,6 +626,17 @@ class LiveCaptureTab:
         return {index: frame for index, frame in frames.items()
                 if index not in self.last_submitted or self.last_submitted[index]() is not frame}
 
+    def refresh_clock(self,now,connected):
+        stamp,detail = clock_text(self.duration,now-self.session_start_time,self.next_capture-now,self.busy)
+        if self.hidden:
+            self.clock.display(stamp,detail,connected,len(self.cameras))
+            summary = ("Camera view hidden   ·   Lecture running" if connected
+                       else "Camera view hidden   ·   Check camera connections")
+        else:
+            summary = f"Live   ·   {stamp} left    |    {connected}/{len(self.cameras)} cameras    |    {detail}"
+        if summary != self.session_label.cget("text"):
+            self.session_label.configure(text=summary)
+
     def update_camera_feed(self):
         if self.frozen or (not self.camera_active and not self.previewing):
             return
@@ -624,18 +648,7 @@ class LiveCaptureTab:
             self.draw_preview(frames)
             return
         now = monotonic()
-        seconds_left = max(0, int(self.duration * 60 - (now - self.session_start_time)))
-        minutes, seconds = divmod(seconds_left, 60)
-        waiting = max(0, int(self.next_capture-now))
-        if self.busy:
-            detail = "Processing"
-        elif waiting >= seconds_left:
-            detail = "Last scheduled capture complete"
-        else:
-            detail = f"Next capture in {waiting//60:02}:{waiting%60:02}"
-        summary = f"Live   ·   {minutes:02}:{seconds:02} left    |    {len(frames)}/{len(self.cameras)} cameras    |    {detail}"
-        if summary != self.session_label.cget("text"):
-            self.session_label.configure(text=summary)
+        self.refresh_clock(now,len(frames))
         if not self.busy and now >= self.next_capture:
             fresh = self.fresh_views(frames)
             if fresh and (len(fresh) == len(self.cameras) or now - self.next_capture >= 6):

@@ -113,13 +113,16 @@ def smoke(root):
         assert not tab.previewing and tuple(tab.cameras)==readers
         tab.toggle_privacy()
         assert tab.preview_grid.canvas is None
+        assert tab.clock.state_key[2:]==(2,2)
+        tab.refresh_clock(time.monotonic(),0)
+        assert tab.clock.state_key[2:]==(0,2)
         assert tab.hidden and tab.camera_label.cget("image") is tab.blank_image
         idle()
         assert tab.lecture.counts()["P1"] == 1 and len(tab.lecture.captures) == 2
         assert app.history.unfinished()[0][2] == 1
         assert tab.camera_label.cget("image") is tab.blank_image
         tab.toggle_privacy()
-        assert not tab.hidden
+        assert not tab.hidden and not tab.clock.winfo_manager()
         print("Camera preview, reader handoff and hidden capture passed")
         first = tab.lecture.captures[0]
         print("Presentation check", first.metrics, first.detections[0].spoof)
