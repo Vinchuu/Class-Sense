@@ -167,3 +167,7 @@ Run `Practice-Day-2.cmd --check` from the checkout or extracted application. The
 ### Day 2 · Report navigation
 
 Tests in `test_report_links.py` read the saved Word XML and verify internal references, camera-local face numbers, the fallback for students without candidates and portrait image dimensions. Run `scripts/check_recovery.py` to exercise recovered exports with 90, 100, 150 and 200 synthetic roster entries. These checks do not automate the Microsoft Word client.
+
+### Compact faculty reports
+
+The compact report tests cover overlapping cameras, unknown faces, a student visible only in an omitted photo, saved and restored image order, older Word files and the 15-day cutoff. The practice lecture keeps eight camera views and embeds two images. The recovery benchmark checks six stored views per class with two embedded photos for 90, 100, 150 and 200 students.

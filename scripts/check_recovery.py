@@ -41,7 +41,8 @@ def check(size):
         assert not history.unfinished()
         assert len(history.month(lecture.day[:7])) == size
         document = Document(doc)
-        assert len(document.inline_shapes) == 6
+        assert len(document.inline_shapes) == 2
+        assert len(history.views(Path(doc).stem)) == 6
         cells = document.tables[0].rows
         assert len(cells) == size+1
         assert [row.cells[0].text for row in list(cells)[1:]] == list(labels.values())

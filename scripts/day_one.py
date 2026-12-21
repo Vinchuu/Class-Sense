@@ -179,7 +179,10 @@ def rehearse(check, day_two=False):
             assert dialog and dialog.cover.winfo_ismapped()
             dialog.destroy()
             report = next(main.REPORTS_DIR.glob("DBMS*.docx"))
-            text = " ".join(p.text for p in Document(report).paragraphs)
+            document = Document(report)
+            assert len(document.inline_shapes) == 2
+            text = " ".join(p.text for p in document.paragraphs)
+            assert "2 of 8 photos included" in text
             assert "5/6 scheduled" in text and "scheduled minute 20" in text
             print("Day 2 passed with a frozen feed, full outage, partial outage and recovery")
         else:

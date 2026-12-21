@@ -12,6 +12,15 @@ from PIL import Image, ImageDraw
 from core.analysis import compare, coverage
 
 
+def evidence_picture(history, key, view):
+    # Older reports include every image in capture order.
+    photo = view.get("report_photo", view["position"])
+    if photo is not None:
+        return picture(history.reports / (key+".docx"), photo)
+    with Image.open(BytesIO(history.local_photo(key, view["position"]))) as source:
+        return source.convert("RGB")
+
+
 def picture(path, position):
     """Use the document drawing order, including images deduplicated by Word."""
     with ZipFile(path) as doc:
@@ -187,8 +196,7 @@ class Insights(ctk.CTkToplevel):
             try:
                 if v["faces"] is None:
                     raise ValueError()
-                path = self.app.history.reports / (self.key+".docx")
-                img = picture(path,v["position"])
+                img = evidence_picture(self.app.history, self.key, v)
                 paint = ImageDraw.Draw(img)
                 for name,_,bounds,_ in v["faces"]:
                     if name == key:
@@ -197,7 +205,7 @@ class Insights(ctk.CTkToplevel):
                 preview.configure(image=ctk.CTkImage(img,size=img.size),text="")
             except Exception:
                 preview.configure(image=ctk.CTkImage(Image.new("RGB",(1,1),"#18312A"), size=(1,1)),
-                                  text="Image unavailable. Check the original DOCX in Reports.")
+                                  text="Image unavailable or expired.")
         def populate(event=None):
             t.delete(*t.get_children())
             key = self.rows[selector.current()][1]

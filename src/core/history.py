@@ -43,6 +43,10 @@ class History:
                     lecture TEXT REFERENCES lectures ON DELETE CASCADE, position INTEGER,
                     point INTEGER, camera INTEGER, stamp TEXT, metrics TEXT, faces BLOB,
                     PRIMARY KEY(lecture,position));
+                CREATE TABLE IF NOT EXISTS local_photos(
+                    lecture TEXT, position INTEGER, image BLOB NOT NULL,
+                    PRIMARY KEY(lecture,position),
+                    FOREIGN KEY(lecture,position) REFERENCES camera_views(lecture,position) ON DELETE CASCADE);
                 CREATE TABLE IF NOT EXISTS drafts(
                     id TEXT PRIMARY KEY, created TEXT, header BLOB NOT NULL);
                 CREATE TABLE IF NOT EXISTS draft_views(
@@ -109,7 +113,7 @@ class History:
             raise ValueError("No saved checkpoints found.")
         return lecture
 
-    def save(self, key, lecture, end, now):
+    def save(self, key, lecture, end, now, report_photos=None):
         counts = lecture.counts()
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
@@ -134,9 +138,24 @@ class History:
             for pos, view in enumerate(lecture.captures, 1):
                 details = [[f.student, f.decision, f.box, f.flagged] for f in view.detections]
                 metrics = dict(view.metrics, missing=lecture.missing.get(view.checkpoint, ""))
+                if report_photos is not None:
+                    metrics["report_photo"] = report_photos.get(pos)
                 db.execute("INSERT INTO camera_views VALUES(?,?,?,?,?,?,?)",
                            (key, pos, view.checkpoint or pos, view.camera, view.time,
                             json.dumps(metrics), protected_json(details)))
+
+                if report_photos is not None and pos not in report_photos:
+                    db.execute("INSERT INTO local_photos VALUES(?,?,?)", (key, pos, protect(view.image)))
+
+    def local_photo(self, key, position):
+        cutoff = (datetime.now() - timedelta(days=15)).isoformat()
+        with self.connect() as db:
+            row = db.execute("""SELECT image FROM local_photos JOIN lectures ON id=lecture
+                                WHERE lecture=? AND position=? AND recorded>=?""",
+                             (key, position, cutoff)).fetchone()
+        if not row:
+            raise ValueError("Photo missing or expired.")
+        return decode(row[0])
 
     def sessions(self):
         with self.connect() as db:
@@ -215,6 +234,9 @@ class History:
         with self.connect() as db:
             db.execute("DELETE FROM drafts WHERE created<?",
                        ((datetime.now() - timedelta(days=15)).isoformat(),))
+            db.execute("""DELETE FROM local_photos WHERE lecture IN
+                        (SELECT id FROM lectures WHERE recorded<?)""",
+                       ((datetime.now()-timedelta(days=15)).isoformat(),))
             db.execute("""UPDATE camera_views SET faces=NULL WHERE faces IS NOT NULL AND lecture IN
                         (SELECT id FROM lectures WHERE recorded<?)""",
                        ((datetime.now()-timedelta(days=15)).isoformat(),))

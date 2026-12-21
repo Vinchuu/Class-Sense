@@ -1,0 +1,73 @@
+"""Compact exports keep full decisions and preserve camera view identity."""
+from datetime import datetime, timedelta
+from io import BytesIO
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+from docx import Document
+from PIL import Image
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from core.attendance import Capture, Detection, Lecture, Policy
+from core.history import History
+from core.protection import PREFIX
+from core.report_links import select_photos
+from report_generator import ReportGenerator
+from tabs.insights import evidence_picture
+
+
+class CompactReportTests(unittest.TestCase):
+    def setUp(self):
+        self.lecture = Lecture("Trial", tuple("ABCDEFGH"), Policy(), "09:00")
+        for i, names in enumerate(("AB", "ABCDE", "ABC", "FG", "H", "ABCDE"), 1):
+            img = BytesIO()
+            Image.new("RGB", (120+i, 100), "#E6BF87").save(img, "JPEG")
+            faces = [Detection((1, 2, 4, 8), key, .8, "strong") for key in names]
+            self.lecture.captures.append(Capture("09:00", faces, img.getvalue(), 1, i))
+
+    def test_maximizes_new_students_not_raw_face_count(self):
+        self.lecture.captures[0].detections.extend([Detection((), None, 0, "unknown")]*30)
+        self.assertEqual(select_photos(self.lecture), [2, 4, 5])
+        self.lecture.captures[4].detections = []
+        self.assertEqual(select_photos(self.lecture), [2, 4])
+
+    def test_keep_omitted_student_and_all_views_until_expiry(self):
+        self.lecture.captures[3].detections.pop()
+        self.lecture.captures[5].detections = [Detection((), "G", .8, "strong")]
+        with TemporaryDirectory() as folder:
+            directory = Path(folder) / "reports"
+            with patch("report_generator.REPORTS_DIR", directory):
+                path, text = ReportGenerator().lecture_report(self.lecture, "10:00")
+            doc = Document(path)
+            self.assertEqual(len(doc.inline_shapes), 3)
+            self.assertEqual(len(doc.tables[0].rows), 9)
+            self.assertEqual(doc.tables[0].cell(7, 2).text, "Present")
+            self.assertEqual(doc.tables[0].cell(7, 3).text, "In app")
+            self.assertIn("Review in app", Path(text).read_text(encoding="utf8"))
+            history = History(directory)
+            key = Path(path).stem
+            views = history.views(key)
+            self.assertEqual([v["report_photo"] for v in views], [None, 1, None, 2, 3, None])
+            self.assertEqual([evidence_picture(history, key, v).width for v in views],
+                             list(range(121, 127)))
+            with history.connect() as db:
+                saved = db.execute("SELECT image FROM local_photos").fetchall()
+                self.assertEqual(len(saved), 3)
+                self.assertTrue(all(data.startswith(PREFIX) for data, in saved))
+                db.execute("UPDATE lectures SET recorded=?", ((datetime.now()-timedelta(days=16)).isoformat(),))
+            with self.assertRaises(ValueError):
+                history.local_photo(key, 1)
+            history.purge()
+            with history.connect() as db:
+                self.assertEqual(db.execute("SELECT COUNT(*) FROM local_photos").fetchone()[0], 0)
+
+    def test_legacy_report_uses_original_image_order(self):
+        with TemporaryDirectory() as folder:
+            directory = Path(folder) / "reports"
+            self.lecture.captures = self.lecture.captures[:2]
+            with patch("report_generator.REPORTS_DIR", directory):
+                path, _ = ReportGenerator().lecture_report(self.lecture, "10:00")
+            self.assertEqual(evidence_picture(History(directory), Path(path).stem, {"position": 2}).width, 122)

@@ -8,7 +8,7 @@ import os
 import csv
 from io import BytesIO
 from core.history import History
-from core.report_links import bookmark, internal_link, representative_faces
+from core.report_links import bookmark, internal_link, representative_faces, select_photos, matched_students
 from core.capture_schedule import lecture_coverage
 from docx.oxml import OxmlElement
 from pathlib import Path
@@ -58,12 +58,20 @@ class ReportGenerator:
         directory = Path(REPORTS_DIR)
         scores = directory / "scores"
         scores.mkdir(parents=True, exist_ok=True)
+        selected = select_photos(lecture)
+        photos = [lecture.captures[pos-1] for pos in selected]
+        references = representative_faces(photos)
+        all_candidates = {f.student for v in lecture.captures for f in v.detections if f.student}
+        roster = set(lecture.roster)
+        matches = [matched_students(view, roster) for view in photos]
         doc = Document()
         section = doc.sections[0]
-        section.left_margin = section.right_margin = Inches(.7)
+        section.page_height, section.page_width = Inches(11.69), Inches(8.27)
+        section.left_margin = section.right_margin = Inches(.65)
         section.top_margin = section.bottom_margin = Inches(.65)
         doc.styles["Normal"].font.size = Pt(10)
-        doc.styles["Normal"].paragraph_format.space_after = Pt(3)
+        doc.styles["Normal"].paragraph_format.space_after = Pt(1)
+        doc.styles["Normal"].paragraph_format.line_spacing = 1.0
         section.footer.paragraphs[0].text = f"{title}   |   {lecture.day}   |   Faculty review"
         for style in ("Title", "Heading 1", "Heading 2"):
             doc.styles[style].font.color.rgb = RGBColor.from_string("163B32")
@@ -75,13 +83,16 @@ class ReportGenerator:
         summary = "   ".join(f"{label}: {list(results.values()).count(label)}"
                              for label in ("Present", "Review", "Not detected"))
         doc.add_paragraph(summary)
-        doc.add_paragraph("Each checkpoint counts once across cameras. Verify unresolved "
-                          "cases against the numbered photos before entering attendance in ERP.")
+        doc.add_paragraph(f"{len(photos)} of {len(lecture.captures)} photos included   |   "
+                          f"{len(set().union(*matches))} distinct roster matches in these photos. "
+                          "Attendance uses all checkpoints. Verify unresolved cases before ERP entry.")
         coverage = lecture_coverage(lecture)
         if coverage:
             doc.add_paragraph(coverage.summary())
             if coverage.missing:
-                doc.add_paragraph(coverage.gaps() + " Missing evidence cannot establish absence.")
+                gaps = coverage.gaps() if len(coverage.missing) <= 12 else (
+                    f"{len(coverage.missing)} scheduled gaps. See the text report for times.")
+                doc.add_paragraph(gaps + " Missing evidence cannot establish absence.")
         notes = []
         for checkpoint, missing in lecture.missing.items():
             repeated = next((v.metrics["repeated_cameras"] for v in checkpoints.get(checkpoint, ())
@@ -90,10 +101,17 @@ class ReportGenerator:
             if repeated:
                 note += " | Repeated images skipped for cameras " + ", ".join(map(str, repeated))
             notes.append(note)
-            doc.add_paragraph(note)
-        references = representative_faces(lecture.captures)
-        bookmark(doc.add_paragraph("Photo / face links open one candidate image per student. "
-                                   "Browse opens the first photo for manual review."), "Roster", 0)
+        if len(notes) <= 3:
+            for note in notes:
+                doc.add_paragraph(note)
+        else:
+            doc.add_paragraph(f"Missing cameras at {len(notes)} checkpoints. See the text report for details.")
+        flagged_omitted = sum(any(f.flagged for f in view.detections)
+                              for pos, view in enumerate(lecture.captures, 1) if pos not in selected)
+        if flagged_omitted:
+            doc.add_paragraph(f"Check photo flags in {flagged_omitted} additional views in the app.")
+        bookmark(doc.add_paragraph("Photo / face links open a candidate. Browse starts manual review. "
+                                   "In app means the candidate is in another view."), "Roster", 0)
         table = doc.add_table(rows=1, cols=4)
         table.style = "Light Grid Accent 6"
         table.autofit = False
@@ -114,13 +132,18 @@ class ReportGenerator:
             if student in references:
                 photo, face = references[student]
                 internal_link(cells[3].paragraphs[0], f"{photo} / {face}", f"Photo_{photo}")
+            elif student in all_candidates:
+                cells[3].text = "In app"
             else:
                 internal_link(cells[3].paragraphs[0], "Browse", "Photo_1")
 
-        for index, capture in enumerate(lecture.captures, 1):
-            heading = doc.add_heading(f"Photo {index}    /    Checkpoint {capture.checkpoint or index}"
-                                      f"    /    Camera {capture.camera}", 1)
-            heading.paragraph_format.page_break_before = True
+        for index, capture in enumerate(photos, 1):
+            point = capture.checkpoint or selected[index-1]
+            heading = doc.add_heading(f"Photo {index}   /   {len(matches[index-1])} roster matches"
+                                      f"   /   Checkpoint {point}   /   Camera {capture.camera}", 2)
+            heading.paragraph_format.page_break_before = index == 1
+            heading.paragraph_format.space_before = Pt(6)
+            heading.paragraph_format.space_after = Pt(2)
             bookmark(heading, f"Photo_{index}", index)
             detail_line = doc.add_paragraph(capture.time)
             detail_line.paragraph_format.keep_with_next = True
@@ -150,21 +173,11 @@ class ReportGenerator:
                                   ". Verify in person. Screening can make errors and does not decide attendance.")
             if capture.metrics.get("screening") == "Unavailable":
                 doc.add_paragraph("Photo screening was unavailable.")
-            unresolved = []
-            confirmed = []
-            for number, face in enumerate(capture.detections, 1):
-                if face.student and results.get(face.student) == "Present" and face.decision in (
-                        "strong", "probable", "adaptive"):
-                    confirmed.append(f"{number} / {lecture.label(face.student)}")
-                else:
-                    candidate = lecture.label(face.student) if face.student else "Unidentified"
-                    unresolved.append(f"{number}. {candidate} ({face.decision})")
+            unresolved = sum(1 for face in capture.detections
+                             if results.get(face.student) != "Present"
+                             or face.decision not in ("strong", "probable", "adaptive"))
             if unresolved:
-                doc.add_heading("Check these face numbers", 2)
-                doc.add_paragraph("    |    ".join(unresolved))
-            if confirmed:
-                doc.add_heading("Face number / student", 2)
-                doc.add_paragraph("    |    ".join(confirmed))
+                detail_line.add_run(f"    /    {unresolved} to check")
 
         with TemporaryDirectory(dir=directory) as staging:
             temp = Path(staging)
@@ -192,6 +205,8 @@ class ReportGenerator:
                             if student in references:
                                 photo, number = references[student]
                                 pointer = f"   |   Photo {photo}, face {number}"
+                            elif student in all_candidates:
+                                pointer = "   |   Review in app"
                             print(f"{i}. {counts[student]}/{total}  Name: {lecture.label(student)}{pointer}",
                                   file=output)
             with technical.open("w", newline="", encoding="utf-8-sig") as output:
@@ -207,7 +222,8 @@ class ReportGenerator:
                 for source, destination in ((technical, scores), (document_text, directory),
                                             (document, directory)):
                     published.append(source.replace(destination / source.name))
-                History(directory).save(base, lecture, end, now)
+                History(directory).save(base, lecture, end, now,
+                                        {pos: i for i, pos in enumerate(selected, 1)})
             except Exception:
                 for path in published:
                     path.unlink(missing_ok=True)

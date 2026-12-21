@@ -20,7 +20,7 @@ Run [Practice-Day-2.cmd](Practice-Day-2.cmd) in the development folder or instal
 | 50 | Both live | Two views are recorded. |
 | 60 | Both live | The lecture ends and opens faculty review. |
 
-3. The report should show five of six scheduled checkpoints and eight images. **Show roster** opens the evidence viewer through **View evidence**. Check the Review and Not detected cases. Press Esc to hide student details.
+3. The report should show five of six scheduled checkpoints and two selected photos from eight saved views. **Show roster** opens the evidence viewer through **View evidence**. Check the Review and Not detected cases. Press Esc to hide student details.
 
 This demonstrates the workflow with scripted inputs. It cannot measure face recognition accuracy. Use the normal launcher for the real recognition pipeline.
 
@@ -242,7 +242,7 @@ An early stop only includes checkpoints due so far. Recovered lectures use the l
 
 After the report is saved, the summary shows separate totals for Present, Review and Not detected. Names and photos start hidden. Open **Show roster**, filter by status or search by division and roll, then select a row and choose **View evidence**. Enter and double-click also open a selected row.
 
-**Related faces** links each candidate to the checkpoint, camera and numbered face in the DOCX. These are suggestions for manual checking. **All photos** shows the classroom pictures, including images with no detected faces. Use the arrow keys or Previous and Next. Zoom with the wheel or + and −, drag to move, and choose Fit to reset. Double-clicking zooms around that point.
+**Related faces** links each candidate to the checkpoint, camera and numbered face in the original view. These are suggestions for manual checking. **All photos** shows the classroom pictures, including images with no detected faces. Use the arrow keys or Previous and Next. Zoom with the wheel or + and −, drag to move, and choose Fit to reset. Double-clicking zooms around that point.
 
 Press **Esc** or **Hide** to cover the roster and release the displayed photo. The review viewer uses the current lecture in memory, creates no extra files and does not edit attendance. The separate appearance update workflow still requires an explicit approval. Closing the review window leaves the exported documents available.
 
@@ -254,6 +254,10 @@ This check handles exact frozen frames and exact loops. Compression changes and 
 
 ### Finding a student in a saved report
 
-The Word roster includes a **Photo / face** column. A link such as **4 / 2** opens photo 4 and points you to the number 2 drawn on that image. **Browse** starts at the first photo if there is no candidate. Use **Back to roster** from any photo page. The numbers also work as printed references. The plain text roster lists the same references.
+The Word roster includes a **Photo / face** column. A link such as **2 / 3** opens photo 2 and points you to the number 3 drawn on that image. **Browse** starts at the first photo if there is no candidate. Use **Back to roster** from any photo page. The numbers also work as printed references. The plain text roster lists the same references.
 
-The app selects one example per student, prioritizing counted observations and then unflagged views. An unresolved candidate still needs human review. Opening a link never changes the recorded result. Similarity scores remain in the local technical CSV.
+The faculty DOCX lists the full roster once and includes at most three photos. With more than three views, the app starts with the most distinct matched students, then favors photos that add different students. A third photo is included when it adds matches or review candidates. Each heading shows the number of distinct roster matches. Unknown faces cannot increase that count.
+
+All checkpoints still contribute to attendance. **In app** indicates a candidate outside the selected photos. The Timeline can retrieve omitted views from protected local storage for the same 15-day period. Keep the original report available for the included photos. Existing reports keep their original photo order.
+
+For linked students the app selects one example from the included photos, prioritizing counted observations and then unflagged views. An unresolved candidate still needs human review. Opening a link never changes the recorded result. Similarity scores remain in the local technical CSV.

@@ -4,6 +4,37 @@ from docx.oxml.ns import qn
 from docx.shared import RGBColor
 
 
+def matched_students(view, roster):
+    return {face.student for face in view.detections
+            if face.student in roster and face.decision in ("strong", "probable", "adaptive")}
+
+
+def select_photos(lecture):
+    """One-based source positions. Prefer the most matches, then additional students."""
+    if len(lecture.captures) <= 3:
+        return list(range(1, len(lecture.captures)+1))
+    roster = set(lecture.roster)
+    pool = {}
+    for pos, view in enumerate(lecture.captures, 1):
+        matches = matched_students(view, roster)
+        candidates = {face.student for face in view.detections if face.student in roster}
+        pool[pos] = (matches, candidates, len(view.detections), -len(view.metrics.get("warnings") or []))
+    selected, covered, seen = [], set(), set()
+    while pool and len(selected) < 3:
+        def rank(pos):
+            matches, candidates, faces, quality = pool[pos]
+            return (len(matches-covered), len(candidates-seen), len(matches), quality, faces, -pos)
+
+        position = max(pool, key=rank)
+        matches, candidates, _, _ = pool.pop(position)
+        if len(selected) >= 2 and not (matches-covered or candidates-seen):
+            break
+        selected.append(position)
+        covered.update(matches)
+        seen.update(candidates)
+    return selected
+
+
 def representative_faces(views):
     """Prefer counted evidence. Review-only candidates still need a reference."""
     ranks = {"strong": 3, "probable": 2, "adaptive": 1}
