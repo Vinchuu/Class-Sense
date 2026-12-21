@@ -8,6 +8,7 @@ import os
 import csv
 from io import BytesIO
 from core.history import History
+from core.capture_schedule import lecture_coverage
 from docx.oxml import OxmlElement
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -72,6 +73,11 @@ class ReportGenerator:
         doc.add_paragraph(summary)
         doc.add_paragraph("Each checkpoint counts once across cameras. Verify unresolved "
                           "cases against the numbered photos before entering attendance in ERP.")
+        coverage = lecture_coverage(lecture)
+        if coverage:
+            doc.add_paragraph(coverage.summary())
+            if coverage.missing:
+                doc.add_paragraph(coverage.gaps() + " Missing evidence cannot establish absence.")
         for checkpoint, missing in lecture.missing.items():
             doc.add_paragraph(f"Checkpoint {checkpoint} | Missing cameras: {missing}")
         table = doc.add_table(rows=1, cols=3)
@@ -93,6 +99,11 @@ class ReportGenerator:
         for index, capture in enumerate(lecture.captures, 1):
             doc.add_page_break()
             doc.add_heading(f"Checkpoint {capture.checkpoint or index} | Camera {capture.camera} | {capture.time}", 1)
+            if coverage:
+                slot = capture.metrics["scheduled_s"]
+                origin = "Manual" if capture.metrics["manual"] else "Automatic"
+                detail = "Extra capture" if slot is None else f"Scheduled minute {slot//60}"
+                doc.add_paragraph(f"{origin}   |   {detail}")
             doc.add_picture(BytesIO(capture.image), width=Inches(6))
             warnings = capture.metrics.get("warnings", [])
             if warnings:
@@ -133,6 +144,12 @@ class ReportGenerator:
                 if lecture.recovered:
                     print("Recovered checkpoints only. End time is the last saved capture.", file=output)
                 print(summary, file=output)
+                if coverage:
+                    print(coverage.summary(), file=output)
+                    if coverage.missing:
+                        print(coverage.gaps(), "Missing evidence cannot establish absence.", file=output)
+                for checkpoint, missing in lecture.missing.items():
+                    print(f"Checkpoint {checkpoint} | Missing cameras: {missing}", file=output)
                 for status in ("Present", "Review", "Not detected"):
                     print("=" * 60, file=output)
                     print(status.upper() + " STUDENTS", file=output)

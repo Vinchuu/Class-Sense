@@ -211,3 +211,9 @@ For development, use a consented dataset with a separate directory per identity 
 ```
 
 Use a fresh output directory for a new experiment. The installed app reads models/quality/stability.npz at launch. Training writes weights and aggregate metrics only. Keep an independent final test set separate from development images.
+
+## Day 2 · Evidence coverage
+
+New live lectures show how many scheduled checkpoints had at least one usable view. The DOCX and text reports list gaps separately from missing individual cameras. An extra manual capture increases the observation denominator but cannot fill an earlier gap. A manual capture taken when a checkpoint is due counts toward that slot. Check the photo headings for the source and scheduled minute.
+
+An early stop only includes checkpoints due so far. Recovered lectures use the last saved capture as the cutoff. Older drafts and single uploads have no schedule estimate. If no usable photo exists, the app reports that no report was generated. Missing evidence does not establish absence.

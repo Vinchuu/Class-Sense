@@ -3,7 +3,7 @@ import sqlite3
 from ui import font, heading, line, quiet, ACCENT, INK, RUST, MUTED, WASH, CAMERA, HOVER
 from core.attendance import Lecture, Policy
 from core.roster import RosterSelection
-from core.capture_schedule import CaptureSchedule
+from core.capture_schedule import CaptureSchedule, lecture_coverage
 from tabs.lecture_clock import LectureClock, clock_text
 from core.preview import PreviewGrid, framing_rows
 from core.cameras import Camera, parse_sources, parse_zones
@@ -591,6 +591,7 @@ class LiveCaptureTab:
         if not self.camera_active:
             return
         self.cancel_reset()
+        self.lecture.stopped_s = int(monotonic() - self.timing.start)
         self.camera_active = self.app.camera_active = False
         if self.after_id:
             self.app.after_cancel(self.after_id)
@@ -659,8 +660,7 @@ class LiveCaptureTab:
         if not self.busy and now >= self.timing.due:
             fresh = self.fresh_views(frames)
             if fresh and (len(fresh) == len(self.cameras) or now - self.timing.due >= 6):
-                self.timing.submitted(now)
-                self.submit_frames(fresh)
+                self.submit_frames(fresh, self.timing.record_attempt(now))
             elif not fresh and now - self.timing.due > 6:
                 self.update_status("Waiting for a fresh camera frame. Check connections.", "red")
         if not self.busy and self._expressions is not None:
@@ -690,10 +690,9 @@ class LiveCaptureTab:
         now = monotonic()
         if now >= self.timing.end:
             return
-        self.timing.submitted(now)
-        self.submit_frames(frames)
+        self.submit_frames(frames, self.timing.record_attempt(now, manual=True))
 
-    def submit_frames(self, frames):
+    def submit_frames(self, frames, timing=None):
         self.busy = True
         lecture = self.lecture
         checkpoint = len(lecture.checkpoints()) + 1
@@ -713,6 +712,8 @@ class LiveCaptureTab:
                     capture, image = self.app.face_recognition.observe(
                         frame, lecture, timestamp, number, checkpoint)
                     capture.metrics.update(health.get(number, {}))
+                    if timing:
+                        capture.metrics.update(timing)
                     captures.append(capture)
                 except Exception:
                     logger.exception("Capture failed for camera %d", number)
@@ -727,8 +728,10 @@ class LiveCaptureTab:
                     saved = False
             return captures, None if save_draft else image, missing, saved
 
-        self.run_job(process, self.capture_complete,
-                     lambda error: self.capture_complete([], None, [], False))
+        def complete(*args):
+            self.capture_complete(*args, scheduled=timing is not None and timing["scheduled_s"] is not None)
+
+        self.run_job(process, complete, lambda error: complete([], None, [], False))
 
     def run_job(self, task, complete, failed):
         # All Tk operations stay on the event loop, including scheduling.
@@ -747,11 +750,11 @@ class LiveCaptureTab:
                 complete(*result)
         poll()
 
-    def capture_complete(self, captures, image, missing, saved):
+    def capture_complete(self, captures, image, missing, saved, scheduled):
         self.busy = False
         if not captures:
             self.update_status("Recognition failed. Check the image or retry.", "red")
-            if self.camera_active:
+            if scheduled and self.camera_active:
                 self.timing.retry(monotonic())
         else:
             self.lecture.captures.extend(captures)
@@ -1014,7 +1017,11 @@ class LiveCaptureTab:
         stats_frame.pack(fill="x", padx=20, pady=20)
         
         stats_grid = ctk.CTkFrame(stats_frame, fg_color="transparent")
-        stats_grid.pack(pady=15)
+        coverage = lecture_coverage(lecture)
+        stats_grid.pack(pady=5 if coverage else 15)
+        if coverage:
+            ctk.CTkLabel(stats_frame, text=coverage.summary(), font=font(13, True),
+                         text_color=RUST if coverage.missing else ACCENT).pack(pady=(0, 4))
         stats_grid.grid_columnconfigure((0, 1, 2), weight=1)
         
         ctk.CTkLabel(stats_grid, text=str(len(attendance)),

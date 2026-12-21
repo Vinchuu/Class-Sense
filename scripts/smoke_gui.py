@@ -141,7 +141,12 @@ def smoke(root):
         assert not app.history.unfinished()
         assert app.history.dashboard()[0] == (1, 1, 0)
         assert len(list(main.REPORTS_DIR.glob("*.docx"))) == 1
-        print("Two-camera lecture, stop during inference and report saved")
+        from docx import Document
+        faculty = Document(next(main.REPORTS_DIR.glob("*.docx")))
+        body = "\n".join(p.text for p in faculty.paragraphs)
+        assert "1/1 scheduled checkpoints recorded" in body and "1 extra" in body
+        assert "Extra capture" in body and "Scheduled minute 0" in body
+        print("Two-camera lecture, schedule coverage, stop during inference and report saved")
         lecture = Lecture("Trial", tuple(f"P{i}" for i in range(200)), Policy(), "09:00")
         capture, _ = app.face_recognition.observe(image, lecture, "09:10", 1, 1)
         app.history.checkpoint(lecture, [capture], [2])

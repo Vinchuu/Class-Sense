@@ -104,6 +104,8 @@ class Lecture:
     retry_mirror: bool = False
     term: str = ""
 
+    stopped_s: int | None = None
+
     def checkpoints(self):
         groups = {}
         for index, capture in enumerate(self.captures, 1):
