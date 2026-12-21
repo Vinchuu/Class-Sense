@@ -103,7 +103,10 @@ with tempfile.TemporaryDirectory() as work:
     app.show_settings()
     assert "example.invalid" not in settings.sources.get("1.0","end")
     with patch("tabs.settings_tab.messagebox.showinfo") as info, patch("tabs.settings_tab.messagebox.showerror") as error:
+        assert not settings.start_hidden.get()
+        settings.start_hidden.select()
         settings.save_settings()
+        assert settings_manager.SettingsManager().get("start_hidden") is True
         assert info.called and not error.called,error.call_args
     app.show_enrollment()
     form=app.enrollment_tab

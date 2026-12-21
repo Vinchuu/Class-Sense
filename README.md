@@ -2,9 +2,17 @@
 
 A Windows desktop application for preparing a faculty review report from periodic classroom photographs. The teacher verifies the observations and records attendance in the college ERP.
 
-See the [30-day project plan](MONTH_PLAN.md) for the teacher workflow, recognition experiments and field tests.
+See the [30-day project plan](MONTH_PLAN.md) for the teacher workflow, recognition experiments and software simulations.
 
-## Day 2 · Board check
+## Day 2 · Lecture display
+
+Open **Settings → Lecture → Display preview** to switch between six sample states in 16:9 or 4:3. The preview uses the live clock renderer with fixed sample times. It opens no camera and creates no attendance records.
+
+Select **Start lectures with the camera view hidden** and save settings to show the countdown immediately. Scheduled captures continue. **Show view** reveals the feed during that lecture. Manual camera preview remains visible. The setting defaults to off.
+
+Run `python scripts/check_display.py` with the project environment for automated layout checks. These simulations do not measure real-room accuracy, glare or touch response.
+
+## Optional board check
 
 Open **Settings → Board check** and move the sample window onto the classroom display. Read each row from the desk and the last row. Rate the two positions separately, record glare, then tap the three targets and choose the touch result. Leave anything you could not observe untested. A mouse click can activate a target and does not prove touch support.
 

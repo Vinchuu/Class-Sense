@@ -582,6 +582,8 @@ class LiveCaptureTab:
         self.capture_btn.configure(state="normal")
         self.subject_dropdown.configure(state="disabled")
         self.update_status("Connecting cameras...", "blue")
+        if settings.get("start_hidden"):
+            self.toggle_privacy()
         self.update_camera_feed()
 
     def stop_camera(self, send=True):

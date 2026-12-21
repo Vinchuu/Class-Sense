@@ -108,11 +108,12 @@ def smoke(root):
         second=tab.feed_container.winfo_children()[1]
         assert "Offline at check" in second.winfo_children()[1].cget("text")
         readers[1].current = image
-        tab.start_automated_session()
+        app.settings_manager.update({"start_hidden": True})
+        with patch.object(tab, "draw_preview", side_effect=AssertionError("Visible frame at startup")):
+            tab.start_automated_session()
         assert tab.activity_title.cget("text")=="Checkpoints" and not tab.frozen
         assert not tab.previewing and tuple(tab.cameras)==readers
-        tab.toggle_privacy()
-        assert tab.preview_grid.canvas is None
+        assert tab.hidden and tab.preview_grid.canvas is None
         assert tab.clock.state_key[2:]==(2,2)
         tab.refresh_clock(time.monotonic(),0)
         assert tab.clock.state_key[2:]==(0,2)

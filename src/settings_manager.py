@@ -8,6 +8,7 @@ from core.protection import encode_setting, decode_setting
 SETTINGS_FILE = Path(__file__).resolve().parents[1] / "settings.json"
 
 DEFAULT_SETTINGS = {
+    "start_hidden": False,
     "analysis_interval": 10,  # Minutes
     "attendance_interval": 60, # Minutes
     "email_enabled": False,

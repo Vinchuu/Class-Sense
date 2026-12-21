@@ -9,6 +9,7 @@ import customtkinter as ctk
 import config
 from ui import font, heading, MUTED, quiet
 from tabs.board_check import BoardCheck
+from tabs.display_preview import DisplayPreview
 from config import (
     THEME_COLORS, FONT_FAMILY, get_all_subjects
 )
@@ -81,6 +82,13 @@ class SettingsTab:
             return entry
         self.duration=minutes("Lecture length (min)","duration",60)
         self.analysis_interval=minutes("Capture every (min)","analysis_interval",10)
+        privacy = ctk.CTkFrame(gen_card, fg_color="transparent")
+        privacy.pack(fill="x", padx=20, pady=(0, 16))
+        self.start_hidden = ctk.CTkCheckBox(privacy, text="Start lectures with the camera view hidden")
+        if self.app.settings_manager.get("start_hidden"):
+            self.start_hidden.select()
+        self.start_hidden.pack(side="left")
+        quiet(privacy, "Display preview", lambda: DisplayPreview(self.app), height=38).pack(side="right")
         ctk.CTkLabel(gen_card, text="Lecture cameras | One USB index or stream URL per line").pack(
             anchor="w", padx=20)
         self.sources = ctk.CTkTextbox(gen_card, height=80)
@@ -312,6 +320,7 @@ class SettingsTab:
             parse_zones(zones, len(parse_sources(sources)))
             values = dict(
                 recognition_policy=asdict(policy), email_enabled=self.email_checkbox.get() == 1,
+                start_hidden=bool(self.start_hidden.get()),
                 analysis_interval=analysis, duration=duration, sources=sources, zones=zones,
                 mode=self.mode.get(), retry_mirror=bool(self.retry_mirror.get()))
             sender = self.email_entry.get().strip()

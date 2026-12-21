@@ -143,3 +143,7 @@ The Windows test display reported 1920 × 1080 with 125% Windows scaling and zer
 90 unit tests passed. The board test ran in separate Windows processes at simulated app scales of 85%, 100%, 125% and 150% with the minimum 850 × 530 logical window. Target, touch, glare and footer controls fit. The physical display remained at 1920 × 1080 with Windows scaling at 125%. Run scripts/check_board.py --scale 1.5 to repeat the largest case. Checks include a simulated unreadable label, a glare finding and a mouse-only input result.
 
 The hidden camera view uses the existing lecture timer. Tests cover hour boundaries, processing a capture, the last scheduled interval and the end of the lecture. The GUI test simulates a loss of both cameras and checks that returning to video removes the countdown. Real desk and last-row observations remain open.
+
+### Day 2 · Software display checks
+
+Run `scripts/check_display.py` in the project Python environment. It checks both preview ratios and verifies that all four text lines fit without overlap at five sizes across seven cases, including a 24-hour lecture. The navigation check saves the hidden startup preference to temporary settings. The GUI rehearsal rejects any preview draw on hidden startup and checks capture, history and subsequent reveal.
