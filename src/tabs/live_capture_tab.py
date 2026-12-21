@@ -3,6 +3,7 @@ import sqlite3
 from ui import font, heading, line, quiet, ACCENT, INK, RUST, MUTED, WASH, CAMERA, HOVER
 from core.attendance import Lecture, Policy
 from core.roster import RosterSelection
+from core.frame_history import FrameHistory
 from core.capture_schedule import CaptureSchedule
 from tabs.lecture_clock import LectureClock, clock_text
 from core.preview import PreviewGrid, framing_rows
@@ -37,6 +38,7 @@ class LiveCaptureTab:
         self.last_was_live = False
         self.unsaved = set()
         self.last_submitted = {}
+        self.frame_history = None
         # A real placeholder releases the previous Tk image on every stop/start.
         self.blank_image = ctk.CTkImage(Image.new("RGB", (1, 1), CAMERA), size=(1, 1))
         self.lecture = None
@@ -556,6 +558,7 @@ class LiveCaptureTab:
         settings = self.app.settings_manager
         sources = parse_sources(settings.get("sources") or "0")
         lecture.live = True
+        self.frame_history = FrameHistory()
         self.lecture = lecture
         self.unsaved.clear()
         self.preview_grid.clear()
@@ -600,6 +603,7 @@ class LiveCaptureTab:
             camera.stop.set()
         self.cameras.clear()
         self.last_submitted.clear()
+        self.frame_history = None
         self.preview_grid.clear()
         self.reset_expressions()
         self.show_schedule(*self.schedule)
@@ -701,37 +705,48 @@ class LiveCaptureTab:
         self.update_status("Checking capture against lecture roster...", "blue")
         health = {i: reader.health() for i, reader in enumerate(self.cameras,1) if hasattr(reader,"health")}
         save_draft = self.last_was_live = self.camera_active
+        history = self.frame_history if save_draft else None
         if save_draft:
             self.last_submitted.update({index: ref(frame) for index, frame in frames.items()})
 
         def process():
             captures = []
+            repeated = []
             image = None
             for number, frame in frames.items():
                 try:
+                    if history is not None:
+                        key = history.identify(number, frame)
+                        if key is None:
+                            repeated.append(number)
+                            continue
                     capture, image = self.app.face_recognition.observe(
                         frame, lecture, timestamp, number, checkpoint)
                     capture.metrics.update(health.get(number, {}))
                     if timing:
                         capture.metrics.update(timing)
                     captures.append(capture)
+                    if history is not None:
+                        history.recorded(key)
                 except Exception:
                     logger.exception("Capture failed for camera %d", number)
             successful = {capture.camera for capture in captures}
             missing = sorted(set(range(1, camera_count+1)) - successful)
             saved = True
+            if repeated and captures:
+                captures[0].metrics["repeated_cameras"] = repeated
             if captures and save_draft:
                 try:
                     self.app.history.checkpoint(lecture, captures, missing)
                 except Exception:
                     logger.exception("Recovery checkpoint failed")
                     saved = False
-            return captures, None if save_draft else image, missing, saved
+            return captures, None if save_draft else image, missing, saved, repeated
 
         def complete(*args):
             self.capture_complete(*args, scheduled=timing is not None and timing["scheduled_s"] is not None)
 
-        self.run_job(process, complete, lambda error: complete([], None, [], False))
+        self.run_job(process, complete, lambda error: complete([], None, [], False, []))
 
     def run_job(self, task, complete, failed):
         # All Tk operations stay on the event loop, including scheduling.
@@ -750,10 +765,13 @@ class LiveCaptureTab:
                 complete(*result)
         poll()
 
-    def capture_complete(self, captures, image, missing, saved, scheduled):
+    def capture_complete(self, captures, image, missing, saved, repeated, scheduled):
         self.busy = False
         if not captures:
-            self.update_status("Recognition failed. Check the image or retry.", "red")
+            if repeated:
+                self.update_status(f"No new evidence. Repeated images from cameras {repeated}. Check the feed.", "red")
+            else:
+                self.update_status("Recognition failed. Check the image or retry.", "red")
             if scheduled and self.camera_active:
                 self.timing.retry(monotonic())
         else:
@@ -768,6 +786,8 @@ class LiveCaptureTab:
             flagged = sum(face.flagged for view in captures for face in view.detections)
             issues = [f"Cam {v.camera} " + ", ".join(v.metrics["warnings"]) for v in captures
                       if v.metrics.get("warnings")]
+            if repeated:
+                issues.insert(0, f"Repeated images skipped for cameras {repeated}")
             if flagged:
                 issues.insert(0, f"Check {flagged} photo flags in report")
             if any(v.metrics.get("screening")=="Unavailable" for v in captures):

@@ -133,6 +133,16 @@ def smoke(root):
         assert not tab.busy, "A repeated snapshot counted as a fresh checkpoint"
         planned = tab.timing.due
         Source.current = image.copy()
+        readers[1].current = image.copy()
+        with patch.object(app.face_recognition, "observe") as recognize:
+            tab.capture_and_process()
+            idle()
+            recognize.assert_not_called()
+        assert len(tab.lecture.captures) == 2 and app.history.unfinished()[0][2] == 1
+        assert "Repeated images" in tab.status_label.cget("text")
+        Source.current = image.copy()
+        Source.current[0, 0, 0] ^= 1
+        readers[1].current = image.copy()
         tab.capture_and_process()
         assert tab.timing.due == planned, "Manual capture shifted the next checkpoint"
         assert tab.busy
@@ -145,6 +155,7 @@ def smoke(root):
         faculty = Document(next(main.REPORTS_DIR.glob("*.docx")))
         body = "\n".join(p.text for p in faculty.paragraphs)
         assert "1/1 scheduled checkpoints recorded" in body and "1 extra" in body
+        assert "Repeated images skipped for cameras 2" in body
         assert "Extra capture" in body and "Scheduled minute 0" in body
         print("Two-camera lecture, schedule coverage, stop during inference and report saved")
         lecture = Lecture("Trial", tuple(f"P{i}" for i in range(200)), Policy(), "09:00")

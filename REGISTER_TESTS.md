@@ -155,3 +155,7 @@ The schedule tests simulate a 60-minute lecture with delayed frames, manual capt
 ### Day 2 · Faculty review and evidence
 
 Run `scripts/check_result_review.py` for a generated 4K color image, 200 synthetic students, duplicate rolls across divisions and two cameras. The rehearsal checks the face numbers, missing candidates, damaged image fallback, zoom bounds, filter results, privacy shortcut and unchanged attendance. Run `tests/test_schedule_coverage.py` via unittest discovery for missed intervals and recovered drafts.
+
+### Day 2 · Repeated frames
+
+The frame history tests cover copied pixels, changed pixels, returning loops, independent cameras and release of source arrays. The two-camera GUI rehearsal submits an identical copy from each reader and verifies recognition is skipped. It then changes one camera and checks the exported DOCX identifies the other camera as repeated.

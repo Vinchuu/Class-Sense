@@ -225,3 +225,9 @@ After the report is saved, the summary shows separate totals for Present, Review
 **Related faces** links each candidate to the checkpoint, camera and numbered face in the DOCX. These are suggestions for manual checking. **All photos** shows the classroom pictures, including images with no detected faces. Use the arrow keys or Previous and Next. Zoom with the wheel or + and −, drag to move, and choose Fit to reset. Double-clicking zooms around that point.
 
 Press **Esc** or **Hide** to cover the roster and release the displayed photo. The review viewer uses the current lecture in memory, creates no extra files and does not edit attendance. The separate appearance update workflow still requires an explicit approval. Closing the review window leaves the exported documents available.
+
+### Repeated camera frames
+
+During a live lecture the recognition worker checks each camera against its own earlier usable images. Identical decoded pixels are skipped, even when the reader supplies a different array. Only fingerprints are kept for this comparison, in memory for that lecture. If another camera has a new image, its evidence is kept and the report identifies the skipped camera. If every image repeats, no observation is added. A scheduled attempt retries within the remaining lecture.
+
+This check handles exact frozen frames and exact loops. Compression changes and near-duplicates can pass it. It does not establish liveness or prevent all replays.

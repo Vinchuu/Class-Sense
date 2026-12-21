@@ -47,7 +47,8 @@ class ReportGenerator:
             raise ValueError("No captures available for this report.")
         results = lecture.results()
         counts = lecture.counts()
-        total = len(lecture.checkpoints())
+        checkpoints = lecture.checkpoints()
+        total = len(checkpoints)
         now = datetime.now()
         if not lecture.subject or any(ch in lecture.subject for ch in '/\\:*?"<>|'):
             raise ValueError("The subject contains invalid filename characters.")
@@ -78,8 +79,15 @@ class ReportGenerator:
             doc.add_paragraph(coverage.summary())
             if coverage.missing:
                 doc.add_paragraph(coverage.gaps() + " Missing evidence cannot establish absence.")
+        notes = []
         for checkpoint, missing in lecture.missing.items():
-            doc.add_paragraph(f"Checkpoint {checkpoint} | Missing cameras: {missing}")
+            repeated = next((v.metrics["repeated_cameras"] for v in checkpoints.get(checkpoint, ())
+                             if v.metrics.get("repeated_cameras")), None)
+            note = f"Checkpoint {checkpoint} | Missing cameras: {missing}"
+            if repeated:
+                note += " | Repeated images skipped for cameras " + ", ".join(map(str, repeated))
+            notes.append(note)
+            doc.add_paragraph(note)
         table = doc.add_table(rows=1, cols=3)
         table.style = "Light Grid Accent 1"
         table.autofit = False
@@ -148,8 +156,8 @@ class ReportGenerator:
                     print(coverage.summary(), file=output)
                     if coverage.missing:
                         print(coverage.gaps(), "Missing evidence cannot establish absence.", file=output)
-                for checkpoint, missing in lecture.missing.items():
-                    print(f"Checkpoint {checkpoint} | Missing cameras: {missing}", file=output)
+                for note in notes:
+                    print(note, file=output)
                 for status in ("Present", "Review", "Not detected"):
                     print("=" * 60, file=output)
                     print(status.upper() + " STUDENTS", file=output)
