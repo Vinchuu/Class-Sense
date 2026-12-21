@@ -87,6 +87,8 @@ class Coverage:
             last = point
         ranges.append((first, last))
         times = ", ".join(str(a//60) if a == b else f"{a//60}–{b//60}" for a, b in ranges)
+        if len(self.missing) == 1:
+            return f"No saved evidence at scheduled minute {times}."
         return f"No saved evidence at scheduled minutes {times} (every {self.interval//60} min)."
 
 

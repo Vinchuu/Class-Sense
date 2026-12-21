@@ -180,7 +180,7 @@ def rehearse(check, day_two=False):
             dialog.destroy()
             report = next(main.REPORTS_DIR.glob("DBMS*.docx"))
             text = " ".join(p.text for p in Document(report).paragraphs)
-            assert "5/6 scheduled" in text and "scheduled minutes 20" in text
+            assert "5/6 scheduled" in text and "scheduled minute 20" in text
             print("Day 2 passed with a frozen feed, full outage, partial outage and recovery")
         else:
             tab.stop_camera(send=False)

@@ -163,3 +163,7 @@ The frame history tests cover copied pixels, changed pixels, returning loops, in
 ### Day 2 · End-to-end lecture rehearsal
 
 Run `Practice-Day-2.cmd --check` from the checkout or extracted application. The script checks the five-student roster, deduplication across overlapping views, the two-camera outage sequence in the README, the hidden result cover and the generated Word report. The process uses temporary data and no real cameras. The scripted detections are a workflow fixture. The separate smoke_gui test uses the recognition engine.
+
+### Day 2 · Report navigation
+
+Tests in `test_report_links.py` read the saved Word XML and verify internal references, camera-local face numbers, the fallback for students without candidates and portrait image dimensions. Run `scripts/check_recovery.py` to exercise recovered exports with 90, 100, 150 and 200 synthetic roster entries. These checks do not automate the Microsoft Word client.

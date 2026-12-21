@@ -8,6 +8,7 @@ import os
 import csv
 from io import BytesIO
 from core.history import History
+from core.report_links import bookmark, internal_link, representative_faces
 from core.capture_schedule import lecture_coverage
 from docx.oxml import OxmlElement
 from pathlib import Path
@@ -64,6 +65,8 @@ class ReportGenerator:
         doc.styles["Normal"].font.size = Pt(10)
         doc.styles["Normal"].paragraph_format.space_after = Pt(3)
         section.footer.paragraphs[0].text = f"{title}   |   {lecture.day}   |   Faculty review"
+        for style in ("Title", "Heading 1", "Heading 2"):
+            doc.styles[style].font.color.rgb = RGBColor.from_string("163B32")
         doc.add_heading(title + " | Faculty review", 0)
         doc.add_paragraph(f"{lecture.day}    {lecture.start} - {end}    {total} checkpoints")
         if lecture.recovered:
@@ -88,31 +91,53 @@ class ReportGenerator:
                 note += " | Repeated images skipped for cameras " + ", ".join(map(str, repeated))
             notes.append(note)
             doc.add_paragraph(note)
-        table = doc.add_table(rows=1, cols=3)
-        table.style = "Light Grid Accent 1"
+        references = representative_faces(lecture.captures)
+        bookmark(doc.add_paragraph("Photo / face links open one candidate image per student. "
+                                   "Browse opens the first photo for manual review."), "Roster", 0)
+        table = doc.add_table(rows=1, cols=4)
+        table.style = "Light Grid Accent 6"
         table.autofit = False
-        for column, width in zip(table.columns, (4.0, 1.25, 1.5)):
+        for column, width in zip(table.columns, (3.0, 1.18, 1.34, 1.28)):
             column.width = Inches(width)
         table.rows[0]._tr.get_or_add_trPr().append(OxmlElement("w:tblHeader"))
         for cell, column in zip(table.rows[0].cells, table.columns):
             cell.width = column.width
-        for cell, heading in zip(table.rows[0].cells, ("Division / roll and name", "Observations", "Status")):
+        for cell, heading in zip(table.rows[0].cells, ("Division / roll and name", "Observations", "Status", "Photo / face")):
             cell.text = heading
         for student, status in results.items():
-            cells = table.add_row().cells
+            row = table.add_row()
+            row._tr.get_or_add_trPr().append(OxmlElement("w:cantSplit"))
+            cells = row.cells
             cells[0].text = lecture.label(student)
             cells[1].text = f"{counts[student]}/{total}"
             cells[2].text = status
+            if student in references:
+                photo, face = references[student]
+                internal_link(cells[3].paragraphs[0], f"{photo} / {face}", f"Photo_{photo}")
+            else:
+                internal_link(cells[3].paragraphs[0], "Browse", "Photo_1")
 
         for index, capture in enumerate(lecture.captures, 1):
-            doc.add_page_break()
-            doc.add_heading(f"Checkpoint {capture.checkpoint or index} | Camera {capture.camera} | {capture.time}", 1)
+            heading = doc.add_heading(f"Photo {index}    /    Checkpoint {capture.checkpoint or index}"
+                                      f"    /    Camera {capture.camera}", 1)
+            heading.paragraph_format.page_break_before = True
+            bookmark(heading, f"Photo_{index}", index)
+            detail_line = doc.add_paragraph(capture.time)
+            detail_line.paragraph_format.keep_with_next = True
             if coverage:
                 slot = capture.metrics["scheduled_s"]
                 origin = "Manual" if capture.metrics["manual"] else "Automatic"
                 detail = "Extra capture" if slot is None else f"Scheduled minute {slot//60}"
-                doc.add_paragraph(f"{origin}   |   {detail}")
-            doc.add_picture(BytesIO(capture.image), width=Inches(6))
+                detail_line.add_run(f"    /    {origin}    /    {detail}")
+            detail_line.add_run("      ")
+            internal_link(detail_line, "Back to roster", "Roster")
+            picture_paragraph = doc.add_paragraph()
+            picture = picture_paragraph.add_run().add_picture(BytesIO(capture.image), width=Inches(6))
+            if picture.height > Inches(6):
+                picture.width = round(picture.width * Inches(6) / picture.height)
+                picture.height = Inches(6)
+            picture._inline.docPr.set("descr", f"Photo {index}, camera {capture.camera}, {capture.time}")
+            picture_paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
             warnings = capture.metrics.get("warnings", [])
             if warnings:
                 doc.add_paragraph("Camera checks  |  " + ", ".join(warnings))
@@ -163,7 +188,11 @@ class ReportGenerator:
                     print(status.upper() + " STUDENTS", file=output)
                     for i, (student, result) in enumerate(results.items(), 1):
                         if result == status:
-                            print(f"{i}. {counts[student]}/{total}  Name: {lecture.label(student)}",
+                            pointer = ""
+                            if student in references:
+                                photo, number = references[student]
+                                pointer = f"   |   Photo {photo}, face {number}"
+                            print(f"{i}. {counts[student]}/{total}  Name: {lecture.label(student)}{pointer}",
                                   file=output)
             with technical.open("w", newline="", encoding="utf-8-sig") as output:
                 writer = csv.writer(output)

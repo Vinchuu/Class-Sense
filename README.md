@@ -251,3 +251,9 @@ Press **Esc** or **Hide** to cover the roster and release the displayed photo. T
 During a live lecture the recognition worker checks each camera against its own earlier usable images. Identical decoded pixels are skipped, even when the reader supplies a different array. Only fingerprints are kept for this comparison, in memory for that lecture. If another camera has a new image, its evidence is kept and the report identifies the skipped camera. If every image repeats, no observation is added. A scheduled attempt retries within the remaining lecture.
 
 This check handles exact frozen frames and exact loops. Compression changes and near-duplicates can pass it. It does not establish liveness or prevent all replays.
+
+### Finding a student in a saved report
+
+The Word roster includes a **Photo / face** column. A link such as **4 / 2** opens photo 4 and points you to the number 2 drawn on that image. **Browse** starts at the first photo if there is no candidate. Use **Back to roster** from any photo page. The numbers also work as printed references. The plain text roster lists the same references.
+
+The app selects one example per student, prioritizing counted observations and then unflagged views. An unresolved candidate still needs human review. Opening a link never changes the recorded result. Similarity scores remain in the local technical CSV.
