@@ -4,6 +4,12 @@ A Windows desktop application for preparing a faculty review report from periodi
 
 See the [30-day project plan](MONTH_PLAN.md) for the teacher workflow, recognition experiments and field tests.
 
+## Day 2 · Board check
+
+Open **Settings → Board check** and move the sample window onto the classroom display. Read each row from the desk and the last row. Rate the two positions separately, record glare, then tap the three targets and choose the touch result. Leave anything you could not observe untested. A mouse click can activate a target and does not prove touch support.
+
+Choose **Save local check** to save the sample window at its displayed pixel size and a JSON checklist under the local data/board_checks folder. **Open folder** shows that run. Each save creates a separate folder. No camera is used. The screenshot covers the sample window, not the entire display. Keep this window unobstructed. These local checks remain until manually removed.
+
 ## Moving between screens
 
 Click a sidebar item or press Alt+1 through Alt+7 in sidebar order. Selecting the current page keeps your place. The app reuses pages while their data stays current, so searches and filters can survive a trip to another tab. Changes to the register, lecture history or saved settings can refresh the relevant pages.

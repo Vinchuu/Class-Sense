@@ -7,7 +7,8 @@ from core.cameras import parse_sources, parse_zones
 import customtkinter as ctk
 
 import config
-from ui import font, heading, MUTED
+from ui import font, heading, MUTED, quiet
+from tabs.board_check import BoardCheck
 from config import (
     THEME_COLORS, FONT_FAMILY, get_all_subjects
 )
@@ -35,6 +36,7 @@ class SettingsTab:
         top.pack(fill="x",pady=(0,18))
         heading(top,"Settings").pack(side="left")
         ctk.CTkButton(top,text="Save settings",height=42,command=self.save_settings,font=font(14,True)).pack(side="right")
+        quiet(top,"Board check",lambda:BoardCheck(self.app),height=42).pack(side="right",padx=10)
         self.sections = {}
         self.builders = {"Lecture":self.lecture_controls, "Recognition":self.recognition_controls,
                          "Subjects":self.subject_controls, "Email":self.email_controls}

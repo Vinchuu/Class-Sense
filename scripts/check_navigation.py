@@ -81,6 +81,17 @@ with tempfile.TemporaryDirectory() as work:
     assert not original.winfo_exists()
     app.show_settings()
     settings=app.settings_tab
+    from tabs.board_check import BoardCheck
+    def buttons(parent):
+        for child in parent.winfo_children():
+            if isinstance(child,ctk.CTkButton):
+                yield child
+            yield from buttons(child)
+    next(b for b in buttons(app.main_frame) if b.cget("text")=="Board check").invoke()
+    app.update()
+    dialog=app.grab_current()
+    assert isinstance(dialog,BoardCheck)
+    dialog.destroy()
     settings.select_section("Email")
     app.show_dashboard()
     app.show_settings()

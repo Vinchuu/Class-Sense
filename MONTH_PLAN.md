@@ -70,7 +70,13 @@ Full screen enlarges navigation and table rows. Enrollment includes a pending qu
 
 Enrollment now provides cropped previews and an optional side-by-side comparison for rejected duplicates. Register tools show saved photo quality by division. Multi-selection supports transfers in one transaction. The separate Windows recovery launcher can restore a local backup when a damaged database prevents startup.
 
-Profile editing, division transfers, seven-day recovery, local register backups, duplicate screening, quality guidance, named semesters and diagnostics are implemented. The current workflow is described in [Managing student records](README.md#day-1--managing-student-records). Synthetic tests cover roll collisions, expired recovery, cross-semester isolation, damaged backups, repeated face matches and diagnostic counts. Real classroom evaluation and the uncoached trial remain deferred. Day 2 has not started.
+Profile editing, division transfers, seven-day recovery, local register backups, duplicate screening, quality guidance, named semesters and diagnostics are implemented. The current workflow is described in [Managing student records](README.md#day-1--managing-student-records). Synthetic tests cover roll collisions, expired recovery, cross-semester isolation, damaged backups, repeated face matches and diagnostic counts. Real classroom evaluation and the uncoached trial remain deferred. Day 2 is underway.
+
+## Day 2 · Board readiness
+
+The first-load work now prepares Live capture and Enrollment in small steps while Lectures is visible. The expression panel opens on demand. The checkpoint schedule uses a single timeline.
+
+Settings → Board check records the monitor resolution and Windows scaling, saves the sample window, and lists controls flagged at each viewing position. The development display was checked at 1920 × 1080 and 125% scaling. Physical board observations from the desk and last row, glare and touch accuracy remain pending. Keep those entries untested until someone checks them on site.
 
 ## Days 1–10 · Teacher experience
 

@@ -70,7 +70,7 @@ def build():
     shutil.copyfile(cache,payload)
     with zipfile.ZipFile(payload,"a",zipfile.ZIP_DEFLATED,compresslevel=2) as z:
         for name in ["src","assets/expressions","Class register.xlsx","MONTH_PLAN.md","README.md","PROJECT_EXPLANATION.md","scripts/smoke_gui.py",
-                     "scripts/check_register_tools.py","scripts/check_navigation.py","Recover register.cmd","scripts/recover_register.py","scripts/check_class_backup.py","scripts/benchmark.py","scripts/evaluate.py","DEPLOYMENT.md","Launch ClassSense.cmd","ClassSense Light.cmd",
+                     "scripts/check_register_tools.py","scripts/check_navigation.py","scripts/check_board.py","Recover register.cmd","scripts/recover_register.py","scripts/check_class_backup.py","scripts/benchmark.py","scripts/evaluate.py","DEPLOYMENT.md","Launch ClassSense.cmd","ClassSense Light.cmd",
                      "models/quality/stability.npz","models/quality/experiment.json",
                      "models/buffalo_l/det_10g.onnx","models/buffalo_l/w600k_r50.onnx",
                      "models/expression/facial_expression_recognition_mobilefacenet_2022july.onnx",

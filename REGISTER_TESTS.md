@@ -129,3 +129,11 @@ Run scripts/check_navigation.py in the development environment or extracted buil
 | Extracted Windows build | 112 ms | 109 ms |
 
 First visits remain sensitive to machine load. Opening Live capture for the first time took 563 ms in the packaged run. Tests checked single-page visibility, preserving search, invalidation after registration, sensitive settings, saving unopened sections and cancelling or discarding enrollment. 87 unit tests and the Day 1 rehearsal passed. A development smoke run exceeded the report recovery timeout. The repeat and extracted Windows walkthrough passed, including interrupted lecture recovery. Continue tracking this intermittent issue.
+
+## Day 2 · Display and first visits
+
+The extracted Windows build passed check_board, check_navigation, check_register_tools and smoke_gui. All 87 development unit tests passed. The rehearsal and a separate immediate-switch check passed. Opening a partially built Live capture page finished it on demand. A changed register invalidated an unfinished Enrollment page.
+
+The navigation script waits for idle preparation on Lectures. In one packaged run first visits to Live capture and Enrollment took 196 and 224 ms respectively. Across three rounds of seven page changes the median was 82 ms. The repeat median was 77.5 ms. The previous packaged benchmark did not wait for idle preparation. These observations do not establish immediate startup latency or physical smartboard performance.
+
+The Windows test display reported 1920 × 1080 with 125% Windows scaling and zero touch points. The sample window was captured at 1150 × 700 pixels. Test input flagged one unreadable last-row label and preserved untested ratings. These inputs were simulated. Do not treat the test screenshot or ratings as classroom evidence.
