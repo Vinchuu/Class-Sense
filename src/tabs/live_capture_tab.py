@@ -795,7 +795,9 @@ class LiveCaptureTab:
             if self.unsaved:
                 self.update_status(f"Recovery incomplete for {sorted(self.unsaved)}. Finish to save the report.", "red")
             else:
-                self.update_status(f"{checkpoint} checkpoints | {len(captures)} cameras recorded"
+                point_label = "checkpoint" if checkpoint == 1 else "checkpoints"
+                view_label = "camera" if len(captures) == 1 else "cameras"
+                self.update_status(f"{checkpoint} {point_label} | {len(captures)} {view_label} recorded"
                                    + (f" | Unavailable: {missing}" if missing else "")
                                    + ("\n" + " | ".join(issues) if issues else ""), "#974109" if issues else "blue")
             if self.camera_active:

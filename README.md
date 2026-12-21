@@ -4,6 +4,26 @@ A Windows desktop application for preparing a faculty review report from periodi
 
 See the [30-day project plan](MONTH_PLAN.md) for the teacher workflow, recognition experiments and software simulations.
 
+## Day 2 · Simulated lecture
+
+Run [Practice-Day-2.cmd](Practice-Day-2.cmd) in the development folder or installed app. It opens Live capture with DBMS selected and five fictional students. It uses a disposable register, two drawn camera angles and scripted recognition decisions. No camera, email account or model download is needed. Close the app to discard its temporary files.
+
+1. Choose **Start lecture** with **Both live**. The example has three present, one for review and one not detected. Both cameras see one of the same students. That student receives one observation per checkpoint.
+2. Choose each mode below, then press **Next 10 min** once. Let the current checkpoint finish before advancing. The clock moves in steps, allowing seven seconds for partial camera connections.
+
+| Minute | Mode | Expected evidence |
+|---|---|---|
+| 10 | Camera 2 frozen | The repeated view is skipped. |
+| 20 | Both offline | No checkpoint is added. |
+| 30 | Both live | Recording resumes at the current slot. |
+| 40 | Camera 2 offline | Only camera 1 contributes. |
+| 50 | Both live | Two views are recorded. |
+| 60 | Both live | The lecture ends and opens faculty review. |
+
+3. The report should show five of six scheduled checkpoints and eight images. **Show roster** opens the evidence viewer through **View evidence**. Check the Review and Not detected cases. Press Esc to hide student details.
+
+This demonstrates the workflow with scripted inputs. It cannot measure face recognition accuracy. Use the normal launcher for the real recognition pipeline.
+
 ## Day 2 · Lecture display
 
 In **Settings → Lecture**, edit the lecture length or capture interval to see the planned times before saving. Long schedules show the count and final checkpoint.

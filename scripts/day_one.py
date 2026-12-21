@@ -11,7 +11,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 
-def rehearse(check):
+def rehearse(check, day_two=False):
     import cv2
     import numpy as np
     import main
@@ -35,30 +35,45 @@ def rehearse(check):
         cv2.circle(board,(x,y),40,(182,125,76),-1)
         cv2.putText(board,str(i+1),(x-15,y+8),0,.75,(255,255,255),2)
         boxes.append((x-40,y-40,x+40,y+40))
-    image = cv2.imencode(".jpg",board)[1].tobytes()
+    if day_two:
+        from practice_camera import Classroom
+        room = Classroom()
+        # This file is running in its own disposable Python process.
+        live_capture_tab.monotonic = lambda: room.seconds
+        live_capture_tab.datetime = room
 
     class PracticeCamera:
         def __init__(self, source):
             self.stop = Event()
 
         def snapshot(self):
-            return board.copy()
+            sample = board.copy()
+            cv2.putText(sample, f"Practice   {int(monotonic())}", (45, 355), 0, .6, (255,255,255), 1)
+            return sample
 
     def observe(frame, lecture, stamp, camera, point):
         faces = []
-        for i,key in enumerate(keys):
-            if key in lecture.roster:
-                uncertain = key==lecture.roster[0]
-                faces.append(Detection(boxes[i],key,.38 if uncertain else .81,
+        ids = room.angles[camera-1] if day_two else range(len(keys))
+        for i,index in enumerate(ids):
+            key = keys[index]
+            bounds = room.boxes[i] if day_two else boxes[i]
+            if day_two and (key not in lecture.roster or index == 4):
+                faces.append(Detection(bounds, None, .12, "unknown"))
+            elif key in lecture.roster:
+                uncertain = key == lecture.roster[0]
+                faces.append(Detection(bounds, key, .38 if uncertain else .81,
                                        "review" if uncertain else "strong"))
-        return Capture(stamp,faces,image,camera,point),board
+        image = cv2.imencode(".jpg",frame)[1].tobytes()
+        return Capture(stamp,faces,image,camera,point),frame
 
     def unavailable(*args,**kwargs):
         messagebox.showinfo("Practice session","Use the simulated classroom and sample records in this session.")
 
+    size = 6 if day_two else 10
     engine = SimpleNamespace(registry=registry,labels=labels,legacy={},recent={},
         originals={k:[None]*5 for k in keys},db=SimpleNamespace(data=dict.fromkeys(keys)),
-        get_all_students=lambda:list(keys),observe=observe,framing=lambda *args:(board,10,10))
+        get_all_students=lambda:list(keys),observe=observe,framing=lambda frame,*args:(frame,size,size),
+        suggestions=lambda lecture: ())
     class PracticeApp(main.AttendanceApp):
         def show_settings(self):
             unavailable()
@@ -77,14 +92,16 @@ def rehearse(check):
             if self.current_page=="live_capture":
                 self.live_capture_tab.upload_btn.configure(state="disabled")
                 self.live_capture_tab.extras.configure(state="disabled")
+                if day_two:
+                    room.install(self.live_capture_tab)
 
     with patch.object(main,"FaceRecognitionModule",return_value=engine), \
          patch.object(main,"EmailAutomation",return_value=SimpleNamespace(send_attendance_report=lambda *a,**k:False)), \
-         patch.object(live_capture_tab,"Camera",PracticeCamera), \
+         patch.object(live_capture_tab,"Camera",room.camera if day_two else PracticeCamera), \
          patch.object(enrollment_tab,"Camera",PracticeCamera):
         app = PracticeApp()
         app.title("ClassSense   /   PRACTICE ONLY   /   Simulated camera and students")
-        app.settings_manager.update({"sources":"0","email_enabled":False,
+        app.settings_manager.update({"sources":"0\n1" if day_two else "0","email_enabled":False,
             "faculty_emails":{"DBMS":"","Networks":""},"subjects_configured":True})
         engine.refresh_student = lambda key: None
         # Prevent changing the simulated directory or saving personal files in practice.
@@ -106,7 +123,12 @@ def rehearse(check):
                 app.history.checkpoint(lecture,[view],[])
             else:
                 app.report_generator.lecture_report(lecture,"10:00")
-        app.show_dashboard()
+        if day_two:
+            app.show_live_capture()
+            app.subject_var.set("DBMS")
+            app.live_capture_tab.on_subject_selected("DBMS")
+        else:
+            app.show_dashboard()
         if not check:
             app.mainloop()
             return
@@ -133,8 +155,36 @@ def rehearse(check):
                 assert monotonic()<end and not errors, errors
         wait()
         assert len(tab.lecture.results())==5
-        tab.stop_camera(send=False)
-        wait()
+        if day_two:
+            from core.capture_schedule import lecture_coverage
+            from docx import Document
+            active = tab.lecture
+            assert len(active.captures) == 2
+            assert [active.results()[key] for key in keys[:5]] == [
+                "Review", "Present", "Present", "Present", "Not detected"]
+            assert active.counts()[keys[2]] == 1
+            for mode in ("Camera 2 frozen", "Both offline", "Both live", "Camera 2 offline", "Both live"):
+                room.select(mode)
+                app.update()
+                room.advance_button.invoke()
+                wait()
+            assert len(active.checkpoints()) == 5 and len(active.captures) == 8
+            assert active.missing == {2: "2", 4: "2"}
+            assert active.captures[2].metrics["repeated_cameras"] == [2]
+            assert lecture_coverage(active).missing == (1200,)
+            room.advance_button.invoke()
+            wait()
+            app.update()
+            dialog = app.grab_current()
+            assert dialog and dialog.cover.winfo_ismapped()
+            dialog.destroy()
+            report = next(main.REPORTS_DIR.glob("DBMS*.docx"))
+            text = " ".join(p.text for p in Document(report).paragraphs)
+            assert "5/6 scheduled" in text and "scheduled minutes 20" in text
+            print("Day 2 passed with a frozen feed, full outage, partial outage and recovery")
+        else:
+            tab.stop_camera(send=False)
+            wait()
         assert len(app.history.sessions())==2 and len(app.history.unfinished())==1
         assert not errors, errors
         app.close_window()
@@ -144,12 +194,14 @@ def rehearse(check):
 if __name__=="__main__":
     if "--temporary-child" in sys.argv:
         sys.path.insert(0,str(Path(__file__).resolve().parent/"src"))
-        rehearse("--check" in sys.argv)
+        rehearse("--check" in sys.argv, "--day-two" in sys.argv)
     else:
         with TemporaryDirectory(prefix="ClassSensePractice-") as folder:
             dest = Path(folder)
             shutil.copytree(Path(__file__).resolve().parents[1]/"src",dest/"src",
                             ignore=shutil.ignore_patterns("__pycache__","*.pyc"))
             shutil.copyfile(__file__,dest/"practice.py")
+            if "--day-two" in sys.argv:
+                shutil.copyfile(Path(__file__).with_name("practice_camera.py"),dest/"practice_camera.py")
             subprocess.run([sys.executable,"-E","-s","-B","-X","utf8","practice.py","--temporary-child",
-                            *(["--check"] if "--check" in sys.argv else [])],cwd=dest,check=True)
+                            *[arg for arg in ("--check","--day-two") if arg in sys.argv]],cwd=dest,check=True)

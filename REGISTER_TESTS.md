@@ -159,3 +159,7 @@ Run `scripts/check_result_review.py` for a generated 4K color image, 200 synthet
 ### Day 2 · Repeated frames
 
 The frame history tests cover copied pixels, changed pixels, returning loops, independent cameras and release of source arrays. The two-camera GUI rehearsal submits an identical copy from each reader and verifies recognition is skipped. It then changes one camera and checks the exported DOCX identifies the other camera as repeated.
+
+### Day 2 · End-to-end lecture rehearsal
+
+Run `Practice-Day-2.cmd --check` from the checkout or extracted application. The script checks the five-student roster, deduplication across overlapping views, the two-camera outage sequence in the README, the hidden result cover and the generated Word report. The process uses temporary data and no real cameras. The scripted detections are a workflow fixture. The separate smoke_gui test uses the recognition engine.

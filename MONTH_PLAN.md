@@ -56,7 +56,7 @@ Use the numbered days below as a schedule. Work through these tasks in priority 
 
 The register now previews all import rows and distinguishes new, existing and invalid entries before writing. A change between review and import causes the transaction to roll back if a previously existing student disappears or a new one appears. Imported student fields are locked during photo collection. Switching away with unsaved photos asks for confirmation.
 
-On the development computer, use [Practice Day 1.cmd](<Practice Day 1.cmd>) and the [observer sheet](TEACHER_TRIAL.md). The simulated teacher workflow was checked automatically. The uncoached teacher trial, task timings and ranking of observed problems are pending. The automated script does not measure teacher usability.
+On the development computer, use [Practice Day 1.cmd](<Practice Day 1.cmd>) and the [observer sheet](TEACHER_TRIAL.md). The simulated teacher workflow was checked automatically. The automated script does not measure teacher usability.
 
 ### Day 1 extension
 
@@ -76,7 +76,7 @@ Profile editing, division transfers, seven-day recovery, local register backups,
 
 The first-load work now prepares Live capture and Enrollment in small steps while Lectures is visible. The expression panel opens on demand. The checkpoint schedule uses a single timeline.
 
-Day 2 uses a camera-free display preview with six states and two aspect ratios. Automated checks measure clock text bounds and spacing. The optional Board check is outside the software evaluation. Glare, touch response and distance readability are unmeasured.
+[Practice-Day-2.cmd](Practice-Day-2.cmd) runs the two-camera simulation. A stepped hour tests a frozen camera, total loss, partial loss and recovery. The automated scenario checks five of six scheduled checkpoints, eight saved views and private evidence review. Day 2 uses a camera-free display preview with six states and two aspect ratios. Automated checks measure clock text bounds and spacing. The optional Board check is outside the software evaluation. Glare, touch response and distance readability are unmeasured.
 
 ## Days 1–10 · Teacher experience
 
