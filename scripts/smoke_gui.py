@@ -131,8 +131,10 @@ def smoke(root):
         assert first.metrics["checked"] == 1 and 0 <= first.detections[0].spoof <= 1
         tab.capture_and_process()
         assert not tab.busy, "A repeated snapshot counted as a fresh checkpoint"
+        planned = tab.timing.due
         Source.current = image.copy()
         tab.capture_and_process()
+        assert tab.timing.due == planned, "Manual capture shifted the next checkpoint"
         assert tab.busy
         tab.stop_camera(send=False)
         idle()

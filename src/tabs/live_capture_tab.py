@@ -3,6 +3,7 @@ import sqlite3
 from ui import font, heading, line, quiet, ACCENT, INK, RUST, MUTED, WASH, CAMERA, HOVER
 from core.attendance import Lecture, Policy
 from core.roster import RosterSelection
+from core.capture_schedule import CaptureSchedule
 from tabs.lecture_clock import LectureClock, clock_text
 from core.preview import PreviewGrid, framing_rows
 from core.cameras import Camera, parse_sources, parse_zones
@@ -48,7 +49,7 @@ class LiveCaptureTab:
         self.after_id = None
         self.session_start_time = None
         self._subject_reset_timer = None
-        self.next_capture = 0
+        self.timing = None
 
         # UI elements references
         self.cam_container = None
@@ -572,10 +573,10 @@ class LiveCaptureTab:
         self.hidden = False
         self.camera_active = self.app.camera_active = True
         self.session_start_time = monotonic()
-        self.next_capture = self.session_start_time
-        self.interval = 60 * int(settings.get("analysis_interval") or 10)
+        interval = 60 * int(settings.get("analysis_interval") or 10)
         duration = int(settings.get("duration") or 60)
         self.duration = duration
+        self.timing = CaptureSchedule(self.session_start_time, duration*60, interval)
         self.cancel_reset()
         self._subject_reset_timer = self.app.after(duration * 60000, self.reset_subject_selection)
         self.start_btn.configure(text="End lecture", fg_color=THEME_COLORS["danger"],hover_color="#892D22")
@@ -629,7 +630,7 @@ class LiveCaptureTab:
                 if index not in self.last_submitted or self.last_submitted[index]() is not frame}
 
     def refresh_clock(self,now,connected):
-        stamp,detail = clock_text(self.duration,now-self.session_start_time,self.next_capture-now,self.busy)
+        stamp,detail = clock_text(self.duration,now-self.session_start_time,self.timing.due-now,self.busy)
         if self.hidden:
             self.clock.display(stamp,detail,connected,len(self.cameras))
             summary = ("Camera view hidden   ·   Lecture running" if connected
@@ -651,12 +652,16 @@ class LiveCaptureTab:
             return
         now = monotonic()
         self.refresh_clock(now,len(frames))
-        if not self.busy and now >= self.next_capture:
+        if now >= self.timing.end:
+            self.cancel_reset()
+            self.reset_subject_selection()
+            return
+        if not self.busy and now >= self.timing.due:
             fresh = self.fresh_views(frames)
-            if fresh and (len(fresh) == len(self.cameras) or now - self.next_capture >= 6):
-                self.next_capture = now + self.interval
+            if fresh and (len(fresh) == len(self.cameras) or now - self.timing.due >= 6):
+                self.timing.submitted(now)
                 self.submit_frames(fresh)
-            elif not fresh and now - self.next_capture > 6:
+            elif not fresh and now - self.timing.due > 6:
                 self.update_status("Waiting for a fresh camera frame. Check connections.", "red")
         if not self.busy and self._expressions is not None:
             self._expressions.update_live(frames)
@@ -682,7 +687,10 @@ class LiveCaptureTab:
         if not frames:
             self.update_status("Waiting for a fresh frame. Try again in a moment.", "red")
             return
-        self.next_capture = monotonic() + self.interval
+        now = monotonic()
+        if now >= self.timing.end:
+            return
+        self.timing.submitted(now)
         self.submit_frames(frames)
 
     def submit_frames(self, frames):
@@ -743,7 +751,8 @@ class LiveCaptureTab:
         self.busy = False
         if not captures:
             self.update_status("Recognition failed. Check the image or retry.", "red")
-            self.next_capture = monotonic() + 10
+            if self.camera_active:
+                self.timing.retry(monotonic())
         else:
             self.lecture.captures.extend(captures)
             checkpoint = captures[0].checkpoint
