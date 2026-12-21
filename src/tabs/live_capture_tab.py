@@ -3,7 +3,7 @@ import sqlite3
 from ui import font, heading, line, quiet, ACCENT, INK, RUST, MUTED, WASH, CAMERA, HOVER
 from core.attendance import Lecture, Policy
 from core.roster import RosterSelection
-from core.capture_schedule import CaptureSchedule, lecture_coverage
+from core.capture_schedule import CaptureSchedule
 from tabs.lecture_clock import LectureClock, clock_text
 from core.preview import PreviewGrid, framing_rows
 from core.cameras import Camera, parse_sources, parse_zones
@@ -995,108 +995,5 @@ class LiveCaptureTab:
         display()
 
     def _show_attendance_result_dialog(self, attendance, status, lecture):
-        present = [name for name, status in attendance.items() if status == "Present"]
-        absent = [name for name, status in attendance.items() if status != "Present"]
-        
-        dialog = ctk.CTkToplevel(self.app)
-        dialog.title("Attendance Result")
-        dialog.geometry("640x550")
-        dialog.minsize(530, 540)
-        
-        dialog.transient(self.app)
-        container = ctk.CTkFrame(dialog, fg_color=THEME_COLORS['background'])
-        container.pack(fill="both", expand=True)
-        
-        header = ctk.CTkFrame(container, fg_color=THEME_COLORS['success'], corner_radius=0)
-        header.pack(fill="x")
-        ctk.CTkLabel(header, text=status, wraplength=500,
-                    font=ctk.CTkFont(size=20, weight="bold"),
-                    text_color="white").pack(pady=20)
-        
-        stats_frame = ctk.CTkFrame(container, fg_color=THEME_COLORS['surface'], corner_radius=10)
-        stats_frame.pack(fill="x", padx=20, pady=20)
-        
-        stats_grid = ctk.CTkFrame(stats_frame, fg_color="transparent")
-        coverage = lecture_coverage(lecture)
-        stats_grid.pack(pady=5 if coverage else 15)
-        if coverage:
-            ctk.CTkLabel(stats_frame, text=coverage.summary(), font=font(13, True),
-                         text_color=RUST if coverage.missing else ACCENT).pack(pady=(0, 4))
-        stats_grid.grid_columnconfigure((0, 1, 2), weight=1)
-        
-        ctk.CTkLabel(stats_grid, text=str(len(attendance)),
-                    font=ctk.CTkFont(size=32, weight="bold"),
-                    text_color=THEME_COLORS['text']).grid(row=0, column=0, padx=20)
-        ctk.CTkLabel(stats_grid, text="Total", text_color="gray").grid(row=1, column=0)
-        
-        ctk.CTkLabel(stats_grid, text=str(len(present)),
-                    font=ctk.CTkFont(size=32, weight="bold"),
-                    text_color=THEME_COLORS['success']).grid(row=0, column=1, padx=20)
-        ctk.CTkLabel(stats_grid, text="Present", text_color="gray").grid(row=1, column=1)
-        
-        ctk.CTkLabel(stats_grid, text=str(len(absent)),
-                    font=ctk.CTkFont(size=32, weight="bold"),
-                    text_color=THEME_COLORS['danger']).grid(row=0, column=2, padx=20)
-        ctk.CTkLabel(stats_grid, text="To check", text_color="gray").grid(row=1, column=2)
-        
-        list_frame = ctk.CTkFrame(container, fg_color="transparent")
-
-        
-        ctk.CTkLabel(list_frame, text="Lecture roster",
-                    font=ctk.CTkFont(size=14, weight="bold"),
-                    anchor="w").pack(fill="x", pady=(0, 10))
-        
-        tools = ctk.CTkFrame(list_frame, fg_color="transparent")
-        tools.pack(fill="x", pady=(0, 8))
-        search = ctk.CTkEntry(tools, placeholder_text="Name, division or roll")
-        search.pack(side="left", fill="x", expand=True)
-        table = ttk.Treeview(list_frame, columns=("Student", "Observations", "Status"), show="headings", height=8)
-        for label, width in (("Student", 300), ("Observations", 142), ("Status", 146)):
-            table.heading(label, text=label, anchor="w")
-            table.column(label, width=width, stretch=label=="Student")
-        scroll = ttk.Scrollbar(list_frame, command=table.yview)
-        table.configure(yscrollcommand=scroll.set)
-        scroll.pack(side="right", fill="y")
-        table.pack(fill="both", expand=True)
-        table.tag_configure("pending", foreground="#954508")
-        counts, total = lecture.counts(), len(lecture.checkpoints())
-
-        def refresh(event=None):
-            table.delete(*table.get_children())
-            query = search.get().strip().casefold()
-            mode = selection.get()
-            for name, decision in attendance.items():
-                if mode == "To check" and decision == "Present":
-                    continue
-                if mode not in ("All", "To check") and mode != decision:
-                    continue
-                label = lecture.label(name)
-                if query in label.casefold():
-                    table.insert("", "end", values=(label, f"{counts[name]}/{total}", decision),
-                                 tags=("pending",) if decision != "Present" else ())
-
-        selection = ctk.CTkOptionMenu(tools, values=["All", "To check", "Review", "Not detected", "Present"],
-                                      command=refresh)
-        selection.pack(side="right", padx=(8, 0))
-        search.bind("<KeyRelease>", refresh)
-        refresh()
-
-        footer=ctk.CTkFrame(container,fg_color="transparent")
-        footer.pack(side="bottom",fill="x",padx=20,pady=14)
-        ctk.CTkButton(footer,text="Done",command=dialog.destroy,height=42,width=100).pack(side="right")
-        quiet(footer,"Review appearance updates",lambda:self.review_updates(dialog,lecture),
-              height=42,width=215).pack(side="left")
-        cover=ctk.CTkFrame(container,fg_color="transparent")
-        def reveal():
-            cover.pack_forget()
-            list_frame.pack(fill="both",expand=True,padx=20,pady=6)
-            search.focus_set()
-        def hide():
-            list_frame.pack_forget()
-            cover.pack(fill="both",expand=True)
-        ctk.CTkLabel(cover,text="Student names are hidden on this display.",text_color=MUTED).pack(pady=(32,8))
-        ctk.CTkButton(cover,text="Show roster",height=42,command=reveal).pack()
-        quiet(tools,"Hide",hide,height=32,width=66).pack(side="right",padx=6)
-        hide()
-        dialog.grab_set()
-        dialog.focus_set()
+        from tabs.result_review import ResultReview
+        ResultReview(self.app, lecture, attendance, status, self.review_updates)

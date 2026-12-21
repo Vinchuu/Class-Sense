@@ -217,3 +217,11 @@ Use a fresh output directory for a new experiment. The installed app reads model
 New live lectures show how many scheduled checkpoints had at least one usable view. The DOCX and text reports list gaps separately from missing individual cameras. An extra manual capture increases the observation denominator but cannot fill an earlier gap. A manual capture taken when a checkpoint is due counts toward that slot. Check the photo headings for the source and scheduled minute.
 
 An early stop only includes checkpoints due so far. Recovered lectures use the last saved capture as the cutoff. Older drafts and single uploads have no schedule estimate. If no usable photo exists, the app reports that no report was generated. Missing evidence does not establish absence.
+
+## Faculty review on the smartboard
+
+After the report is saved, the summary shows separate totals for Present, Review and Not detected. Names and photos start hidden. Open **Show roster**, filter by status or search by division and roll, then select a row and choose **View evidence**. Enter and double-click also open a selected row.
+
+**Related faces** links each candidate to the checkpoint, camera and numbered face in the DOCX. These are suggestions for manual checking. **All photos** shows the classroom pictures, including images with no detected faces. Use the arrow keys or Previous and Next. Zoom with the wheel or + and −, drag to move, and choose Fit to reset. Double-clicking zooms around that point.
+
+Press **Esc** or **Hide** to cover the roster and release the displayed photo. The review viewer uses the current lecture in memory, creates no extra files and does not edit attendance. The separate appearance update workflow still requires an explicit approval. Closing the review window leaves the exported documents available.

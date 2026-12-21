@@ -1,0 +1,241 @@
+"""Read-only faculty review of the current lecture, using existing report photos."""
+from io import BytesIO
+from tkinter import ttk
+
+import customtkinter as ctk
+from PIL import Image
+
+from core.capture_schedule import lecture_coverage
+from tabs.evidence_image import EvidenceImage
+from ui import ACCENT, INK, MUTED, RUST, SURFACE, WASH, font, quiet
+
+
+def photo_index(lecture):
+    """Match the checkpoint, camera and face numbering in the DOCX."""
+    photos, by_student = [], {}
+    for i, view in enumerate(lecture.captures, 1):
+        point = view.checkpoint or i
+        photos.append((point, view, None))
+        for number, face in enumerate(view.detections, 1):
+            if face.student:
+                by_student.setdefault(face.student, []).append((point, view, number))
+    return photos, by_student
+
+
+def preview_image(view, number):
+    with Image.open(BytesIO(view.image)) as original:
+        if number is None:
+            return original.convert("RGB")
+        x, y, right, bottom = view.detections[number-1].box
+        pad = max(12, (right-x)//3)
+        area = (max(0, x-pad), max(0, y-pad), min(original.width, right+pad),
+                min(original.height, bottom+pad))
+        patch = original.crop(area)
+        if min(patch.size) < 1:
+            raise ValueError("Invalid face bounds")
+        return patch.convert("RGB")
+
+
+class ResultReview(ctk.CTkToplevel):
+    def __init__(self, parent, lecture, results, status, review_updates):
+        super().__init__(parent)
+        self.title("ClassSense · Faculty review")
+        self.transient(parent)
+        self.geometry("760x560")
+        self.minsize(650, 500)
+        self.lecture = lecture
+        self.results = results
+        self.photos, self.by_student = photo_index(lecture)
+        self.counts = lecture.counts()
+        self.total = len(lecture.checkpoints())
+        self.review_updates = review_updates
+        top = ctk.CTkFrame(self, fg_color="transparent")
+        top.pack(fill="x", padx=20, pady=(14, 10))
+        ctk.CTkLabel(top, text="Faculty review", font=font(21, True)).pack(side="left")
+        ctk.CTkButton(top, text="Done", width=86, height=40, command=self.destroy).pack(side="right")
+        self.conceal = quiet(top, "Hide", self.hide, width=86, height=40)
+        self.cover = ctk.CTkFrame(self, fg_color=SURFACE)
+        self.roster = ctk.CTkFrame(self, fg_color=SURFACE)
+        self.viewer = ctk.CTkFrame(self, fg_color=SURFACE)
+        self.build_cover(status)
+        self.build_roster()
+        self.build_viewer()
+        self.bind("<Escape>", lambda e: self.hide())
+        self.bind("<Left>", lambda e: self.navigate(-1))
+        self.bind("<Right>", lambda e: self.navigate(1))
+        self.hide()
+        self.grab_set()
+        self.focus_set()
+
+    def build_cover(self, status):
+        ctk.CTkLabel(self.cover, text=status, wraplength=540, text_color=MUTED,
+                     font=font(15, True)).pack(pady=(20, 12))
+        stats = ctk.CTkFrame(self.cover, fg_color="transparent")
+        stats.pack(fill="x", padx=16)
+        for i, label in enumerate(("Present", "Review", "Not detected")):
+            stats.columnconfigure(i, weight=1, uniform="count")
+            color = ACCENT if i == 0 else RUST if i == 1 else INK
+            card = ctk.CTkFrame(stats, fg_color=WASH if i == 0 else "#F4F3EC")
+            card.grid(row=0, column=i, sticky="ew", padx=4)
+            count = list(self.results.values()).count(label)
+            ctk.CTkLabel(card, text=str(count), font=font(30, True), text_color=color).pack(pady=(12, 0))
+            ctk.CTkLabel(card, text=label, text_color=color).pack(pady=(0, 12))
+        coverage = lecture_coverage(self.lecture)
+        summary = f"{len(self.results)} students"
+        if coverage:
+            summary += "    /    " + coverage.summary()
+        ctk.CTkLabel(self.cover, text=summary, text_color=RUST if coverage and coverage.missing else MUTED,
+                     font=font(14, True)).pack(pady=(14, 0))
+        if coverage and coverage.missing:
+            ctk.CTkLabel(self.cover, text="Check the report for gaps in camera evidence.",
+                         text_color=RUST).pack()
+        ctk.CTkLabel(self.cover, text="Student names and photos are hidden.", text_color=MUTED).pack(pady=(24, 4))
+        ctk.CTkButton(self.cover, text="Show roster", height=44, command=self.reveal).pack()
+        ctk.CTkLabel(self.cover, text="Press Esc to hide the roster or photos.", text_color=MUTED).pack(pady=6)
+
+    def build_roster(self):
+        tools = ctk.CTkFrame(self.roster, fg_color="transparent")
+        tools.pack(fill="x", padx=16, pady=12)
+        self.mode = ctk.CTkOptionMenu(tools, values=["All", "To check", "Review", "Not detected", "Present"],
+                                       height=38, command=self.refresh)
+        self.mode.pack(side="right", padx=(10, 0))
+        self.search = ctk.CTkEntry(tools, placeholder_text="Name, division or roll", height=38)
+        self.search.pack(side="left", fill="x", expand=True)
+        self.search.bind("<KeyRelease>", self.refresh)
+        footer = ctk.CTkFrame(self.roster, fg_color="transparent")
+        footer.pack(side="bottom", fill="x", padx=16, pady=12)
+        self.counter = ctk.CTkLabel(footer, text="", text_color=MUTED)
+        self.counter.pack(side="left")
+        self.open_photo = ctk.CTkButton(footer, text="View evidence", height=40, command=self.open_evidence)
+        self.open_photo.pack(side="right")
+        quiet(footer, "Review appearance updates", lambda: self.review_updates(self, self.lecture),
+              height=40).pack(side="right", padx=10)
+        body = ctk.CTkFrame(self.roster, fg_color="transparent")
+        body.pack(fill="both", expand=True, padx=16)
+        self.table = ttk.Treeview(body, columns=("Student", "Observations", "Status"),
+                                  show="headings", selectmode="browse")
+        for name, width in (("Student", 240), ("Observations", 138), ("Status", 130)):
+            self.table.heading(name, text=name, anchor="w")
+            self.table.column(name, width=round(width*self.roster._get_widget_scaling()), stretch=name=="Student")
+        scroll = ttk.Scrollbar(body, command=self.table.yview)
+        self.table.configure(yscrollcommand=scroll.set)
+        scroll.pack(side="right", fill="y")
+        self.table.pack(fill="both", expand=True)
+        self.table.tag_configure("pending", foreground=RUST)
+        self.table.bind("<<TreeviewSelect>>", self.selected)
+        self.table.bind("<Return>", self.open_evidence)
+        self.table.bind("<Double-1>", self.open_evidence)
+        self.refresh()
+
+    def refresh(self, event=None):
+        self.table.delete(*self.table.get_children())
+        query, mode = self.search.get().strip().casefold(), self.mode.get()
+        self.visible = []
+        for key, result in self.results.items():
+            if mode == "To check" and result == "Present":
+                continue
+            if mode not in ("All", "To check") and result != mode:
+                continue
+            label = self.lecture.label(key)
+            if query not in label.casefold():
+                continue
+            self.table.insert("", "end", iid=str(len(self.visible)),
+                              values=(label, f"{self.counts[key]}/{self.total}", result),
+                              tags=("pending",) if result != "Present" else ())
+            self.visible.append(key)
+        self.counter.configure(text=f"{len(self.visible)} of {len(self.results)} students")
+        self.selected()
+
+    def selected(self, event=None):
+        self.open_photo.configure(state="normal" if self.table.selection() and self.photos else "disabled")
+
+    def navigate(self, delta):
+        if self.viewer.winfo_ismapped():
+            self.step(delta)
+
+    def show(self, panel):
+        if panel is not self.viewer:
+            self.image_area.load()
+        for page in (self.cover, self.roster, self.viewer):
+            page.pack_forget()
+        panel.pack(fill="both", expand=True, padx=20, pady=(0, 18))
+
+    def hide(self):
+        self.show(self.cover)
+        self.conceal.pack_forget()
+        self.focus_set()
+
+    def reveal(self):
+        self.show(self.roster)
+        self.conceal.pack(side="right", padx=8)
+        self.search.focus_set()
+
+    def build_viewer(self):
+        toolbar = ctk.CTkFrame(self.viewer, fg_color="transparent")
+        toolbar.pack(fill="x", padx=14, pady=10)
+        quiet(toolbar, "Back to roster", self.reveal, height=38).pack(side="left")
+        self.scope = ctk.CTkSegmentedButton(toolbar, values=["Related faces", "All photos"],
+                                            command=self.change_scope, height=38)
+        self.scope.pack(side="right")
+        self.name = ctk.CTkLabel(self.viewer, text="", font=font(16, True), wraplength=570)
+        self.name.pack()
+        self.note = ctk.CTkLabel(self.viewer, text="", text_color=MUTED, wraplength=570)
+        self.note.pack(pady=(0, 4))
+        nav = ctk.CTkFrame(self.viewer, fg_color="transparent")
+        nav.pack(side="bottom", fill="x", padx=16, pady=10)
+        self.previous = quiet(nav, "Previous", lambda: self.step(-1), width=96, height=40)
+        self.previous.pack(side="left")
+        self.next = quiet(nav, "Next", lambda: self.step(1), width=96, height=40)
+        self.next.pack(side="right")
+        self.caption = ctk.CTkLabel(nav, text="", font=font(13, True), wraplength=340)
+        self.caption.pack(side="left", padx=12)
+        self.zoom_tools = ctk.CTkFrame(nav, fg_color="transparent")
+        self.zoom_tools.pack(side="right", padx=12)
+        for text, command in (("−", lambda: self.image_area.magnify(.5)),
+                              ("Fit", lambda: self.image_area.fit()),
+                              ("+", lambda: self.image_area.magnify(2))):
+            quiet(self.zoom_tools, text, command, width=46, height=40).pack(side="left", padx=2)
+        self.image_area = EvidenceImage(self.viewer)
+        self.image_area.pack(fill="both", expand=True, padx=16)
+
+    def open_evidence(self, event=None):
+        selected = self.table.selection()
+        if not selected or not self.photos:
+            return
+        self.key = self.visible[int(selected[0])]
+        self.name.configure(text=f"{self.lecture.label(self.key)}   ·   {self.results[self.key]}")
+        self.show(self.viewer)
+        self.viewer.focus_set()
+        self.change_scope("Related faces")
+
+    def change_scope(self, value):
+        self.scope.set(value)
+        self.items = self.photos if value == "All photos" else self.by_student.get(self.key, [])
+        self.index = 0
+        self.step(0)
+
+    def step(self, delta):
+        self.index = max(0, min(self.index+delta, len(self.items)-1))
+        self.previous.configure(state="normal" if self.index else "disabled")
+        self.next.configure(state="normal" if self.index+1 < len(self.items) else "disabled")
+        self.image_area.load()
+        for button in self.zoom_tools.winfo_children():
+            button.configure(state="normal" if self.items else "disabled")
+        if not self.items:
+            self.caption.configure(text="No related faces")
+            self.note.configure(text="No candidate was found. This does not establish absence.")
+            self.image_area.load(message="Choose All photos to inspect the lecture manually.")
+            return
+        point, view, number = self.items[self.index]
+        text = f"Checkpoint {point}   ·   Camera {view.camera}   ·   {view.time}"
+        if number is not None:
+            face = view.detections[number-1]
+            text += f"   ·   Face {number}   ·   {face.decision}"
+            if face.flagged:
+                text += "   ·   Check photo flag"
+        self.note.configure(text=text)
+        self.caption.configure(text=f"{self.index+1} of {len(self.items)}")
+        try:
+            self.image_area.load(preview_image(view, number))
+        except (ValueError, OSError, IndexError, Image.DecompressionBombError):
+            self.image_area.load(message="Image unavailable. Check the saved report.")

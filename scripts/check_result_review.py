@@ -1,0 +1,108 @@
+"""Offline faculty review rehearsal. Generated colors only, no camera or database."""
+from io import BytesIO
+from pathlib import Path
+import sys
+from types import SimpleNamespace
+from PIL import Image
+import customtkinter as ctk
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from core.attendance import Capture, Detection, Lecture, Policy
+from core.capture_schedule import CaptureSchedule
+from tabs.result_review import ResultReview
+import ui
+
+
+def jpeg():
+    buffer = BytesIO()
+    image = Image.new("RGB", (3840, 2160), "#B7E2CB")
+    image.paste("#EEB35E", (900, 500, 1120, 780))
+    image.save(buffer, "JPEG")
+    return buffer.getvalue()
+
+
+def check(app):
+    keys = tuple(f"item-{i}" for i in range(200))
+    lecture = Lecture("Trial", keys, Policy(), "09:00")
+    lecture.labels = {keys[0]: "A / 001   Example", keys[1]: "B / 001   Example"}
+    plan = CaptureSchedule(0, 3600, 600)
+    first = plan.record_attempt(1)
+    third = plan.record_attempt(1210)
+    data = jpeg()
+    candidate = Detection((900, 500, 1120, 780), keys[0], .48, "review")
+    other = Detection((500, 200, 650, 340), None, 0, "unknown")
+    lecture.captures = [
+        Capture("09:00", [other, candidate], data, 1, 1, first),
+        Capture("09:00", [candidate], data, 2, 1, first),
+        Capture("09:20", [], data, 1, 2, third),
+        Capture("09:20", [], b"unreadable", 2, 2, third),
+    ]
+    before = lecture.results()
+    panel = ResultReview(app, lecture, before, "Report saved locally.", None)
+    panel.geometry("650x500")
+    app.update()
+    assert panel.cover.winfo_ismapped() and not panel.table.winfo_ismapped()
+    panel.reveal()
+    panel.search.insert(0, "001")
+    panel.refresh()
+    assert len(panel.visible) == 2
+    panel.mode.set("Review")
+    panel.refresh()
+    assert panel.visible == [keys[0]]
+    panel.table.selection_set("0")
+    panel.open_evidence()
+    app.update()
+    assert "Face 2" in panel.note.cget("text")
+    panel.navigate(1)
+    assert "Camera 2" in panel.note.cget("text") and "Face 1" in panel.note.cget("text")
+    panel.reveal()
+    panel.mode.set("Not detected")
+    panel.refresh()
+    assert panel.visible == [keys[1]]
+    panel.table.selection_set("0")
+    panel.open_evidence()
+    app.update()
+    canvas = panel.image_area
+    assert canvas.photo is None and canvas.rendered is None
+    panel.change_scope("All photos")
+    app.update()
+    assert canvas.photo.size == (3840, 2160)
+    canvas.magnify(100)
+    app.update()
+    assert canvas.zoom == 16
+    canvas.start_drag(SimpleNamespace(x=0, y=0))
+    canvas.drag(SimpleNamespace(x=-100000, y=-100000))
+    app.update()
+    assert 3500 < canvas.cx < 3840 and 1900 < canvas.cy < 2160
+    assert canvas.rendered.width() <= canvas.winfo_width()
+    assert canvas.rendered.height() <= canvas.winfo_height()
+    canvas.fit()
+    app.update()
+    assert canvas.zoom == 1 and canvas.cx == 1920
+    panel.step(3)
+    app.update()
+    assert canvas.photo is None and canvas.rendered is None
+    assert "unavailable" in canvas.itemcget(canvas.message, "text")
+    panel.step(-1)
+    app.update()
+    assert canvas.photo is not None
+    panel.event_generate("<Escape>")
+    app.update()
+    assert panel.cover.winfo_ismapped() and not panel.viewer.winfo_ismapped()
+    assert canvas.photo is None and canvas.rendered is None
+    assert lecture.results() == before
+    panel.destroy()
+
+
+app = ctk.CTk()
+errors = []
+app.report_callback_exception = lambda cls, value, tb: errors.append(value)
+try:
+    ctk.set_appearance_mode("Light")
+    ui.setup(app)
+    app.update()
+    check(app)
+    assert not errors, errors
+    print("Faculty review passed with 200 students, two cameras, 4K zoom, damaged evidence and privacy checks")
+finally:
+    app.destroy()

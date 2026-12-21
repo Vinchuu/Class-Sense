@@ -151,3 +151,7 @@ Run `scripts/check_display.py` in the project Python environment. It checks both
 ### Day 2 · Checkpoint timing
 
 The schedule tests simulate a 60-minute lecture with delayed frames, manual capture, outages, retries and a partial final interval. The navigation check edits both invalid and valid intervals. The display check advances through 3,600 simulated seconds and verifies the same four canvas items are still present with updated text. This is a rendering regression check, not a real-time endurance measurement.
+
+### Day 2 · Faculty review and evidence
+
+Run `scripts/check_result_review.py` for a generated 4K color image, 200 synthetic students, duplicate rolls across divisions and two cameras. The rehearsal checks the face numbers, missing candidates, damaged image fallback, zoom bounds, filter results, privacy shortcut and unchanged attendance. Run `tests/test_schedule_coverage.py` via unittest discovery for missed intervals and recovered drafts.
