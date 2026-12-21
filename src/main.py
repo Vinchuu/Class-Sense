@@ -103,9 +103,12 @@ class AttendanceApp(ctk.CTk):
         self.bind("<F11>",self.toggle_board)
         self.bind("<Escape>",lambda event: self.toggle_board(event) if self.board_mode else None)
         self.pages = {}
+        self.preparing = {}
         self.main_frame = None
 
         # Initial view: Dashboard
+        self.warm_timer = None
+        self.warm_queue = [("live_capture",self.live_capture_tab),("enrollment",self.enrollment_tab)]
         self.show_dashboard()
         self.protocol("WM_DELETE_WINDOW", self.close_window)
 
@@ -164,6 +167,43 @@ class AttendanceApp(ctk.CTk):
         finally:
             ui.nav_state(self)
 
+    def page_frame(self):
+        frame = ctk.CTkFrame(self,corner_radius=22,fg_color=ui.SURFACE,
+                             border_width=1,border_color=ui.LINE)
+        frame.grid_rowconfigure(0,weight=1)
+        frame.grid_columnconfigure(0,weight=1)
+        return frame
+
+    def prepare_next_section(self):
+        """Build small groups of controls on Tk's thread while Lectures is idle."""
+        self.warm_timer = None
+        while self.warm_queue and self.warm_queue[0][0] in self.pages:
+            self.warm_queue.pop(0)
+        if not self.warm_queue:
+            return
+        if self.current_page!="dashboard":
+            return
+        if self.grab_current() or not self.winfo_viewable():
+            self.warm_timer = self.after(650,self.prepare_next_section)
+            return
+        key,tab = self.warm_queue[0]
+        if key not in self.preparing:
+            frame = self.page_frame()
+            self.preparing[key] = frame,self.page_version(key),tab.build_sections(frame)
+        frame,version,steps = self.preparing[key]
+        try:
+            next(steps)
+        except StopIteration:
+            self.pages[key] = frame,version
+            del self.preparing[key]
+            self.warm_queue.pop(0)
+        except Exception:
+            logger.exception("Could not prepare %s",key)
+            del self.preparing[key]
+            self.warm_queue.pop(0)
+            frame.destroy()
+        self.warm_timer = self.after(24,self.prepare_next_section)
+
     def _show_page(self,key,tab):
         live = self.live_capture_tab
         if live.lecture or live.busy:
@@ -180,8 +220,7 @@ class AttendanceApp(ctk.CTk):
             live.cancel_reset()
             if not live.activity.winfo_manager():
                 live.toggle_expressions()
-            live.expressions.switch.deselect()
-            live.expressions.reset()
+            live.reset_expressions(disable=True)
 
         version = self.page_version(key)
         cached,stamp = self.pages.get(key,(None,None))
@@ -191,12 +230,18 @@ class AttendanceApp(ctk.CTk):
             if key=="live_capture":
                 live.on_subject_selected(self.subject_var.get())
         else:
-            frame = ctk.CTkFrame(self,corner_radius=22,fg_color=ui.SURFACE,
-                                 border_width=1,border_color=ui.LINE)
-            frame.grid_rowconfigure(0,weight=1)
-            frame.grid_columnconfigure(0,weight=1)
+            frame,started,steps = self.preparing.pop(key,(None,None,None))
+            if frame is not None and started!=version:
+                steps.close()
+                frame.destroy()
+                frame = None
             try:
-                tab.render(frame)
+                if frame is None:
+                    frame = self.page_frame()
+                    tab.render(frame)
+                else:
+                    for _ in steps:
+                        pass
             except Exception:
                 frame.destroy()
                 raise
@@ -227,6 +272,8 @@ class AttendanceApp(ctk.CTk):
 
     def show_dashboard(self):
         self._show_page("dashboard",self.dashboard_tab)
+        if self.current_page=="dashboard" and self.warm_queue and self.warm_timer is None:
+            self.warm_timer = self.after(300,self.prepare_next_section)
 
     def show_live_capture(self):
         self._show_page("live_capture",self.live_capture_tab)
@@ -297,6 +344,10 @@ class AttendanceApp(ctk.CTk):
                 return False
             self.enrollment_tab.leave()
         tab.stop_preview()
+        if self.warm_timer is not None:
+            self.after_cancel(self.warm_timer)
+        for _,_,steps in self.preparing.values():
+            steps.close()
         self.after_cancel(self.care_timer)
         self.maintenance.shutdown(wait=False,cancel_futures=True)
         tab.worker.shutdown(wait=False, cancel_futures=True)

@@ -40,6 +40,10 @@ class EnrollmentTab:
         self.guided = False
 
     def render(self, container):
+        for _ in self.build_sections(container):
+            pass
+
+    def build_sections(self, container):
         self.generation += 1
         self.samples.clear()
         self.quality.clear()
@@ -57,25 +61,31 @@ class EnrollmentTab:
         form = ctk.CTkScrollableFrame(container, fg_color="#FFFEF9")
         form.grid(row=0, column=0, sticky="nsew", padx=(20, 10), pady=20)
         heading(form,"Enrollment").pack(anchor="w",padx=15,pady=(12,15))
+        yield
         quiet(form,"Import Excel or CSV",self.import_register,height=40).pack(fill="x",padx=15)
         ctk.CTkButton(form, text="Save blank Excel template", command=self.save_template,
                       text_color=ACCENT, fg_color="transparent", hover_color="#E9F0E6",
                       height=32, font=font(13,True)).pack(anchor="w",padx=15,pady=(3,0))
+        yield
         self.search = ctk.CTkEntry(form, placeholder_text="Search pending students",height=36)
         self.search.pack(fill="x",padx=15,pady=(8,0))
         self.search.bind("<KeyRelease>", self.filter_waiting)
         self.register = ctk.CTkOptionMenu(form, height=36,dynamic_resizing=False,values=["Individual registration"], command=self.select)
         self.register.pack(fill="x", padx=15, pady=8)
+        yield
         self.next_button = quiet(form,"Next pending",self.next_pending,height=40)
         self.next_button.pack(fill="x",padx=15,pady=(0,4))
         self.queue_exit = quiet(form,"End queue",self.end_queue,height=38)
+        yield
         self.fields = []
         for label in ("Roll number", "Full name", "Division"):
             ctk.CTkLabel(form, text=label).pack(anchor="w", padx=15)
             entry = ctk.CTkEntry(form, height=35)
             entry.pack(fill="x", padx=15, pady=(0, 6))
             self.fields.append(entry)
+        yield
         self.refresh_register()
+        yield
         panel = ctk.CTkFrame(container, fg_color="transparent")
         panel.grid(row=0, column=1, sticky="nsew", padx=(10, 20), pady=20)
         preview_area=ctk.CTkFrame(panel,fg_color="#162C27",corner_radius=20)
@@ -83,6 +93,7 @@ class EnrollmentTab:
         self.preview = ctk.CTkLabel(preview_area,text="Start the camera or upload five photos",
                                     fg_color="#162C27", text_color="white",font=font(15))
         self.preview.place(relx=.5,rely=.5,anchor="center",relwidth=.96,relheight=.90)
+        yield
         self.hint = ctk.CTkLabel(panel,text="",wraplength=375,height=54,font=font(14,True))
         self.hint.pack(fill="x")
         self.compare_btn = quiet(panel,"Review possible duplicate",self.compare,height=36)
@@ -92,6 +103,7 @@ class EnrollmentTab:
         self.slots=[]
         self.ratings=[]
         for i in range(5):
+            yield
             strip.columnconfigure(i,weight=1,uniform="photos")
             slot=ctk.CTkLabel(strip,text=str(i+1),height=57,fg_color="#E9F0E6",text_color=MUTED,
                               font=font(16,True),corner_radius=13)
@@ -106,6 +118,7 @@ class EnrollmentTab:
         for actions in ((("Camera", self.toggle_camera), ("Guided capture", self.guide)),
                         (("Take photo", self.capture), ("Upload photos", self.upload)),
                         (("Reset", self.reset), ("Save enrollment", self.save))):
+            yield
             row = ctk.CTkFrame(panel, fg_color="transparent")
             row.pack(fill="x", pady=4)
             for text, command in actions:
@@ -120,6 +133,7 @@ class EnrollmentTab:
                 self.undo=ctk.CTkButton(row,text="Undo",command=self.undo_last,width=70,height=42,
                                        fg_color="transparent",text_color=ACCENT,hover_color="#E9F0E6")
                 self.undo.pack(side="left",before=self.controls[5])
+        yield
         self.update_progress()
 
     def set_choices(self,labels):

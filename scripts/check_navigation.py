@@ -30,6 +30,15 @@ with tempfile.TemporaryDirectory() as work:
     errors=[]
     app.report_callback_exception=lambda cls,val,tb:errors.append(val)
     app.geometry("990x590+0+0")
+    app.update()
+    deadline=time.monotonic()+10
+    while app.warm_queue and time.monotonic()<deadline:
+        app.update()
+        time.sleep(.01)
+    assert not app.warm_queue and not errors,errors
+    assert app.live_capture_tab._expressions is None
+    assert not app.live_capture_tab.previewing and not app.enrollment_tab.camera_active
+    prepared = {key:app.pages[key][0] for key in ("live_capture","enrollment")}
     app.show_student_database()
     app.update()
     routes = (app.show_dashboard,app.show_settings,app.show_live_capture,app.show_enrollment,
@@ -50,6 +59,7 @@ with tempfile.TemporaryDirectory() as work:
         print("Round",iteration+1,values,flush=True)
     print("All switches median",median(sum(timings,[])),"ms. Repeat median",median(sum(timings[1:],[])),"ms")
     assert len(app.pages)==7
+    assert all(app.pages[key][0] is frame for key,frame in prepared.items())
     def find_entry(parent):
         for child in parent.winfo_children():
             if isinstance(child,ctk.CTkEntry):

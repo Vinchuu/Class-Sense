@@ -13,7 +13,7 @@ import logging
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from PIL import Image
-from tkinter import messagebox, filedialog, ttk
+from tkinter import Canvas, messagebox, filedialog, ttk
 import customtkinter as ctk
 from core.performance import LIGHT
 
@@ -61,6 +61,10 @@ class LiveCaptureTab:
         self.subject_dropdown = None
 
     def render(self, container):
+        for _ in self.build_sections(container):
+            pass
+
+    def build_sections(self, container):
         self.previewing = False
         self.framing_task = None
         self.frozen = False
@@ -84,6 +88,7 @@ class LiveCaptureTab:
                                    fg_color="transparent",text_color=ACCENT,hover_color=WASH,
                                    width=125,height=41,font=font(14,True))
         self.extras.pack(side="right",padx=10)
+        yield
         body = ctk.CTkFrame(page,fg_color="transparent")
         body.pack(fill="both",expand=True)
         options = ctk.CTkFrame(body,fg_color="transparent",width=260)
@@ -91,6 +96,7 @@ class LiveCaptureTab:
         options.pack_propagate(False)
         ctk.CTkLabel(options,text="Lecture setup",font=font(18,True)).pack(anchor="w")
         ctk.CTkLabel(options,text="Subject",font=font(13),text_color=MUTED).pack(anchor="w",pady=(10,2))
+        yield
         choices = [SELECT_SUBJECT_PLACEHOLDER]+list(get_all_subjects())
         if self.app.subject_var.get() not in choices:
             self.app.subject_var.set(choices[0])
@@ -101,15 +107,19 @@ class LiveCaptureTab:
         self.roster_btn = quiet(options,"Select lecture roster",self.edit_roster,height=42)
         self.roster_btn.pack(fill="x",pady=(10,16))
         line(options)
-        self.expressions = ExpressionPanel(options,self)
+        yield
+        self.options = options
+        self._expressions = None
         self.activity = ctk.CTkFrame(options,fg_color="transparent")
         self.activity.pack(fill="both",expand=True,pady=(14,0))
         self.activity_title = ctk.CTkLabel(self.activity,text="Checkpoints",font=font(17,True))
         self.activity_title.pack(anchor="w")
+        yield
         self.feed_container = ctk.CTkScrollableFrame(self.activity,fg_color="transparent")
         self.feed_container.pack(fill="both",expand=True,pady=(6,0))
         self.schedule=(duration,interval)
         self.show_schedule(duration,interval)
+        yield
         main = ctk.CTkFrame(body,fg_color="transparent")
         main.pack(side="left",fill="both",expand=True)
         controls = ctk.CTkFrame(main,fg_color="transparent")
@@ -117,6 +127,7 @@ class LiveCaptureTab:
         self.status_label = ctk.CTkLabel(controls,text="",font=font(13),text_color=MUTED,
                                           anchor="w",justify="left",wraplength=405)
         self.status_label.pack(fill="x",pady=(6,0),side="bottom")
+        yield
         self.start_btn = ctk.CTkButton(controls,text="Start lecture",height=46,width=155,
                                       font=font(15,True),command=self.start_automated_session)
         self.start_btn.pack(side="left")
@@ -126,6 +137,7 @@ class LiveCaptureTab:
         self.privacy = ctk.CTkButton(controls,text="Hide view",command=self.toggle_privacy,
                                      fg_color="transparent",text_color=ACCENT,hover_color=WASH,
                                      width=96,height=46,font=font(14,True))
+        yield
         self.cam_container = ctk.CTkFrame(main,fg_color=CAMERA,corner_radius=20)
         self.cam_container.pack(fill="both",expand=True,pady=(0,15))
         strip = ctk.CTkFrame(self.cam_container,fg_color="transparent",height=42)
@@ -133,15 +145,18 @@ class LiveCaptureTab:
         self.session_label = ctk.CTkLabel(strip,text=self.plan,font=font(13,True),
                                            text_color="#E0EDE2",wraplength=395)
         self.session_label.pack()
+        yield
         self.camera_feed_area = ctk.CTkFrame(self.cam_container,fg_color=CAMERA,corner_radius=0)
         self.camera_feed_area.pack(fill="both",expand=True,padx=8,pady=(8,0))
         self.camera_label = ctk.CTkLabel(self.camera_feed_area,text="",text_color="white",font=font(18))
         self.camera_label.place(relx=.5,rely=.5,anchor="center")
+        yield
         self.idle = ctk.CTkFrame(self.camera_feed_area,fg_color="transparent")
         self.idle.place(relx=.5,rely=.49,anchor="center")
         ctk.CTkLabel(self.idle,text="\ue714",font=font(36,family="Segoe MDL2 Assets"),text_color="#F6BC79").pack(pady=(0,12))
         ctk.CTkLabel(self.idle,text="Check the camera angle",font=font(21,True),text_color="white").pack()
         ctk.CTkLabel(self.idle,text="Preview without recording attendance.",text_color="#BDCEC4",font=font(14)).pack(pady=(2,15))
+        yield
         self.try_btn = ctk.CTkButton(self.idle,text="Preview cameras",command=self.begin_preview,
                                      corner_radius=21,fg_color="white",hover_color=WASH,text_color=INK,height=42,width=164,font=font(14,True))
         self.try_btn.pack()
@@ -167,15 +182,38 @@ class LiveCaptureTab:
         for child in self.feed_container.winfo_children():
             child.destroy()
         count = len(range(0,duration,interval))
-        for i in range(min(count,6)):
-            row = ctk.CTkFrame(self.feed_container,fg_color="transparent")
-            row.pack(fill="x",pady=4)
-            ctk.CTkLabel(row,text=f"{i+1:02}",width=34,fg_color="#E0EEE3",text_color=ACCENT,
-                         corner_radius=14,font=font(13,True)).pack(side="left")
-            ctk.CTkLabel(row,text="At start" if not i else f"After {i*interval} min",
-                         text_color=MUTED,font=font(14)).pack(side="left",padx=12)
-        if count>6:
-            ctk.CTkLabel(self.feed_container,text=f"+ {count-6} more planned",text_color=MUTED).pack(anchor="w")
+        scale = self.feed_container._get_widget_scaling()
+        # One canvas keeps the timeline cheap to construct even for long classes.
+        shown = min(count,6)
+        height = 39*shown + (30 if count>shown else 0)
+        timeline = Canvas(self.feed_container,width=round(190*scale),height=round(height*scale),
+                          highlightthickness=0,bg="#FFFEF9")
+        timeline.pack(fill="x")
+        for i in range(shown):
+            y = 19+39*i
+            if i+1<shown:
+                timeline.create_line(15,y,15,y+39,fill="#CFDED3",width=2*scale)
+            timeline.create_oval(9,y-6,21,y+6,fill=ACCENT if not i else "#D6EBDD",
+                                 outline=ACCENT,width=scale)
+            timeline.create_text(36,y,text="At start" if not i else f"After {i*interval} min",
+                                 anchor="w",fill=INK if not i else MUTED,
+                                 font=("Segoe UI",-round(14*scale),"bold" if not i else "normal"))
+        if count>shown:
+            timeline.create_text(36,height-15,anchor="w",fill=MUTED,
+                                 text=f"+ {count-shown} more planned",font=("Segoe UI",-round(13*scale)))
+        timeline.scale("all",0,0,scale,scale)
+
+    @property
+    def expressions(self):
+        if self._expressions is None:
+            self._expressions = ExpressionPanel(self.options,self)
+        return self._expressions
+
+    def reset_expressions(self,disable=False):
+        if self._expressions is not None:
+            if disable:
+                self._expressions.switch.deselect()
+            self._expressions.reset()
 
     def toggle_expressions(self):
         if self.activity.winfo_manager():
@@ -512,7 +550,7 @@ class LiveCaptureTab:
         self.preview_grid.clear()
         for child in self.feed_container.winfo_children():
             child.destroy()
-        self.expressions.reset()
+        self.reset_expressions()
         if self.previewing:
             self.stop_preview(reuse=True)
         else:
@@ -549,7 +587,7 @@ class LiveCaptureTab:
         self.cameras.clear()
         self.last_submitted.clear()
         self.preview_grid.clear()
-        self.expressions.reset()
+        self.reset_expressions()
         self.show_schedule(*self.schedule)
         self.privacy.pack_forget()
         self.hidden = False
@@ -605,8 +643,8 @@ class LiveCaptureTab:
                 self.submit_frames(fresh)
             elif not fresh and now - self.next_capture > 6:
                 self.update_status("Waiting for a fresh camera frame. Check connections.", "red")
-        if not self.busy:
-            self.expressions.update_live(frames)
+        if not self.busy and self._expressions is not None:
+            self._expressions.update_live(frames)
         if self.hidden:
             self.after_id = self.app.after(200,self.update_camera_feed)
             return
