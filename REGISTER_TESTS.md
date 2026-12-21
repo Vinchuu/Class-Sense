@@ -147,3 +147,7 @@ The hidden camera view uses the existing lecture timer. Tests cover hour boundar
 ### Day 2 · Software display checks
 
 Run `scripts/check_display.py` in the project Python environment. It checks both preview ratios and verifies that all four text lines fit without overlap at five sizes across seven cases, including a 24-hour lecture. The navigation check saves the hidden startup preference to temporary settings. The GUI rehearsal rejects any preview draw on hidden startup and checks capture, history and subsequent reveal.
+
+### Day 2 · Checkpoint timing
+
+The schedule tests simulate a 60-minute lecture with delayed frames, manual capture, outages, retries and a partial final interval. The navigation check edits both invalid and valid intervals. The display check advances through 3,600 simulated seconds and verifies the same four canvas items are still present with updated text. This is a rendering regression check, not a real-time endurance measurement.

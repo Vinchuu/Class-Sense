@@ -47,6 +47,14 @@ try:
         for duration, elapsed, waiting, busy, online, total in cases:
             clock.display(*clock_text(duration, elapsed, waiting, busy), online, total)
             check(clock)
-    print("Both preview ratios and 35 clock layouts passed")
+    initial = clock.find_all()
+    for second in range(3600):
+        clock.display(*clock_text(60, second, 600-second%600, False), 2, 2)
+    check(clock)
+    assert clock.find_all() == initial
+    assert clock.itemcget(initial[1], "text") == "00:01"
+    assert clock.itemcget(initial[2], "text") == "No more scheduled captures"
+    assert clock.itemcget(initial[3], "text") == "2 of 2 cameras connected"
+    print("Both preview ratios, 35 layouts and 3,600 ticks with four stable text items passed")
 finally:
     app.destroy()

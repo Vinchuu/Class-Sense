@@ -3,11 +3,12 @@ import re
 from tkinter import messagebox, filedialog
 from dataclasses import asdict
 from core.attendance import Policy, calibrate
+from core.capture_schedule import schedule_minutes, describe_schedule
 from core.cameras import parse_sources, parse_zones
 import customtkinter as ctk
 
 import config
-from ui import font, heading, MUTED, quiet
+from ui import font, heading, MUTED, quiet, ACCENT, RUST
 from tabs.board_check import BoardCheck
 from tabs.display_preview import DisplayPreview
 from config import (
@@ -71,17 +72,34 @@ class SettingsTab:
     def lecture_controls(self,gen_card):
         ctk.CTkLabel(gen_card,text="Capture schedule",font=font(18,True)).pack(anchor="w",padx=20,pady=(15,4))
         fields=ctk.CTkFrame(gen_card,fg_color="transparent")
-        fields.pack(fill="x",padx=20,pady=(4,18))
+        fields.pack(fill="x",padx=20,pady=(4,0))
+        inputs = []
         def minutes(label,key,default):
             col=ctk.CTkFrame(fields,fg_color="transparent")
             col.pack(side="left",padx=(0,30))
             ctk.CTkLabel(col,text=label,text_color=MUTED).pack(anchor="w")
-            entry=ctk.CTkEntry(col,width=185,height=38)
-            entry.insert(0,str(self.app.settings_manager.get(key) or default))
+            value = ctk.StringVar(master=col, value=str(self.app.settings_manager.get(key) or default))
+            inputs.append(value)
+            entry=ctk.CTkEntry(col,width=185,height=38,textvariable=value)
             entry.pack(anchor="w")
             return entry
         self.duration=minutes("Lecture length (min)","duration",60)
         self.analysis_interval=minutes("Capture every (min)","analysis_interval",10)
+        self.schedule_hint = ctk.CTkLabel(gen_card, text="", font=font(13, True))
+        self.schedule_hint.pack(anchor="w", padx=20, pady=(4, 10))
+
+        def preview_schedule(*args):
+            try:
+                slots = schedule_minutes(self.duration.get(), self.analysis_interval.get())
+            except ValueError as exc:
+                self.schedule_hint.configure(text=str(exc), text_color=RUST)
+            else:
+                self.schedule_hint.configure(text=describe_schedule(slots), text_color=ACCENT)
+
+        for value in inputs:
+            token = value.trace_add("write", preview_schedule)
+            fields.bind("<Destroy>", lambda event, v=value, t=token: v.trace_remove("write", t), add="+")
+        preview_schedule()
         privacy = ctk.CTkFrame(gen_card, fg_color="transparent")
         privacy.pack(fill="x", padx=20, pady=(0, 16))
         self.start_hidden = ctk.CTkCheckBox(privacy, text="Start lectures with the camera view hidden")
@@ -311,10 +329,8 @@ class SettingsTab:
             for section in self.builders:
                 self.get_section(section)
             policy = Policy(**{key: float(entry.get()) for key, entry in self.cutoffs.items()})
-            analysis = int(self.analysis_interval.get())
-            duration = int(self.duration.get())
-            if not 1 <= analysis <= duration <= 1440:
-                raise ValueError("Use positive intervals up to the lecture duration (maximum 1440 minutes).")
+            slots = schedule_minutes(self.duration.get(), self.analysis_interval.get())
+            duration, analysis = slots.stop, slots.step
             sources = self.original_sources if self.sources_hidden else self.sources.get("1.0", "end").strip()
             zones = self.zones.get("1.0", "end").strip()
             parse_zones(zones, len(parse_sources(sources)))

@@ -28,3 +28,25 @@ class CaptureSchedule:
     def retry(self, now):
         # Never postpone the next regular slot for a failed attempt.
         self.due = min(self.due, now+10)
+
+
+def schedule_minutes(duration, interval):
+    """One validation path for both the editable preview and saved settings."""
+    try:
+        duration, interval = int(duration), int(interval)
+    except ValueError:
+        raise ValueError("Enter whole minutes in both fields.") from None
+    if not 1 <= duration <= 1440:
+        raise ValueError("Choose a lecture length from 1 to 1,440 minutes.")
+    if not 1 <= interval <= duration:
+        raise ValueError(f"Choose a capture interval from 1 to {duration} min.")
+    return range(0, duration, interval)
+
+
+def describe_schedule(slots):
+    if len(slots) == 1:
+        return "1 capture at the start of the lecture"
+    if len(slots) > 6:
+        return f"{len(slots):,} captures   ·   At start, then every {slots.step} min until minute {slots[-1]}"
+    times = ", ".join(map(str, slots[1:]))
+    return f"{len(slots)} captures   ·   At start, then {times} min"

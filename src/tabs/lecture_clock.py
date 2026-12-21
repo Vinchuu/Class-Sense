@@ -28,6 +28,7 @@ class LectureClock(Canvas):
     def __init__(self,parent):
         super().__init__(parent,bg=CAMERA,highlightthickness=0,borderwidth=0)
         self.state_key = None
+        self.lines = {}
         self.bind("<Configure>",self.paint)
 
     def display(self,stamp,detail,online,total):
@@ -43,7 +44,6 @@ class LectureClock(Canvas):
         w,h = self.winfo_width(),self.winfo_height()
         if min(w,h)<10:
             return
-        self.delete("all")
         scale = min(w/430,h/270,2.1)
         connection = f"{online} of {total} cameras connected" if online else "No cameras connected"
         for y,text,size,color in (
@@ -52,5 +52,18 @@ class LectureClock(Canvas):
             (.65,detail,22,"#FFFEF9"),
             (.85,connection,18,"#ACE2C8" if online==total else GOLD),
         ):
-            self.create_text(w/2,h*y,text=text,fill=color,
-                             font=("Segoe UI",-max(1,round(size*scale)),"bold"))
+            # A tick changes only the time and detail. Keep the canvas items
+            # and their fonts in place across ticks, resizes and reconnects.
+            position = (w/2, h*y)
+            style = dict(text=text, fill=color,
+                         font=("Segoe UI", -max(1, round(size*scale)), "bold"))
+            if y not in self.lines:
+                item = self.create_text(*position, **style)
+            else:
+                item, old_position, old_style = self.lines[y]
+                if position != old_position:
+                    self.coords(item, *position)
+                changes = {k: v for k, v in style.items() if v != old_style[k]}
+                if changes:
+                    self.itemconfigure(item, **changes)
+            self.lines[y] = item, position, style

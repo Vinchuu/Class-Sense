@@ -6,6 +6,8 @@ See the [30-day project plan](MONTH_PLAN.md) for the teacher workflow, recogniti
 
 ## Day 2 · Lecture display
 
+In **Settings → Lecture**, edit the lecture length or capture interval to see the planned times before saving. Long schedules show the count and final checkpoint.
+
 Open **Settings → Lecture → Display preview** to switch between six sample states in 16:9 or 4:3. The preview uses the live clock renderer with fixed sample times. It opens no camera and creates no attendance records.
 
 Select **Start lectures with the camera view hidden** and save settings to show the countdown immediately. Scheduled captures continue. **Show view** reveals the feed during that lecture. Manual camera preview remains visible. The setting defaults to off.

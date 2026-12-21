@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from core.capture_schedule import CaptureSchedule
+from core.capture_schedule import CaptureSchedule, schedule_minutes, describe_schedule
 
 
 class ScheduleTests(unittest.TestCase):
@@ -46,3 +46,21 @@ class ScheduleTests(unittest.TestCase):
         self.assertEqual(plan.due, plan.end)
         plan.retry(self.start + 60.5)
         self.assertEqual(plan.due, plan.end)
+
+
+class SettingsScheduleTests(unittest.TestCase):
+    def test_single_and_uneven_intervals(self):
+        self.assertIn("1 capture at the start", describe_schedule(schedule_minutes("45", "45")))
+        self.assertEqual(list(schedule_minutes("45", "20")), [0, 20, 40])
+
+    def test_large_schedule_summary(self):
+        summary = describe_schedule(schedule_minutes("1440", "1"))
+        self.assertIn("1,440 captures", summary)
+        self.assertIn("minute 1439", summary)
+        self.assertLess(len(summary), 70)
+
+    def test_invalid_inputs(self):
+        for values in [("", "1"), ("15", "1.5"), ("15", "0"), ("−5", "2"),
+                       ("20", "25"), ("1441", "10")]:
+            with self.subTest(values=values), self.assertRaises(ValueError):
+                schedule_minutes(*values)
