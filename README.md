@@ -1,291 +1,35 @@
-# ClassSense | Classroom attendance
+# ClassSense
 
-A Windows desktop application for preparing a faculty review report from periodic classroom photographs. The teacher verifies the observations and records attendance in the college ERP.
+ClassSense is a Windows desktop app that helps teachers review attendance after a lecture. It checks classroom photos against the selected roster at intervals, then prepares a compact report. **The teacher verifies the evidence and records attendance in the college ERP.**
 
-See the [30-day project plan](MONTH_PLAN.md) for the teacher workflow, recognition experiments and software simulations.
+## How a lecture works
 
-## Day 2 · Simulated lecture
+1. **Prepare the roster.** Add students individually or import an Excel register. Each student is identified by division and roll number.
+2. **Start capture.** The default schedule takes a photo every 10 minutes during a 60-minute lecture. If two cameras see the same student at one checkpoint, it counts as one observation.
+3. **Review the results.** Check students marked *Review* or *Not detected* against the saved photos. Save your place to return to the same student and camera view later.
+4. **Export the report.** The DOCX includes selected classroom photos for verification. The TXT file provides a compact roster.
 
-Run [Practice-Day-2.cmd](Practice-Day-2.cmd) in the development folder or installed app. It opens Live capture with DBMS selected and five fictional students. It uses a disposable register, two drawn camera angles and scripted recognition decisions. No camera, email account or model download is needed. Close the app to discard its temporary files.
+## Try a simulated lecture
 
-1. Choose **Start lecture** with **Both live**. The example has three present, one for review and one not detected. Both cameras see one of the same students. That student receives one observation per checkpoint.
-2. Choose each mode below, then press **Next 10 min** once. Let the current checkpoint finish before advancing. The clock moves in steps, allowing seven seconds for partial camera connections.
+With the Windows app installed, open **Practice-Day-2.cmd**, select **Both live**, then choose **Start lecture**. The five fictional students should produce three present, one for review and one not detected. Try **Camera 2 frozen** and advance the clock to see how the app handles a repeated image.
 
-| Minute | Mode | Expected evidence |
-|---|---|---|
-| 10 | Camera 2 frozen | The repeated view is skipped. |
-| 20 | Both offline | No checkpoint is added. |
-| 30 | Both live | Recording resumes at the current slot. |
-| 40 | Camera 2 offline | Only camera 1 contributes. |
-| 50 | Both live | Two views are recorded. |
-| 60 | Both live | The lecture ends and opens faculty review. |
+The simulation uses scripted decisions and a temporary register. It requires no camera or email account. Classroom recognition accuracy remains unverified.
 
-3. The report should show five of six scheduled checkpoints and two selected photos from eight saved views. **Show roster** opens the evidence viewer through **View evidence**. Check the Review and Not detected cases. Press Esc to hide student details.
+## Run from source on Windows
 
-This demonstrates the workflow with scripted inputs. It cannot measure face recognition accuracy. Use the normal launcher for the real recognition pipeline.
-
-## Day 2 · Lecture display
-
-In **Settings → Lecture**, edit the lecture length or capture interval to see the planned times before saving. Long schedules show the count and final checkpoint.
-
-Open **Settings → Lecture → Display preview** to switch between six sample states in 16:9 or 4:3. The preview uses the live clock renderer with fixed sample times. It opens no camera and creates no attendance records.
-
-Select **Start lectures with the camera view hidden** and save settings to show the countdown immediately. Scheduled captures continue. **Show view** reveals the feed during that lecture. Manual camera preview remains visible. The setting defaults to off.
-
-Run `python scripts/check_display.py` with the project environment for automated layout checks. These simulations do not measure real-room accuracy, glare or touch response.
-
-## Optional board check
-
-Open **Settings → Board check** and move the sample window onto the classroom display. Read each row from the desk and the last row. Rate the two positions separately, record glare, then tap the three targets and choose the touch result. Leave anything you could not observe untested. A mouse click can activate a target and does not prove touch support.
-
-Choose **Save local check** to save the sample window at its displayed pixel size and a JSON checklist under the local data/board_checks folder. **Open folder** shows that run. Each save creates a separate folder. Open summary.txt for the desk and last-row checklist, glare and touch observations and follow-up suggestions. A ! marks hard-to-read items. No camera is used. The screenshot covers the sample window, not the entire display. Keep this window unobstructed. These local checks remain until manually removed.
-
-During a live lecture, use **Hide view** to replace the camera image with the remaining lecture time, next capture and connected camera count. Missing cameras appear in amber. The clock uses the existing lecture schedule. **Show view** returns to video. Hiding the preview does not stop capture or hide other panels.
-
-## Moving between screens
-
-Click a sidebar item or press Alt+1 through Alt+7 in sidebar order. Selecting the current page keeps your place. The app reuses pages while their data stays current, so searches and filters can survive a trip to another tab. Changes to the register, lecture history or saved settings can refresh the relevant pages.
-
-Save settings to apply edits. Leaving Email or Subjects returns Settings to the Lecture section. Leaving with a stream address exposed discards the settings page, including unsaved edits, to avoid showing that address again. Leaving Enrollment stops the camera and clears temporary photos after confirmation. A running lecture still needs to finish before you switch pages.
-
-## Windows installation and analysis
-
-See [Deployment and analysis](DEPLOYMENT.md) for the Windows installer, camera diagnostics, coverage maps, evidence timeline, presentation checks and paired evaluation. Open Dashboard → Lecture analysis after a lecture.
-
-Rebuild on the development PC using the existing Python 3.14 environment and .NET Framework compiler. Refresh the runtime cache whenever installed dependencies change.
-
-```powershell
-.\venv\Scripts\python.exe -B scripts/package_windows.py --runtime
-.\venv\Scripts\python.exe -B scripts/package_windows.py
-```
-
-## Start the development copy
-
-Open **run_app.bat** in this folder. The development environment on this PC uses Python 3.14 and the installed system packages. The two local models are in `models/buffalo_l`. Keep the venv, data and settings for this copy separate from other project versions.
-
-For a fresh Windows environment with Python and Tk installed, create a virtual environment and install the dependencies. This project uses the InsightFace 0.2.1 model path convention.
+Install Python with Tk support. From the repository root, run these commands in PowerShell.
 
 ```powershell
 py -m venv venv
 .\venv\Scripts\python.exe -m pip install -r requirements.txt
-.\run_app.bat
+.\Practice-Day-2.cmd
 ```
 
-### Model files for a fresh clone
+For live recognition, add the [required model files](PROJECT_GUIDE.md#model-files-for-a-fresh-clone) separately, then run `Launch ClassSense.cmd`. Keep student photos, filled registers, reports and camera credentials out of Git.
 
-This repository contains the application source, the blank register template and the small experimental quality predictor. Obtain the following third-party model files separately under their applicable terms and put them in place before launching or packaging. The first two support face detection and recognition. Packaging requires all four.
+## Documentation
 
-- `models/buffalo_l/det_10g.onnx`
-- `models/buffalo_l/w600k_r50.onnx`
-- `models/expression/facial_expression_recognition_mobilefacenet_2022july.onnx`
-- `models/anti_spoof/anti-spoof-mn3.onnx`
-
-Keep photos, filled registers, camera addresses, settings, reports and backups outside version control. Use a new filename when filling in the tracked blank template.
-
-## Checking cameras before a lecture
-
-Choose **Live capture → Preview cameras → Check framing**. The paused view shows a row for each camera with its resolution and usable face views, or an offline message. A face visible to two cameras counts in both rows. These counts describe the image quality and cannot establish student attendance. The check runs without matching students or saving evidence.
-
-Fast mode uses the whole frame. Balanced mode also checks configured zones or automatic overlapping zones on large frames. If fewer zones run than expected, check for duplicate zones, zones covering the whole image or crops smaller than 32 pixels on either side. Choose **Resume view** to return to the schedule. Starting a lecture from the paused check reads current frames.
-
-## Reviewing lecture rosters
-
-In Live capture, choose a subject and open the roster. Filter by division or type words from a name and roll in any order. **Add visible** and **Clear visible** affect the displayed rows. Check the count selected outside the current view. Clear the search and choose All divisions before using **Selected only** to review everyone. **Reset selection** restores the original available names until you save.
-
-The count awaiting photos covers the selected division, including students outside the search results. They cannot be matched yet. If a saved student is unavailable, you must confirm their removal when saving. If the register or roster file changes while you edit, reopen the roster first.
-
-## Day 1 · Managing student records
-
-**Students → Edit profile** changes the name, roll or division while preserving the student's internal key, original photos and approved updates. A transfer or roll change blocks affected saved rosters until someone opens and saves them again. Remove students who have changed class before saving. Historical lectures retain their original labels. To assign a roll to a different person, remove the old registration and create a new one. Editing the name would keep the original person's photos.
-
-Use **Full screen** in the sidebar or press F11 to enlarge navigation text and table rows. Exit with the same button or Escape. This keeps the current page and selection.
-
-Use **ClassSense Light.cmd** to limit the face models to two CPU threads and smaller batches and slow preview refresh. Light mode starts automatically with four or fewer available logical processors. Camera capture resolution and recognition thresholds stay unchanged. Processing may take longer.
-
-Choose **Next pending** in Enrollment to cycle through pending records. Verify the name, roll and division before collecting photos. The button clears the search and locks while capture or validation is in progress or photos are unsaved. Guided capture waits two seconds initially and after rejection, then 1.35 seconds after each accepted shot.
-
-In **Students**, tap the boxes in the Pick column to select several students without a keyboard. Tap a column heading to sort, then tap again to reverse. Search words can appear in any order. Clear resets search and filters. Changing filters clears the selection.
-
-For a group, filter **Students** to Pending, sort the list, pick two or more students and choose **Enroll selected**. The queue follows the displayed order. Saving closes the camera, clears the photos and selects the next pending student. Verify their details before restarting the camera. End queue returns to the full register. Leaving enrollment ends the queue. Saved enrollments remain in the register. A stalled camera frame is processed only once until the reader publishes another frame.
-
-**Students → Transfer** appears when you select multiple rows with Ctrl or Shift. Select all or Ctrl+A selects the visible students. Confirm the new division. A conflicting roll or changed profile cancels the whole transfer. Review the affected rosters afterwards.
-
-Enrollment thumbnails crop around the detected face. The five full photos remain the protected originals. When a possible duplicate is rejected, open **Review possible duplicate** privately to compare it with the closest stored photo for the suggested profile. A shared smartboard will show both pictures to anyone in view. Close the comparison and verify the registration before retrying.
-
-**Students → Register tools** opens five controls for the active register.
-
-| Control | How to use it |
-|---|---|
-| Semesters | Enter the academic start year and semester number. A new register starts empty unless you tick the copy option. Copying includes pending profiles and the original protected photographs and vectors of enrolled students. Rosters, adaptive updates and deleted records stay behind. Choose Main register to reopen the original data. |
-| Recently deleted | Select a profile and restore it within seven calendar days. A conflicting roll blocks recovery. Removing it from recovery does not erase previous backups, earlier semesters, reports or email. |
-| Backups | Select Back up now before a bulk change. Use **Verify selected** to check a dated backup and count profiles and photos without changing the register. Select a dated backup to replace only this semester's active register. A safety snapshot is made before replacement. Check rosters afterwards. |
-| Quality | Compare rated student counts, photo counts, mean and lowest ratings by division. Common suggestions indicate what to improve during capture. Older profiles without saved ratings are excluded. |
-| Diagnostics | Check SQLite integrity and links, incomplete reference sets, unreadable photos, invalid face vectors, roster membership and lecture database integrity. This scan reports counts. It does not repair files, measure recognition accuracy or compare the saved photos to the named students. |
-
-If ClassSense cannot open a damaged register, close it and run **Recover register.cmd** under the same Windows account. Choose a register and an existing local backup. The recovery list also includes semesters whose database is missing if their backup folder remains in place. The tool validates the backup and preserves the current database as a sensitive student file named previous-*.sqlite before replacement. Changes since that backup and the recovery bin are absent from the restored database. Reopen the app and review rosters. If pending SQLite transaction files block recovery, preserve the entire folder for manual recovery.
-
-The app checks for a daily snapshot of the nonempty active register shortly after startup and every ten minutes while running. It keeps up to seven snapshots from the last seven calendar days. The first snapshot of the day may predate subsequent edits. During restoration, the status shows validation, photo counts and the safety copy stage. Undo by restoring that safety copy. A previously deleted student stays hidden from Recently deleted while present in the active register. Undo makes the recovery entry available again until its original expiry. Use **Back up now** after an important change. The same Windows account is needed to read protected files. A local snapshot cannot protect against disk loss. Register backups omit the recovery bin, roster files, lecture history, settings, exports and emailed copies. Keep a separate approved backup of the complete data folder. Old semester registers remain until separately retired.
-
-The original register stays in `data/students.sqlite`. Each new semester owns a directory under `data/terms`. The active selection persists across restarts. Subjects and email preferences are shared. Named semesters appear in new reports, history searches and monthly summaries. Legacy pickle entries remain available only in the main register. The practice launcher deliberately uses a simulated register. Use the regular app to access these tools.
-
-**Enrollment → photo quality** gives each accepted image a score out of 100 based on face size, focus, lighting, detector confidence and approximate turn angle. Tap a thumbnail for its weakest factor. Saving the enrollment also saves its five ratings and suggestions. They are not probabilities of a correct match and do not change attendance. Undo removes the last shot and its rating.
-
-An individual strong gallery match or nearly identical reference vector blocks a new duplicate. On photo five the app also looks for the same separated candidate at the configured match threshold in at least three images. Check the student directory before retaking uncertain submissions. Similar-looking students and poor lighting may cause false alerts. Validate this rule on independent volunteer data before relying on it.
-
-## First lecture
-
-1. Open **Settings**. Add subjects and optional faculty addresses. Email starts disabled. Leave it off while testing.
-2. Enter one camera per line. Use a USB device number such as 0 or a stream URL. Camera 1 refers to the first line. Select Fast for full-frame processing or Balanced for additional region detection.
-3. Open **Enrollment**. Enter a roll number, name and division, or import the first worksheet of an XLSX file or a CSV. Use the column names below. Set roll numbers to text in Excel to preserve leading zeros.
-4. Select a pending student, or choose Students → Pending → Complete enrollment. Take five distinct photos using the camera, guided capture or uploads. Check the five thumbnails. Undo removes the last accepted photo. A mixed upload keeps good photos in the form while you replace rejected ones. Save the profile. Register import alone creates a pending record.
-5. In **Live Capture**, choose a subject and open **Select lecture roster**. Filter by division or name, add visible students from any number of divisions and save. The saved roster belongs to that subject. Check it before teaching another division.
-6. Choose **Preview cameras → Check framing**. A paused view shows green and amber boxes for detected faces. Check the back row for missed seats. Preview uses detection and quality checks without recording attendance. Resume or start the lecture. **Hide view** hides the camera while capture continues. The default duration is 60 minutes with a checkpoint every 10 minutes starting at the beginning. **Capture now** takes an additional checkpoint without shifting future times. If one is already due, it counts for that checkpoint. After a camera outage, the next fresh capture resumes the schedule without replaying missed checkpoints. A single uploaded image creates its own report.
-7. End the lecture or wait for the timer. Wait for the save confirmation. Results show totals first. Use **Show roster** or **Review appearance updates** when the display is private. Only approve a new sample when the pictured people match.
-8. Open **Reports** to inspect the DOCX with numbered classroom photographs. Use the TXT roster for a compact list. The college ERP remains the official attendance record.
-
-Open a register to review it before importing. Use **To fix** to see all problem rows, correct and save the source file, then select **Recheck file**. The preview displays up to 100 rows per page. Import uses the complete reviewed snapshot, including other pages. **Import** adds only new students. Existing photos and records stay unchanged. Excel formulas in required columns must be pasted as values. To change students during photo collection, select a different student in the dropdown and confirm discarding the current photos.
-
-Use **Save blank Excel template** in Enrollment to start a register. Each division and roll pair identifies one current student. Use distinct division names such as SE-A and TE-A for different years. Keep leading zeros consistent because 01 and 1 are distinct text rolls. A repeated import of the same record is safe. Conflicting names stop the whole import. A missing or stale lecture roster must be corrected before capture.
-
-Before updating an existing installation, close the old app and back up its data directory. The first run upgrades the register, saved rosters, lecture history and unfinished sessions on the same Windows account. Resolve duplicate division and roll pairs in the original register first. Existing exported documents and sent attachments stay as they were. Generate new evaluation templates for upgraded sessions.
-
-```csv
-Roll,Name,Division
-01,Sample Student,A
-01,Example Student,B
-```
-
-## Facial expressions
-
-Open **Live capture → Expressions** and choose **Test expression on photo** to try an existing photo without enrollment, a camera, or an attendance report. Returning to Checkpoints switches off expression sampling. Enable **Live expressions** to sample fresh camera views about five seconds after each analysis. Attendance processing takes priority. The panel displays a GIF for the most common classified expression and a mixed icon for a tie. Small, blurred or low-confidence faces appear as uncertain.
-
-The display counts face views across cameras, so one person can appear more than once. The predictions describe visible expressions. They cannot establish attention or a person's internal feelings. Expression results stay in the panel and are excluded from student records, attendance decisions and email.
-
-The local [OpenCV Zoo MobileFaceNet model](https://github.com/opencv/opencv_zoo/tree/main/models/facial_expression_recognition) lives under models/expression. It uses a 112 x 112 aligned RGB face and seven expression categories.
-
-## Storage
-
-- `data/students.sqlite` holds registrations, five original photos and vectors per enrolled student, and approved updates. Windows DPAPI protects the photo and vector fields for the current Windows account. The sender password and camera source list also use DPAPI in settings.json.
-- `data/lectures.sqlite` stores proposed session results. The dashboard and monthly summary use this history. Removing an exported document retains its history.
-- `data/reports` contains readable DOCX and TXT files. Technical scores are separate CSVs under `scores`. The app checks local lecture DOCX and score files for 15-day expiry on startup and daily while running. TXT reports, monthly summaries and email copies have separate lifetimes.
-- Student names, identifiers, attendance history and exported documents are readable by anyone with access to those files. The application currently has no individual faculty sign-in. Use a dedicated Windows account.
-- Live Capture saves completed checkpoints in the same SQLite database. Windows DPAPI protects the draft roster, detections and JPEGs. Successful report storage clears the draft. Unfinished drafts expire 15 days after their first save. Run one copy per data folder under the same Windows account.
-
-## Find a saved lecture
-
-Search by subject, term, ISO date or time. Combine words in any order, for example `S2 DBMS 09:00 2026-10`. Both start and end times are searchable. Each card also shows a short reference such as #123456 from the last six characters of its report filename before the extension. Combine this with the date or subject if two references match. The register displays 12 lectures per page and shows the time range on each card.
-
-**Needs review** includes both **Review** and **Not detected**. Choose either status separately to narrow the list. Opening a lecture carries the review filter into its roster. **All present** finds lectures where every student was marked present. **Reset** clears the search and returns to the newest page.
-
-## Recover an interrupted lecture
-
-**Check draft** reads saved images one at a time in the background without exporting a report. It shows the image count, checkpoints with recorded missing cameras and gaps in checkpoint numbering. The selected draft displays the local expiry time. These checks cover available records only. They cannot reconstruct an unsaved checkpoint.
-
-**Save report** checks every image again, including views omitted from the compact Word document. If an image cannot be read, the error identifies the checkpoint and camera. The draft stays available within its original 15-day retention window. If its view count changed while the list was open, reopen Review drafts to see the current version.
-
-After an interruption, reopen the application. Open **Lectures → Review drafts**. Search by subject, term, date, time or the eight-character draft reference. Select a row and compare the start and last saved times, roster size, checkpoints and camera views before choosing **Save report**. The draft list hides student names and photos. If saving fails, the draft stays available for retry. An unreadable draft is disabled so other sessions remain accessible. The recovered report is local only. Its end time is the last saved view. Check for missing observations before entering attendance. Recovery omits expression data and appearance suggestions.
-
-An interruption before the first successful checkpoint, an in-progress camera view or a failed checkpoint write can leave missing evidence. If a recovery warning appears, finish the lecture and verify that the report saved before closing. Single photo uploads can be repeated from the original file.
-
-## Working with large classes
-
-- Enrollment uses the first USB index listed in Settings, falling back to USB 0 when the lecture uses only streams. Camera I/O runs in a background reader.
-- Use **To check** in the lecture results window to show Review and Not detected together. Search by roll, division or name. The observations column counts checkpoints across cameras.
-- Use Reports to search by subject, date or filename. Select a row and press Enter to open it. Deleting an export leaves the lecture history in place.
-
-## Validation
-
-Run from the development folder.
-
-```powershell
-.\venv\Scripts\python.exe -B -m unittest discover -s tests -v
-.\venv\Scripts\python.exe -B -X utf8 tests/test_system.py
-```
-
-The second command runs a blank-frame model check. Add `--camera` only when ready to test a connected camera.
-
-Run the following individually with the board on its normal power profile. These use a sample photo and temporary test data. Neither opens a physical camera or sends email.
-
-```powershell
-.\venv\Scripts\python.exe -B -X utf8 scripts/smoke_gui.py
-.\venv\Scripts\python.exe -B -X utf8 scripts/benchmark.py
-```
-
-The GUI check covers simulated camera snapshots, a stop during recognition, draft recovery, 200 roster rows, a large reports folder, enrollment and the expression panel. The benchmark prints process memory, shortlist latency and median recognition times after a warm-up. It uses twelve copies of one sample face in a 1080 × 810 image. These timings do not measure accuracy or capture latency for a classroom.
-
-## Classroom trial
-
-Export the latest lecture. To select an older one, add `--session` followed by its report filename without extension.
-
-```powershell
-.\venv\Scripts\python.exe scripts/evaluate.py --export data/trial.csv
-```
-
-Enter Present or Absent in the actual column for every row using an independent roll call. Leave the session and student keys unchanged. Use the division, roll and name column to find each student. The evaluator rejects duplicate session/student rows and missing labels.
-
-```powershell
-.\venv\Scripts\python.exe scripts/evaluate.py --score data/trial.csv
-```
-
-See [Project explanation](PROJECT_EXPLANATION.md) for the decision rules, experimental limitations and calibration procedure.
-
-## Experimental recognition tools
-
-Enable **Retry borderline faces with mirrored ArcFace views** in Settings and save. Its default is off. Dashboard → Lecture analysis → Camera health shows retry counts and median estimated stability. The stability predictor works independently of retries. See PROJECT_EXPLANATION.md and models/quality/experiment.json for evaluation details.
-
-For development, use a consented dataset with a separate directory per identity and at least five distinct single-person portraits per directory. Verify the labels and remove near-duplicates. The script sorts identity folders and holds out the final group for stability evaluation. It ignores photos at the dataset root. Reproduce on this PC using the commands below. Training requires scikit-learn 1.8.0 in the development environment. Deployment uses NumPy for inference.
-
-```powershell
-.\venv\Scripts\python.exe -B scripts/train_stability.py "..\att images" --output build/candidate
-.\venv\Scripts\python.exe -B -m unittest discover -s tests
-```
-
-Use a fresh output directory for a new experiment. The installed app reads models/quality/stability.npz at launch. Training writes weights and aggregate metrics only. Keep an independent final test set separate from development images.
-
-## Day 2 · Evidence coverage
-
-New live lectures show how many scheduled checkpoints had at least one usable view. The DOCX and text reports list gaps separately from missing individual cameras. An extra manual capture increases the observation denominator but cannot fill an earlier gap. A manual capture taken when a checkpoint is due counts toward that slot. Check the photo headings for the source and scheduled minute.
-
-An early stop only includes checkpoints due so far. Recovered lectures use the last saved capture as the cutoff. Older drafts and single uploads have no schedule estimate. If no usable photo exists, the app reports that no report was generated. Missing evidence does not establish absence.
-
-## Faculty review on the smartboard
-
-After the report is saved, the summary shows separate totals for Present, Review and Not detected. Names and photos start hidden. Open **Show roster**, filter by status or search by division and roll, then select a row and choose **View evidence**. Enter and double-click also open a selected row.
-
-**Related faces** links each candidate to the checkpoint, camera and numbered face in the original view. These are suggestions for manual checking. **All photos** shows the classroom pictures, including images with no detected faces. Use the arrow keys or Previous and Next. Zoom with the wheel or + and −, drag to move, and choose Fit to reset. Double-clicking zooms around that point.
-
-Press **Esc** or **Hide** to cover the roster and release the displayed photo. The review viewer uses the current lecture in memory, creates no extra files and does not edit attendance. The separate appearance update workflow still requires an explicit approval. Closing the review window leaves the exported documents available.
-
-### Repeated camera frames
-
-During a live lecture the recognition worker checks each camera against its own earlier usable images. Identical decoded pixels are skipped, even when the reader supplies a different array. Only fingerprints are kept for this comparison, in memory for that lecture. If another camera has a new image, its evidence is kept and the report identifies the skipped camera. If every image repeats, no observation is added. A scheduled attempt retries within the remaining lecture.
-
-This check handles exact frozen frames and exact loops. Compression changes and near-duplicates can pass it. It does not establish liveness or prevent all replays.
-
-### Finding a student in a saved report
-
-The Word roster includes a **Photo / face** column. A link such as **2 / 3** opens photo 2 and points you to the number 3 drawn on that image. **Browse** starts at the first photo if there is no candidate. Use **Back to roster** from any photo page. The numbers also work as printed references. The plain text roster lists the same references.
-
-The faculty DOCX lists the full roster once and includes at most three photos. With more than three views, the app starts with the most distinct matched students, then favors photos that add different students. A third photo is included when it adds matches or review candidates. Each heading shows the number of distinct roster matches. Unknown faces cannot increase that count.
-
-All checkpoints still contribute to attendance. **In app** indicates a candidate outside the selected photos. The Timeline can retrieve omitted views from protected local storage for the same 15-day period. Keep the original report available for the included photos. Existing reports keep their original photo order.
-
-For linked students the app selects one example from the included photos, prioritizing counted observations and then unflagged views. An unresolved candidate still needs human review. Opening a link never changes the recorded result. Similarity scores remain in the local technical CSV.
-
-### Reviewing a saved lecture
-
-Open Lecture analysis, search the Overview by roll, division or name and choose **View evidence**. Timeline opens the first view with a candidate for that student. Use **Next match** and **Previous match** to move through candidates, or select any row to check it yourself. Zoom with the wheel or buttons and drag to pan. The caption distinguishes report photos from locally stored evidence.
-
-Overview keeps your search and selection until you switch lectures or close the window. Leaving Timeline clears the preview. A missing candidate still requires manual review.
-
-### Moving between lectures and unresolved cases
-
-**Switch lecture** in Lecture analysis opens a searchable list of 12 results at a time. Filter by attendance status or enter a report reference, date, subject or time. Select a lecture and choose **Open lecture**. A single result is preselected. Esc closes the list without changing lectures. Opening a different lecture resets the old search and photos and starts on Overview.
-
-In Timeline, **Next to check** cycles through students marked Review or Not detected. The case number shows the current position in that group. **Previous match** and **Next match** move between photos of the same candidate. These controls only navigate the saved evidence. They do not change attendance or mark a case resolved.
-
-### Resume an evidence review
-
-Select a student and camera row in Timeline and choose **Save place**. One bookmark per lecture is shared by users of the same local Windows profile. Saving again replaces the previous place. The stored bookmark contains only the protected student identifier and view position. It creates no extra photo and changes no attendance decision.
-
-Filter Lectures or Switch lecture by **Saved place**. Open the lecture and choose **Resume review** to return to that exact view. The app opens Overview first to avoid showing a photo automatically. Use **Clear saved place** on the bookmarked view to remove it. Bookmarks expire with their lecture evidence after 15 days.
+- [Full project guide](PROJECT_GUIDE.md) covers setup, lecture controls, evidence retention and recovery.
+- [Recognition and evaluation](PROJECT_EXPLANATION.md) explains the decision rules and experimental limits.
+- [Windows deployment](DEPLOYMENT.md) covers installation and camera diagnostics.
+- [30-day development plan](MONTH_PLAN.md) tracks project milestones and testing.

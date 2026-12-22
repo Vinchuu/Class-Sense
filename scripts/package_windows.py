@@ -69,7 +69,7 @@ def build():
     payload = BUILD/"ClassSense.zip"
     shutil.copyfile(cache,payload)
     with zipfile.ZipFile(payload,"a",zipfile.ZIP_DEFLATED,compresslevel=2) as z:
-        for name in ["src","assets/expressions","Class register.xlsx","MONTH_PLAN.md","README.md","PROJECT_EXPLANATION.md","scripts/smoke_gui.py",
+        for name in ["src","assets/expressions","Class register.xlsx","MONTH_PLAN.md","README.md","PROJECT_GUIDE.md","PROJECT_EXPLANATION.md","scripts/smoke_gui.py",
                      "scripts/check_register_tools.py","scripts/check_navigation.py","scripts/check_board.py","scripts/check_display.py","scripts/check_result_review.py","scripts/check_saved_review.py","scripts/check_draft_review.py",
                      "scripts/day_one.py","scripts/practice_camera.py","Practice-Day-2.cmd","Recover register.cmd","scripts/recover_register.py","scripts/check_class_backup.py","scripts/benchmark.py","scripts/evaluate.py","DEPLOYMENT.md","Launch ClassSense.cmd","ClassSense Light.cmd",
                      "models/quality/stability.npz","models/quality/experiment.json",

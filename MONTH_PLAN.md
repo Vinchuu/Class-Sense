@@ -70,7 +70,7 @@ Full screen enlarges navigation and table rows. Enrollment includes a pending qu
 
 Enrollment now provides cropped previews and an optional side-by-side comparison for rejected duplicates. Register tools show saved photo quality by division. Multi-selection supports transfers in one transaction. The separate Windows recovery launcher can restore a local backup when a damaged database prevents startup.
 
-Profile editing, division transfers, seven-day recovery, local register backups, duplicate screening, quality guidance, named semesters and diagnostics are implemented. The current workflow is described in [Managing student records](README.md#day-1--managing-student-records). Synthetic tests cover roll collisions, expired recovery, cross-semester isolation, damaged backups, repeated face matches and diagnostic counts. Real classroom evaluation and the uncoached trial remain deferred. Day 2 is underway.
+Profile editing, division transfers, seven-day recovery, local register backups, duplicate screening, quality guidance, named semesters and diagnostics are implemented. The current workflow is described in [Managing student records](PROJECT_GUIDE.md#day-1--managing-student-records). Synthetic tests cover roll collisions, expired recovery, cross-semester isolation, damaged backups, repeated face matches and diagnostic counts. Real classroom evaluation and the uncoached trial remain deferred. Day 2 is underway.
 
 ## Day 2 · Board readiness
 
