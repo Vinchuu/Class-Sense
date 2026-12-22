@@ -118,6 +118,15 @@ class FaceDatabase:
         if not len(probes):
             return []
         names, scores = self._scores(probes, roster, top_k)
+        if limit == 2 and scores.shape[1] > 2 and np.isfinite(scores).all():
+            # argmax selects the first tie, matching stable descending order.
+            rows = np.arange(len(scores))
+            winner = scores.argmax(axis=1)
+            best = scores[rows, winner]
+            scores[rows, winner] = -np.inf
+            runner = scores.argmax(axis=1)
+            return [[(names[i], a), (names[j], b)] for i, j, a, b in
+                    zip(winner.tolist(), runner.tolist(), best.tolist(), scores[rows, runner].tolist())]
         order = np.argsort(-scores, axis=1, kind="stable")[:, :limit]
         return [list(zip([names[i] for i in indices], row[indices].tolist()))
                 for row, indices in zip(scores, order.tolist())]

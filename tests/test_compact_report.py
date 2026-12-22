@@ -34,6 +34,18 @@ class CompactReportTests(unittest.TestCase):
         self.lecture.captures[4].detections = []
         self.assertEqual(select_photos(self.lecture), [2, 4])
 
+    def test_photo_quality_breaks_ties_without_losing_coverage(self):
+        duplicate = self.lecture.captures[5]
+        duplicate.metrics.update(stability=.91, detail=86)
+        self.assertEqual(select_photos(self.lecture), [6, 4, 5])
+        duplicate.detections[0].spoof = .91
+        self.assertEqual(select_photos(self.lecture), [2, 4, 5])
+        duplicate.detections[0].spoof = None
+        duplicate.metrics["warnings"] = ["Low light"]
+        self.assertEqual(select_photos(self.lecture), [2, 4, 5])
+        self.lecture.captures[0].metrics.update(stability=.99, detail=99)
+        self.assertEqual(select_photos(self.lecture), [2, 4, 5])
+
     def test_keep_omitted_student_and_all_views_until_expiry(self):
         self.lecture.captures[3].detections.pop()
         self.lecture.captures[5].detections = [Detection((), "G", .8, "strong")]

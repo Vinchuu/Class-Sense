@@ -32,6 +32,17 @@ class OptimizationTests(unittest.TestCase):
         face = Detection((1,2,3,4), "A", .56, "probable", np.ones(512))
         return Capture("09:10", [face], self.photo, camera, point)
 
+    def test_two_candidates_preserve_ranking_with_ties_and_negative_scores(self):
+        rng = np.random.default_rng(318)
+        db = FaceDatabase(self.root / "rank.pkl")
+        db.data = {str(i): [unit(rng.normal(size=512))] for i in range(200)}
+        db.data["1"] = db.data["0"]
+        probes = [db.data["0"][0], -db.data["0"][0], np.zeros(512), *rng.normal(size=(12, 512))]
+        for count in (0, 1, 2, 3, 200):
+            roster = list(db.data)[:count]
+            self.assertEqual(db.candidates(probes, roster),
+                             [row[:2] for row in db.rank_batch(probes, roster)])
+
     def test_checkpoint_roundtrip_and_replay(self):
         self.history.checkpoint(self.lecture, [self.view(1), self.view(1, 2)], [])
         self.history.checkpoint(self.lecture, [self.view(2)], [2])

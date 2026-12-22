@@ -9,6 +9,17 @@ def matched_students(view, roster):
             if face.student in roster and face.decision in ("strong", "probable", "adaptive")}
 
 
+def photo_quality(view):
+    """Break coverage ties using existing measurements, without running inference again."""
+    warnings = len(view.metrics.get("warnings") or [])
+    flagged = sum(face.flagged for face in view.detections)
+    stability = view.metrics.get("stability")
+    detail = view.metrics.get("detail")
+    # Cap detail so noisy images cannot dominate once both are clear enough.
+    return (-flagged, -warnings, stability if stability is not None else -1,
+            min(detail, 100) if detail is not None else -1)
+
+
 def select_photos(lecture):
     """One-based source positions. Prefer the most matches, then additional students."""
     if len(lecture.captures) <= 3:
@@ -18,7 +29,7 @@ def select_photos(lecture):
     for pos, view in enumerate(lecture.captures, 1):
         matches = matched_students(view, roster)
         candidates = {face.student for face in view.detections if face.student in roster}
-        pool[pos] = (matches, candidates, len(view.detections), -len(view.metrics.get("warnings") or []))
+        pool[pos] = (matches, candidates, len(view.detections), photo_quality(view))
     selected, covered, seen = [], set(), set()
     while pool and len(selected) < 3:
         def rank(pos):
