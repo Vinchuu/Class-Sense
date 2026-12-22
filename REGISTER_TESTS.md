@@ -197,3 +197,7 @@ The saved review test blocks loading the entire session list, replaces pending s
 ### Day 3 · Saved review places
 
 The saved review rehearsal reopens an analysis window against a fresh history connection, checks the selected student and second matching camera image, and verifies that clearing the saved place leaves attendance unchanged. Unit tests exercise replacement, invalid references, protected storage, per-lecture isolation, filtering and the 15-day cutoff.
+
+### Day 3 camera comparison and roster search
+
+Run `scripts/check_saved_review.py`. With 200 fictional students, verify that an unchanged search skips the roster refresh, a broader search keeps the selection and a conflicting search clears it. Check that 12 matching views span six checkpoints, switching angles preserves the student, and missing or single-camera evidence cannot jump to a different checkpoint.

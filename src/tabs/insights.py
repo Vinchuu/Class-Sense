@@ -365,8 +365,19 @@ class Insights(ctk.CTkToplevel):
             self.resume_button.configure(state="normal" if self.place else "disabled")
             show()
 
-        marker = quiet(left, "Save place", toggle_place, height=38)
-        marker.pack(side="bottom", before=t.master, fill="x", pady=(0, 6))
+        actions = ctk.CTkFrame(left, fg_color="transparent")
+        actions.pack(side="bottom", before=t.master, fill="x", pady=(0, 6))
+        marker = quiet(actions, "Save place", toggle_place, height=38)
+        marker.pack(side="left", fill="x", expand=True)
+
+        def change_camera():
+            if t.selection():
+                target = alternate.get(int(t.selection()[0]))
+                if target is not None:
+                    t.selection_set(str(target))
+                    t.see(str(target))
+
+        angle = quiet(actions, "Other camera", change_camera, height=38, width=130, state="disabled")
         right = ctk.CTkFrame(panel, fg_color="transparent")
         right.grid(row=0, column=1, sticky="nsew", padx=(12, 0))
         toolbar = ctk.CTkFrame(right, fg_color="transparent")
@@ -380,17 +391,32 @@ class Insights(ctk.CTkToplevel):
             quiet(toolbar, text, action, width=44, height=36).pack(side="right", padx=2)
 
         # Build the per-student lookup once, even for large overlapping camera views.
-        index = {}
+        index, checkpoints = {}, {}
         for i, view in enumerate(views):
+            t.insert("", "end", iid=str(i), values=(view["point"], view["time"], view["camera"], ""))
+            if view["faces"] is not None and view["point"] is not None:
+                checkpoints.setdefault(view["point"], []).append(i)
             for number, (name, decision, _, flagged) in enumerate(view["faces"] or [], 1):
                 if name:
                     label = f"{number} / {decision}" + (" • check photo" if flagged else "")
                     index.setdefault(name, {}).setdefault(i, []).append(label)
 
+        alternate = {}
+        for group in checkpoints.values():
+            for offset, source in enumerate(group):
+                for target in group[offset+1:] + group[:offset]:
+                    if views[target]["camera"] != views[source]["camera"]:
+                        alternate[source] = target
+                        break
+        if alternate:
+            angle.pack(side="right", padx=(8, 0))
+
         def show(event=None):
             if not t.selection():
                 return
-            view = views[int(t.selection()[0])]
+            current = int(t.selection()[0])
+            view = views[current]
+            angle.configure(state="normal" if current in alternate else "disabled")
             marker.configure(text="Clear saved place" if self.place and selected_place() == self.place else "Save place",
                              state="normal" if selected_place() else "disabled")
             photo = view.get("report_photo", view["position"])
@@ -400,7 +426,6 @@ class Insights(ctk.CTkToplevel):
         def populate(event=None, restore=None):
             self.student_index = selector.current()
             matches = index.get(self.rows[self.student_index][1], {})
-            t.delete(*t.get_children())
             for button in buttons:
                 button.configure(state="normal" if matches else "disabled")
             first = next(iter(matches), 0)
@@ -408,17 +433,19 @@ class Insights(ctk.CTkToplevel):
                 first = next(i for i, view in enumerate(views) if view["position"] == restore)
             for i, view in enumerate(views):
                 detail = ", ".join(matches.get(i, ())) or ("Unavailable" if view["faces"] is None else "No match")
-                t.insert("", "end", iid=str(i), values=(view["point"], view["time"], view["camera"], detail),
-                         tags=("matched",) if i in matches else ())
+                tags = ("matched",) if i in matches else ()
+                t.item(str(i), values=(view["point"], view["time"], view["camera"], detail), tags=tags)
             status = self.rows[self.student_index][3]
             advance.configure(state="normal" if any(i != self.student_index for i in pending) else "disabled")
             if self.student_index in pending:
                 status += f"   ·   Case {pending.index(self.student_index)+1} of {len(pending)}"
-            detail = (f"Candidate in {len(matches)} of {len(views)} views." if matches else
+            points = len({views[i]["point"] for i in matches})
+            detail = (f"Candidate views {len(matches)}   ·   Checkpoints {points}" if matches else
                       "No candidate found. Check the photos manually.")
             summary.configure(text=f"{status}   ·   {detail}")
             t.selection_set(str(first))
             t.see(str(first))
+            show()
 
         selector.bind("<<ComboboxSelected>>", populate)
         t.bind("<<TreeviewSelect>>", show)
@@ -463,12 +490,31 @@ class Insights(ctk.CTkToplevel):
             self.nav.set("Timeline")
             self.render("Timeline")
 
+        # Keep the roster in Tk and change only the visible row IDs on a search.
+        labels = []
+        for index, row in enumerate(self.rows):
+            labels.append((str(index), row[4].casefold(), row[3]))
+            t.insert("", "end", iid=str(index), values=(row[4], f"{row[5]} / {self.points}", row[3]))
+        previous = None
+
         def refresh(event=None):
+            nonlocal previous
             query, status = search.get().strip().casefold(), mode.get()
-            t.delete(*t.get_children())
-            for index, r in enumerate(self.rows):
-                if query in r[4].casefold() and (status in ("All", r[3]) or (status == "Needs review" and r[3] != "Present")):
-                    t.insert("", "end", iid=str(index), values=(r[4], f"{r[5]} / {self.points}", r[3]))
+            if previous == (query, status):
+                return
+            previous = query, status
+            visible = [iid for iid, name, result in labels if query in name and
+                       (status in ("All", result) or (status == "Needs review" and result != "Present"))]
+            selected = t.selection()
+            if selected and selected[0] not in visible:
+                t.selection_remove(*selected)
+                t.focus("")
+                inspect_button.configure(state="disabled")
+            t.set_children("", *visible)
+            if t.selection():
+                t.see(t.selection()[0])
+            elif t.yview()[0] > 0:
+                t.yview_moveto(0)
 
         inspect_button = quiet(filters, "View evidence", inspect, height=36, state="disabled")
         inspect_button.pack(side="right")

@@ -289,3 +289,11 @@ In Timeline, **Next to check** cycles through students marked Review or Not dete
 Select a student and camera row in Timeline and choose **Save place**. One bookmark per lecture is shared by users of the same local Windows profile. Saving again replaces the previous place. The stored bookmark contains only the protected student identifier and view position. It creates no extra photo and changes no attendance decision.
 
 Filter Lectures or Switch lecture by **Saved place**. Open the lecture and choose **Resume review** to return to that exact view. The app opens Overview first to avoid showing a photo automatically. Use **Clear saved place** on the bookmarked view to remove it. Bookmarks expire with their lecture evidence after 15 days.
+
+### Compare camera angles
+
+In Timeline, choose **Other camera** to check the same student at the same checkpoint from another angle. This works even when the student has no match in that photo. The control is hidden for single-camera lectures and disabled at checkpoints without another readable camera record.
+
+Candidate views count images. Checkpoints count distinct capture times with a candidate. Two angles at the same checkpoint can contribute two candidate views but only one checkpoint. These counts help locate evidence and do not change the attendance decision.
+
+In Overview, narrowing or widening a search keeps the selected student if they still match. When the student drops out of the results, select a visible student before opening evidence.

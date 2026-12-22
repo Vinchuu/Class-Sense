@@ -76,6 +76,20 @@ def check(app, folder):
     assert len(roster.get_children()) == 1
     roster.selection_set(roster.get_children()[0])
     app.update()
+    def query(value):
+        search.delete(0, "end")
+        search.insert(0, value)
+        search.event_generate("<KeyRelease>", keysym="8")
+        app.update()
+    query("19")
+    assert roster.selection() == ("198",) and len(roster.get_children()) > 1
+    with patch.object(roster, "set_children", side_effect=AssertionError("Redundant refresh")):
+        query("19")
+    query("197")
+    assert not roster.selection()
+    query("198")
+    roster.selection_set("198")
+    app.update()
     next(w for w in widgets(overview) if isinstance(w, ctk.CTkButton)
          and w.cget("text") == "View evidence").invoke()
     app.update()
@@ -87,6 +101,24 @@ def check(app, folder):
     wait_for(app, lambda: preview.photo is not None)
     assert preview.photo.width == 805 and preview.photo.getpixel((125, 90)) == (0, 234, 255)
 
+    angle = next(w for w in widgets(win.box) if isinstance(w, ctk.CTkButton)
+                 and w.cget("text") == "Other camera")
+    assert angle.winfo_ismapped()
+    angle.invoke()
+    app.update()
+    assert table.selection() == ("4",) and selector.current() == 198
+    wait_for(app, lambda: preview.photo is not None and preview.photo.width == 804)
+    angle.invoke()
+    app.update()
+    assert table.selection() == ("5",)
+    selector.current(0)
+    selector.event_generate("<<ComboboxSelected>>")
+    app.update()
+    assert any("Candidate views 12" in w.cget("text") and "Checkpoints 6" in w.cget("text")
+               for w in widgets(win.box) if isinstance(w, ctk.CTkLabel))
+    selector.current(198)
+    selector.event_generate("<<ComboboxSelected>>")
+    app.update()
     forward = next(w for w in widgets(win.box) if isinstance(w, ctk.CTkButton)
                    and w.cget("text") == "Next match")
     forward.invoke()
@@ -167,6 +199,19 @@ def check(app, folder):
     clear.invoke()
     assert app.history.review_place(key) is None
     assert app.history.paired(key) == original
+    views = app.history.views(key)
+    views[1]["faces"] = None
+    win.render("Timeline", resume=(views, 1))
+    app.update()
+    angle = next(w for w in widgets(win.box) if isinstance(w, ctk.CTkButton)
+                 and w.cget("text") == "Other camera")
+    assert angle.cget("state") == "disabled"
+    angle.invoke()
+    assert find(win.box, ttk.Treeview).selection() == ("0",)
+    win.render("Timeline", resume=(views[::2], 1))
+    app.update()
+    assert not any(w.winfo_ismapped() and w.cget("text") == "Other camera"
+                   for w in widgets(win.box) if isinstance(w, ctk.CTkButton))
     win.destroy()
 
 
