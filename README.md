@@ -179,7 +179,11 @@ Search by subject, term, ISO date or time. Combine words in any order, for examp
 
 ## Recover an interrupted lecture
 
-After an interruption, reopen the application. Open **Lectures → Review drafts**. Search by subject, term, date or time. Select a row and compare the start and last saved times, roster size, checkpoints and camera views before choosing **Save report**. The draft list hides student names and photos. If saving fails, the draft stays available for retry. An unreadable draft is disabled so other sessions remain accessible. The recovered report is local only. Its end time is the last saved view. Check for missing observations before entering attendance. Recovery omits expression data and appearance suggestions.
+**Check draft** reads saved images one at a time in the background without exporting a report. It shows the image count, checkpoints with recorded missing cameras and gaps in checkpoint numbering. The selected draft displays the local expiry time. These checks cover available records only. They cannot reconstruct an unsaved checkpoint.
+
+**Save report** checks every image again, including views omitted from the compact Word document. If an image cannot be read, the error identifies the checkpoint and camera. The draft stays available within its original 15-day retention window. If its view count changed while the list was open, reopen Review drafts to see the current version.
+
+After an interruption, reopen the application. Open **Lectures → Review drafts**. Search by subject, term, date, time or the eight-character draft reference. Select a row and compare the start and last saved times, roster size, checkpoints and camera views before choosing **Save report**. The draft list hides student names and photos. If saving fails, the draft stays available for retry. An unreadable draft is disabled so other sessions remain accessible. The recovered report is local only. Its end time is the last saved view. Check for missing observations before entering attendance. Recovery omits expression data and appearance suggestions.
 
 An interruption before the first successful checkpoint, an in-progress camera view or a failed checkpoint write can leave missing evidence. If a recovery warning appears, finish the lecture and verify that the report saved before closing. Single photo uploads can be repeated from the original file.
 

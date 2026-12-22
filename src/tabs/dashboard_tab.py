@@ -9,7 +9,7 @@ class DashboardTab:
     def __init__(self, app):
         self.app = app
 
-    def recover(self, key, button, dialog=None):
+    def recover(self, key, button, dialog=None, expected_views=None):
         tab = self.app.live_capture_tab
         if tab.busy or tab.lecture:
             return
@@ -17,7 +17,7 @@ class DashboardTab:
         tab.busy = True
 
         def export():
-            lecture = self.app.history.recover(key)
+            lecture = self.app.history.recover(key, verify_images=True, expected_views=expected_views)
             self.app.report_generator.lecture_report(lecture, lecture.captures[-1].time)
             return (lecture.subject, lecture.day, lecture.start, len(lecture.checkpoints()))
 
@@ -56,11 +56,10 @@ class DashboardTab:
                       command=self.app.show_live_capture).pack(side="right")
         if rows:
             quiet(header,"Analysis",self.open_analysis,height=45,width=145).pack(side="right",padx=10)
-        unfinished = self.app.history.unfinished()
-        if unfinished:
+        count = self.app.history.unfinished_count()
+        if count:
             row = ctk.CTkFrame(page, fg_color="#FFE8C4", corner_radius=14)
             row.pack(fill="x", pady=(0, 14))
-            count = len(unfinished)
             title = f"{count} interrupted lecture" + ("s" if count != 1 else "")
             ctk.CTkLabel(row, text=title, font=font(15, True), text_color=RUST).pack(side="left", padx=16)
             ctk.CTkButton(row, text="Review drafts", width=145, height=40,

@@ -2,6 +2,8 @@
 from contextlib import closing, contextmanager
 from datetime import date, datetime, timedelta
 from pathlib import Path
+from io import BytesIO
+from PIL import Image
 import sqlite3
 import json
 from dataclasses import asdict
@@ -83,6 +85,13 @@ class History:
                        (lecture.draft_id, datetime.now().isoformat(), protected_json(header)))
             db.executemany("INSERT INTO draft_views VALUES(?,?,?,?,?)", rows)
 
+    def unfinished_count(self):
+        """Only check for the first saved view of each draft on the dashboard."""
+        cutoff = (datetime.now() - timedelta(days=15)).isoformat()
+        with self.connect() as db:
+            return db.execute("""SELECT COUNT(*) FROM drafts WHERE created>=?
+                AND EXISTS (SELECT 1 FROM draft_views WHERE draft=id)""", (cutoff,)).fetchone()[0]
+
     def unfinished(self):
         cutoff = (datetime.now() - timedelta(days=15)).isoformat()
         with self.connect() as db:
@@ -102,10 +111,14 @@ class History:
                 GROUP BY id ORDER BY created DESC, id DESC""", (cutoff,)).fetchall()
         summaries = []
         for key, created, header, points, views, details in rows:
-            record = dict(key=key, created=created, points=points, views=views)
+            record = dict(key=key, created=created, points=points, views=views,
+                          expires=datetime.fromisoformat(created) + timedelta(days=15))
             try:
                 data = json.loads(decode(header))
-                last = json.loads(decode(details))[0]
+                try:
+                    last = json.loads(decode(details))[0]
+                except Exception:
+                    last = "Check"
                 record.update(subject=data["subject"], term=data.get("term", ""),
                               day=data["day"], start=data["start"], last=last,
                               size=len(data["roster"]), readable=True)
@@ -116,30 +129,57 @@ class History:
             summaries.append(record)
         return summaries
 
-    def recover(self, key):
+    def recover(self, key, *, verify_images=False, expected_views=None):
+        return self._read_draft(key, expected_views, verify_images, check_only=False)
+
+    def check_draft(self, key, expected_views):
+        """Check one view at a time without retaining its image or publishing a report."""
+        return self._read_draft(key, expected_views, verify_images=True, check_only=True)
+
+    def _read_draft(self, key, expected_views, verify_images, check_only):
+        points = set()
+        count = 0
         with self.connect() as db:
             cutoff = (datetime.now() - timedelta(days=15)).isoformat()
             row = db.execute("SELECT header FROM drafts WHERE id=? AND created>=?", (key, cutoff)).fetchone()
             if not row:
                 raise ValueError("This lecture was saved or expired.")
-            data = json.loads(decode(row[0]))
-            data["roster"] = tuple(data["roster"])
-            data["policy"] = Policy(**data["policy"])
-            lecture = Lecture(**data, draft_id=key, recovered=True)
+            try:
+                data = json.loads(decode(row[0]))
+                data["roster"] = tuple(data["roster"])
+                data["policy"] = Policy(**data["policy"])
+                lecture = Lecture(**data, draft_id=key, recovered=True)
+            except Exception as exc:
+                raise ValueError("Cannot read this draft under the current Windows account.") from exc
             for point, camera, details, image in db.execute(
                     """SELECT checkpoint,camera,details,image FROM draft_views WHERE draft=?
                        ORDER BY checkpoint,camera""", (key,)):
-                timestamp, faces, missing, *extra = json.loads(decode(details))
-                detections = [Detection(tuple(f[0]), *f[1:4], spoof=f[4] if len(f)>4 else None,
-                                        original_score=f[5] if len(f)>5 else None,
-                                        stability=f[6] if len(f)>6 else None)
-                              for f in faces]
-                lecture.captures.append(Capture(timestamp, detections, decode(image), camera, point,
-                                                extra[0] if extra else {}))
-                if missing:
-                    lecture.missing[point] = ", ".join(map(str, missing))
-        if not lecture.captures:
+                try:
+                    timestamp, faces, missing, *extra = json.loads(decode(details))
+                    detections = [Detection(tuple(f[0]), *f[1:4], spoof=f[4] if len(f)>4 else None,
+                                            original_score=f[5] if len(f)>5 else None,
+                                            stability=f[6] if len(f)>6 else None)
+                                  for f in faces]
+                    raw = decode(image)
+                    if verify_images:
+                        with Image.open(BytesIO(raw)) as photo:
+                            photo.load()
+                    count += 1
+                    points.add(point)
+                    if not check_only:
+                        lecture.captures.append(Capture(timestamp, detections, raw, camera, point,
+                                                        extra[0] if extra else {}))
+                    if missing:
+                        lecture.missing[point] = ", ".join(map(str, missing))
+                except Exception as exc:
+                    raise ValueError(f"Cannot read checkpoint {point}, camera {camera}. "
+                                     "The draft was kept. Check the original Windows account or backup.") from exc
+        if expected_views is not None and count != expected_views:
+            raise ValueError("The draft changed. Reopen Review drafts to see the latest checkpoints.")
+        if not count:
             raise ValueError("No saved checkpoints found.")
+        if check_only:
+            return count, len(lecture.missing), max(points) - len(points)
         return lecture
 
     def save(self, key, lecture, end, now, report_photos=None):

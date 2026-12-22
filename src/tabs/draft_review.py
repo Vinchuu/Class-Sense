@@ -20,24 +20,28 @@ class DraftReview(ctk.CTkToplevel):
             anchor="w", padx=22, pady=(16, 0))
         ctk.CTkLabel(self, text="Save a local report using the available checkpoints. No email will be sent.",
                      text_color=MUTED).pack(anchor="w", padx=22, pady=(0, 8))
-        self.search = ctk.CTkEntry(self, height=38, placeholder_text="Search subject, term, date or start time")
+        self.search = ctk.CTkEntry(self, height=38, placeholder_text="Search subject, term, date, time or draft reference")
         self.search.pack(fill="x", padx=20, pady=(0, 10))
         self.search.bind("<KeyRelease>", self.filter)
         footer = ctk.CTkFrame(self, fg_color="transparent")
         footer.pack(side="bottom", fill="x", padx=20, pady=16)
         self.save = ctk.CTkButton(footer, text="Save report", height=42, command=self.submit)
         self.save.pack(side="right")
+        self.check = quiet(footer, "Check draft", self.verify, height=42, width=126)
+        self.check.pack(side="right", padx=(10, 0))
         self.back = quiet(footer, "Cancel", self.cancel, height=42, width=100)
         self.back.pack(side="right", padx=10)
         self.count = ctk.CTkLabel(footer, text="", text_color=MUTED)
         self.count.pack(side="left")
+        self.result = ctk.CTkLabel(self, text="", text_color=MUTED, wraplength=620)
+        self.result.pack(side="bottom", fill="x", padx=20)
         self.detail = ctk.CTkLabel(self, text="", anchor="w", justify="left", wraplength=600,
                                    height=62, corner_radius=12, fg_color=SURFACE, padx=14,
                                    font=font(14, True))
         self.detail.pack(side="bottom", fill="x", padx=20, pady=(10, 0))
         body = ctk.CTkFrame(self, fg_color=SURFACE)
         body.pack(fill="both", expand=True, padx=20)
-        widths = {"Subject / term": 210, "Date": 104, "Start": 86, "Last saved": 100, "Checks": 72, "Views": 64}
+        widths = {"Subject / term": 180, "Date": 100, "Start": 84, "Last saved": 96, "Checks": 68, "Views": 62, "Draft": 94}
         self.table = ttk.Treeview(body, columns=list(widths), show="headings", selectmode="browse")
         scale = body._get_widget_scaling()
         for name, width in widths.items():
@@ -61,9 +65,9 @@ class DraftReview(ctk.CTkToplevel):
         for i, row in enumerate(self.records):
             title = " · ".join(filter(None, (row["subject"], row["term"])))
             fields = (title, row["day"], row["start"], row["last"])
-            text = " ".join(fields).casefold()
+            text = (" ".join(fields) + " #" + row["key"][:8]).casefold()
             if all(word in text for word in words):
-                self.table.insert("", "end", iid=str(i), values=(*fields, row["points"], row["views"]),
+                self.table.insert("", "end", iid=str(i), values=(*fields, row["points"], row["views"], row["key"][:8]),
                                   tags=() if row["readable"] else ("unavailable",))
         self.count.configure(text=f"{len(self.table.get_children())} of {len(self.records)} drafts")
         self.choose()
@@ -86,10 +90,13 @@ class DraftReview(ctk.CTkToplevel):
             text = (f"{title}   /   {row['day']}   /   {row['start']} – {row['last']}\n"
                     f"{counts}   ·   Draft {row['key'][:8]}")
         self.detail.configure(text=text, text_color=ACCENT if enabled else MUTED)
-        self.save.configure(state="normal" if enabled else "disabled")
+        expiry = f"Available until {row['expires']:%d %b %Y at %H:%M} on this computer." if row else ""
+        self.result.configure(text=expiry, text_color=MUTED)
+        for button in (self.save, self.check):
+            button.configure(state="normal" if enabled else "disabled")
         return row if enabled else None
 
-    def submit(self):
+    def lock_selection(self):
         tab = self.dashboard.app.live_capture_tab
         row = self.choose()
         if not row or tab.busy or tab.lecture:
@@ -98,7 +105,35 @@ class DraftReview(ctk.CTkToplevel):
         self.back.configure(state="disabled")
         self.search.configure(state="disabled")
         self.table.state(["disabled"])
-        self.dashboard.recover(row["key"], self.save, self)
+        self.check.configure(state="disabled")
+        self.save.configure(state="disabled")
+        return row
+
+    def submit(self):
+        row = self.lock_selection()
+        if row:
+            self.dashboard.recover(row["key"], self.save, self, row["views"])
+
+    def verify(self):
+        row = self.lock_selection()
+        if not row:
+            return
+        app = self.dashboard.app
+        tab = app.live_capture_tab
+        tab.busy = True
+        self.result.configure(text="Checking saved camera images…")
+
+        def finish(text, color):
+            tab.busy = False
+            self.unlock()
+            self.result.configure(text=text, text_color=color)
+
+        def checked(images, partial, gaps):
+            text = f"Images checked: {images}   ·   Incomplete checkpoints: {partial}   ·   Numbering gaps: {gaps}"
+            finish(text, RUST if partial or gaps else ACCENT)
+
+        tab.run_job(lambda: app.history.check_draft(row["key"], row["views"]),
+                    checked, lambda error: finish(error, RUST))
 
     def unlock(self):
         self.locked = False

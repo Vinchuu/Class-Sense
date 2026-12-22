@@ -66,6 +66,24 @@ def check(app, root, worker):
     dialog.table.selection_set(str(next(i for i, r in enumerate(dialog.records) if not r["readable"])))
     app.update()
     assert dialog.save.cget("state") == "disabled"
+    dialog.search.insert(0, "#" + keys[0][:8])
+    dialog.filter()
+    assert len(dialog.table.get_children()) == 1
+    dialog.table.selection_set(dialog.table.get_children()[0])
+    app.update()
+    assert "Available until" in dialog.result.cget("text")
+    with history.connect() as db:
+        db.execute("UPDATE draft_views SET image=? WHERE draft=? AND checkpoint=1 AND camera=2",
+                   (b"damaged", keys[0]))
+    with patch("tabs.live_capture_tab.logger.exception"):
+        dialog.check.invoke()
+        wait()
+        assert "checkpoint 1, camera 2" in dialog.result.cget("text")
+        with patch("tabs.dashboard_tab.messagebox.showerror") as damaged:
+            dialog.submit()
+            wait()
+            assert damaged.called and not history.sessions() and history.unfinished_count() == 3
+    dialog.search.delete(0, "end")
     dialog.search.insert(0, "dbms 10:00 S2")
     dialog.filter()
     assert len(dialog.table.get_children()) == 1
@@ -73,6 +91,10 @@ def check(app, root, worker):
     app.update()
     assert "10:20:00" in dialog.detail.cget("text") and "4 camera views" in dialog.detail.cget("text")
     assert dialog.choose()["key"] == keys[1]
+    dialog.check.invoke()
+    wait()
+    assert "Images checked: 4" in dialog.result.cget("text")
+    assert not history.sessions() and history.unfinished_count() == 3
     tab.busy = True
     dialog.submit()
     assert not dialog.locked

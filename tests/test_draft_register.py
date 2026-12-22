@@ -3,6 +3,8 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import sys
+from io import BytesIO
+from PIL import Image
 import unittest
 from unittest.mock import patch
 
@@ -81,3 +83,28 @@ class DraftRegisterTests(unittest.TestCase):
         self.assertEqual(len(self.history.find_lectures("10:00", status="Needs review")), 2)
         self.assertFalse(self.history.find_lectures("DBMS 11:00"))
         self.assertFalse(self.history.find_lectures("% _"))
+
+    def test_damaged_photo_keeps_draft(self):
+        key = self.draft()
+        with self.assertRaisesRegex(ValueError, "checkpoint 1, camera 1"):
+            self.history.check_draft(key, 4)
+        self.assertEqual(self.history.unfinished_count(), 1)
+        self.assertFalse(self.history.sessions())
+
+    def test_partial_check_and_changed_view_count(self):
+        lecture = Lecture("Systems", ("a",), Policy(), "09:00")
+        image = BytesIO()
+        Image.new("RGB", (8, 8), "green").save(image, "JPEG")
+        for point in (1, 3):
+            self.history.checkpoint(lecture, [Capture("09:10", [], image.getvalue(), 1, point)],
+                                    [2] if point == 3 else [])
+        key = lecture.draft_id
+        self.assertEqual(self.history.check_draft(key, 2), (2, 1, 1))
+        with self.assertRaisesRegex(ValueError, "draft changed"):
+            self.history.recover(key, verify_images=True, expected_views=1)
+        self.assertEqual(self.history.unfinished_count(), 1)
+        with self.history.connect() as db:
+            db.execute("UPDATE drafts SET created=?", ((datetime.now()-timedelta(days=16)).isoformat(),))
+        self.assertEqual(self.history.unfinished_count(), 0)
+        with self.assertRaisesRegex(ValueError, "expired"):
+            self.history.check_draft(key, 2)

@@ -185,3 +185,7 @@ With 1,000 synthetic lectures and 200 observations each, the median first-page S
 ### Day 3 · Register navigation
 
 The draft review rehearsal also creates 27 saved lectures with repeated subjects and times. It checks the second page of a filtered register, opens the reused card, verifies the exact lecture ID and visible student, then resets the filters. The unit tests cover literal search, combined time and term queries and status counts across the whole roster.
+
+### Day 3 · Draft integrity
+
+The recovery rehearsal searches by draft reference and verifies a damaged early camera image cannot produce a report. A separate readable draft remains available for export. Unit tests cover the 15-day cutoff, changed view counts, partial camera coverage and missing checkpoint numbers.
