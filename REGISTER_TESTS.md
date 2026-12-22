@@ -193,3 +193,7 @@ The recovery rehearsal searches by draft reference and verifies a damaged early 
 ### Day 3 · Switching saved lectures
 
 The saved review test blocks loading the entire session list, replaces pending searches, checks the empty state and cycles through both unresolved statuses. The draft review test checks paging and filter carryover in the lecture picker. In a local five-run comparison with 1,000 synthetic lectures of 200 students each, median construction and initial layout of Lecture analysis took 168 ms before direct lookup and 85 ms afterwards. This measurement excludes recognition and photo loading.
+
+### Day 3 · Saved review places
+
+The saved review rehearsal reopens an analysis window against a fresh history connection, checks the selected student and second matching camera image, and verifies that clearing the saved place leaves attendance unchanged. Unit tests exercise replacement, invalid references, protected storage, per-lecture isolation, filtering and the 15-day cutoff.

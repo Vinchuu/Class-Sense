@@ -112,6 +112,12 @@ def check(app, folder):
         release.set()
         wait_for(app, lambda: preview.photo is not None)
         assert preview.photo.width == 807
+    marker = next(w for w in widgets(win.box) if isinstance(w, ctk.CTkButton)
+                  and w.cget("text") == "Save place")
+    assert marker.winfo_ismapped()
+    original = app.history.paired(key)
+    marker.invoke()
+    assert app.history.review_place(key) == ("Student 198", 8)
     advance = next(w for w in widgets(win.box) if isinstance(w, ctk.CTkButton)
                    and w.cget("text") == "Next to check")
     advance.invoke()
@@ -131,6 +137,10 @@ def check(app, folder):
     win.switch()
     app.update()
     picker = app.grab_current()
+    picker.status.set("Saved place")
+    picker.refresh()
+    assert picker.keys == [key]
+    picker.status.set("All lectures")
     picker.query.set("no such lecture")
     picker.open_selected()
     assert not picker.keys and win.key == key
@@ -139,6 +149,24 @@ def check(app, folder):
     assert app.grab_current() == win
     app.update()
     assert win.key == second and len(find(win.box, ttk.Treeview).get_children()) == 10
+    assert win.resume_button.cget("state") == "disabled"
+    win.destroy()
+    app.history = History(folder)
+    win = Insights(app, key)
+    app.update()
+    assert win.nav.get() == "Overview" and win.resume_button.cget("state") == "normal"
+    win.resume_button.invoke()
+    app.update()
+    preview = find(win.box, TimelinePreview)
+    wait_for(app, lambda: preview.photo is not None)
+    assert find(win.box, ttk.Combobox).current() == 198
+    assert find(win.box, ttk.Treeview).selection() == ("7",)
+    assert preview.photo.width == 807
+    clear = next(w for w in widgets(win.box) if isinstance(w, ctk.CTkButton)
+                 and w.cget("text") == "Clear saved place")
+    clear.invoke()
+    assert app.history.review_place(key) is None
+    assert app.history.paired(key) == original
     win.destroy()
 
 

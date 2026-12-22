@@ -55,7 +55,7 @@ class DashboardTab:
         ctk.CTkButton(header,text="+   New lecture",height=45,width=155,font=font(15,True),
                       command=self.app.show_live_capture).pack(side="right")
         if rows:
-            quiet(header,"Analysis",self.open_analysis,height=45,width=145).pack(side="right",padx=10)
+            quiet(header,"Analysis",lambda: inspect(None, "All"),height=45,width=145).pack(side="right",padx=10)
         count = self.app.history.unfinished_count()
         if count:
             row = ctk.CTkFrame(page, fg_color="#FFE8C4", corner_radius=14)
@@ -72,7 +72,7 @@ class DashboardTab:
         search = ctk.CTkEntry(tools, placeholder_text="Subject, term, date, time or #ref", height=40)
         search.pack(side="left", fill="x", expand=True, padx=(0, 16))
         selection = ctk.CTkOptionMenu(tools, values=["All lectures", "Needs review", "Review",
-                                                    "Not detected", "All present"],
+                                                    "Not detected", "All present", "Saved place"],
                                       height=40, width=158, font=font(14, True))
         selection.pack(side="right")
         selection.set("All lectures")
@@ -85,18 +85,28 @@ class DashboardTab:
         transient = []
         last = layout = None
 
-        def refresh(offset=0, records=None):
+        def inspect(key, mode):
+            window = self.open_analysis(key, mode)
+            def closed(event):
+                if event.widget is window and selection.winfo_exists() and selection.get() == "Saved place":
+                    refresh(last[2], force=True)
+            window.bind("<Destroy>", closed, add="+")
+
+        def refresh(offset=0, records=None, force=False):
             nonlocal pending, last, layout
             if pending:
                 search.after_cancel(pending)
                 pending = None
             query, status = search.get().strip(), selection.get()
             state = (query.casefold(), status, offset)
-            if last == state:
+            if not force and last == state:
                 return
             last = state
             if records is None:
                 records = self.app.history.find_lectures(query, offset=offset, status=status, show_finish=True)
+            if not records and offset:
+                refresh(0, force=True)
+                return
             for widget in transient:
                 widget.destroy()
             transient.clear()
@@ -130,7 +140,7 @@ class DashboardTab:
                 detail = f"{span}   ·   {points} checkpoint" + ("s" if points != 1 else "")
                 detail += f"   ·   #{key[-6:]}"
                 mode = status if status in ("Needs review", "Review", "Not detected") else "All"
-                action = lambda k=key, m=mode: self.open_analysis(k, m)
+                action = lambda k=key, m=mode: inspect(k, m)
                 if i == len(cards):
                     cards.append(self.item(ledger, subject, detail, action, counts=(yes, check+unseen)))
                 else:
@@ -167,7 +177,7 @@ class DashboardTab:
         DraftReview(self)
 
     def open_analysis(self, key=None, status='All'):
-        Insights(self.app, key, status)
+        return Insights(self.app, key, status)
 
     def item(self, parent, title, detail, command, glyph=None, counts=None):
         bg = "white" if counts else "#F2F3EB"

@@ -283,3 +283,9 @@ Overview keeps your search and selection until you switch lectures or close the 
 **Switch lecture** in Lecture analysis opens a searchable list of 12 results at a time. Filter by attendance status or enter a report reference, date, subject or time. Select a lecture and choose **Open lecture**. A single result is preselected. Esc closes the list without changing lectures. Opening a different lecture resets the old search and photos and starts on Overview.
 
 In Timeline, **Next to check** cycles through students marked Review or Not detected. The case number shows the current position in that group. **Previous match** and **Next match** move between photos of the same candidate. These controls only navigate the saved evidence. They do not change attendance or mark a case resolved.
+
+### Resume an evidence review
+
+Select a student and camera row in Timeline and choose **Save place**. One bookmark per lecture is shared by users of the same local Windows profile. Saving again replaces the previous place. The stored bookmark contains only the protected student identifier and view position. It creates no extra photo and changes no attendance decision.
+
+Filter Lectures or Switch lecture by **Saved place**. Open the lecture and choose **Resume review** to return to that exact view. The app opens Overview first to avoid showing a photo automatically. Use **Clear saved place** on the bookmarked view to remove it. Bookmarks expire with their lecture evidence after 15 days.

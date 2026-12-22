@@ -52,6 +52,9 @@ class History:
                     lecture TEXT, position INTEGER, image BLOB NOT NULL,
                     PRIMARY KEY(lecture,position),
                     FOREIGN KEY(lecture,position) REFERENCES camera_views(lecture,position) ON DELETE CASCADE);
+                CREATE TABLE IF NOT EXISTS review_places(
+                    lecture TEXT PRIMARY KEY REFERENCES lectures ON DELETE CASCADE,
+                    place BLOB NOT NULL);
                 CREATE TABLE IF NOT EXISTS drafts(
                     id TEXT PRIMARY KEY, created TEXT, header BLOB NOT NULL);
                 CREATE TABLE IF NOT EXISTS draft_views(
@@ -226,6 +229,42 @@ class History:
             raise ValueError("Photo missing or expired.")
         return decode(row[0])
 
+    def save_place(self, key, student, position):
+        """Keep only the selected identifiers. The lecture sets the expiry date."""
+        cutoff = (datetime.now() - timedelta(days=15)).isoformat()
+        with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            available = db.execute("""
+                SELECT 1 FROM lectures l
+                JOIN observations o ON o.lecture=l.id
+                JOIN camera_views v ON v.lecture=l.id
+                WHERE l.id=? AND o.student=? AND v.position=? AND v.faces IS NOT NULL
+                AND l.recorded>=?""", (key, student, position, cutoff)).fetchone()
+            if not available:
+                raise ValueError("The selected view is unavailable or expired.")
+            db.execute("""INSERT INTO review_places VALUES(?,?)
+                        ON CONFLICT(lecture) DO UPDATE SET place=excluded.place""",
+                       (key, protected_json([student, position])))
+
+    def review_place(self, key):
+        cutoff = (datetime.now() - timedelta(days=15)).isoformat()
+        with self.connect() as db:
+            row = db.execute("""SELECT place FROM review_places JOIN lectures ON lecture=id
+                                WHERE id=? AND recorded>=?""", (key, cutoff)).fetchone()
+        if row:
+            try:
+                student, position = json.loads(decode(row[0]))
+                if isinstance(student, str) and isinstance(position, int) and position > 0:
+                    return student, position
+            except Exception:
+                # A damaged or unreadable optional bookmark must not block analysis.
+                return None
+        return None
+
+    def clear_place(self, key):
+        with self.connect() as db:
+            db.execute("DELETE FROM review_places WHERE lecture=?", (key,))
+
     def session(self, key=None):
         """Resolve a register selection without loading the full lecture history."""
         sql = """SELECT id,day,start,subject || coalesce(' · ' || term,''),captures
@@ -291,10 +330,15 @@ class History:
             "Review": "AND status='Review'",
             "Not detected": "AND status='Not detected'",
             "All present": "",
+            "Saved place": "",
         }
         condition = filters[status]
         complete = """AND NOT EXISTS (SELECT 1 FROM observations WHERE lecture=id
                        AND status IN ('Review','Not detected'))""" if status == "All present" else ""
+        params = (offset,)
+        if status == "Saved place":
+            complete = "AND recorded>=? AND EXISTS (SELECT 1 FROM review_places WHERE lecture=id)"
+            params = ((datetime.now() - timedelta(days=15)).isoformat(), offset)
         terms = query.casefold().split()
         search = "matches_lecture(subject,term,day,start,finish,id) AND" if terms else ""
         extra = "finish," if show_finish else ""
@@ -316,7 +360,7 @@ class History:
                        SUM(status='Review'), SUM(status='Not detected'), id
                 FROM page JOIN observations ON lecture=id
                 GROUP BY id ORDER BY day DESC, start DESC, recorded DESC, id DESC
-                """, (offset,)).fetchall()
+                """, params).fetchall()
 
     def month(self, month):
         with self.connect() as db:
@@ -341,6 +385,9 @@ class History:
         with self.connect() as db:
             db.execute("DELETE FROM drafts WHERE created<?",
                        ((datetime.now() - timedelta(days=15)).isoformat(),))
+            db.execute("""DELETE FROM review_places WHERE lecture IN
+                        (SELECT id FROM lectures WHERE recorded<?)""",
+                       ((datetime.now()-timedelta(days=15)).isoformat(),))
             db.execute("""DELETE FROM local_photos WHERE lecture IN
                         (SELECT id FROM lectures WHERE recorded<?)""",
                        ((datetime.now()-timedelta(days=15)).isoformat(),))

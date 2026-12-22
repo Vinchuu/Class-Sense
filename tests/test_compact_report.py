@@ -71,3 +71,41 @@ class CompactReportTests(unittest.TestCase):
             with patch("report_generator.REPORTS_DIR", directory):
                 path, _ = ReportGenerator().lecture_report(self.lecture, "10:00")
             self.assertEqual(evidence_picture(History(directory), Path(path).stem, {"position": 2}).width, 122)
+
+    def test_review_place_is_protected_reversible_and_scoped(self):
+        with TemporaryDirectory() as folder:
+            directory = Path(folder) / "reports"
+            history = History(directory)
+            history.save("one", self.lecture, "10:00", datetime.now())
+            history.save("two", self.lecture, "11:00", datetime.now())
+            before = history.paired("one")
+            history.save_place("one", "B", 4)
+            self.assertIsNone(history.review_place("two"))
+            self.assertEqual([r[-1] for r in history.find_lectures("trial", status="Saved place")], ["one"])
+            with history.connect() as db:
+                value, = db.execute("SELECT place FROM review_places").fetchone()
+                self.assertTrue(value.startswith(PREFIX))
+            history.save_place("one", "A", 6)
+            for student, position in (("Missing", 2), ("A", 99)):
+                with self.assertRaises(ValueError):
+                    history.save_place("one", student, position)
+            self.assertEqual(History(directory).review_place("one"), ("A", 6))
+            history.clear_place("one")
+            self.assertIsNone(history.review_place("one"))
+            self.assertFalse(history.find_lectures(status="Saved place"))
+            self.assertEqual(history.paired("one"), before)
+
+    def test_expired_review_place_is_hidden_and_purged(self):
+        with TemporaryDirectory() as folder:
+            history = History(Path(folder) / "reports")
+            history.save("key", self.lecture, "10:00", datetime.now())
+            history.save_place("key", "A", 2)
+            with history.connect() as db:
+                db.execute("UPDATE lectures SET recorded=?", ((datetime.now()-timedelta(days=16)).isoformat(),))
+            self.assertIsNone(history.review_place("key"))
+            self.assertFalse(history.find_lectures(status="Saved place"))
+            with self.assertRaises(ValueError):
+                history.save_place("key", "B", 3)
+            history.purge()
+            with history.connect() as db:
+                self.assertEqual(db.execute("SELECT COUNT(*) FROM review_places").fetchone()[0], 0)

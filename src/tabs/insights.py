@@ -135,8 +135,10 @@ class Insights(ctk.CTkToplevel):
         top = ctk.CTkFrame(self, fg_color="transparent")
         top.pack(fill="x", padx=20, pady=(14, 10))
         quiet(top, "Switch lecture", self.switch, height=42).pack(side="right")
+        self.resume_button = quiet(top, "Resume review", self.resume_review, height=42)
+        self.resume_button.pack(side="right", padx=(0, 10))
         self.heading = ctk.CTkLabel(top, text="", font=ctk.CTkFont(size=20, weight="bold"),
-                                    anchor="w", wraplength=530, justify="left")
+                                    anchor="w", wraplength=395, justify="left")
         self.heading.pack(fill="x", expand=True)
         self.stamp = ctk.CTkLabel(top, text="", text_color="#385849", anchor="w")
         self.stamp.pack(fill="x")
@@ -146,6 +148,22 @@ class Insights(ctk.CTkToplevel):
         self.body = ctk.CTkFrame(self, fg_color="white")
         self.body.pack(fill="both", expand=True, padx=20, pady=16)
         self.load(key, initial_status)
+
+    def resume_review(self):
+        place = self.app.history.review_place(self.key)
+        if not place:
+            self.resume_button.configure(state="disabled")
+            messagebox.showinfo("Review", "The saved place is unavailable or expired.", parent=self)
+            return
+        student, position = place
+        index = next((i for i, row in enumerate(self.rows) if row[1] == student), None)
+        views = self.app.history.views(self.key)
+        if index is None or not any(v["position"] == position and v["faces"] is not None for v in views):
+            messagebox.showinfo("Review", "The saved view is unavailable.", parent=self)
+            return
+        self.student_index = index
+        self.nav.set("Timeline")
+        self.render("Timeline", resume=(views, position))
 
     def switch(self):
         from tabs.lecture_picker import LecturePicker
@@ -161,6 +179,8 @@ class Insights(ctk.CTkToplevel):
         self.views = None
         self.rows = []
         self.key = None
+        self.place = None
+        self.resume_button.configure(state="disabled")
         if session is None:
             self.nav.configure(state="disabled")
             self.heading.configure(text="Lecture analysis")
@@ -171,10 +191,13 @@ class Insights(ctk.CTkToplevel):
         self.heading.configure(text=subject)
         self.stamp.configure(text=f"{day}   ·   {start}   ·   #{self.key[-6:]}")
         self.rows = self.app.history.paired(self.key)
+        self.place = self.app.history.review_place(self.key)
+        if self.place:
+            self.resume_button.configure(state="normal")
         self.student_index = 0
         self.render(self.nav.get())
 
-    def render(self, page):
+    def render(self, page, resume=None):
         # Reuse this lecture's tables, filters and selection. Never retain a
         # photo panel or decrypted face details after leaving the timeline.
         for child in self.body.winfo_children():
@@ -191,7 +214,7 @@ class Insights(ctk.CTkToplevel):
         if page != "Timeline":
             self.panels[page] = self.box
         if page == "Timeline":
-            self.timeline(self.app.history.views(self.key))
+            self.timeline(*(resume or (self.app.history.views(self.key), None)))
             return
         if page in ("Coverage", "Camera health"):
             if self.views is None:
@@ -267,7 +290,7 @@ class Insights(ctk.CTkToplevel):
         for r in sorted(self.rows,key=lambda r:r[2]==r[3]):
             t.insert("","end",values=(r[4],r[2],r[3]))
 
-    def timeline(self, views):
+    def timeline(self, views, position=None):
         if not self.rows or all(v["faces"] is None for v in views):
             note(self.box, "Individual evidence has expired or cannot be read under this Windows account.")
             return
@@ -319,6 +342,31 @@ class Insights(ctk.CTkToplevel):
         left.grid(row=0, column=0, sticky="nsew")
         t = table(left, [("Point", 48), ("Time", 80), ("Cam", 46), ("Face / decision", 155)])
         t.tag_configure("matched", foreground="#12634F")
+        def selected_place():
+            if t.selection():
+                view = views[int(t.selection()[0])]
+                if view["faces"] is not None:
+                    return self.rows[self.student_index][1], view["position"]
+
+        def toggle_place():
+            place = selected_place()
+            if not place:
+                return
+            try:
+                if place == self.place:
+                    self.app.history.clear_place(self.key)
+                    self.place = None
+                else:
+                    self.app.history.save_place(self.key, *place)
+                    self.place = place
+            except Exception as error:
+                messagebox.showerror("Cannot update saved place", str(error), parent=self)
+                return
+            self.resume_button.configure(state="normal" if self.place else "disabled")
+            show()
+
+        marker = quiet(left, "Save place", toggle_place, height=38)
+        marker.pack(side="bottom", before=t.master, fill="x", pady=(0, 6))
         right = ctk.CTkFrame(panel, fg_color="transparent")
         right.grid(row=0, column=1, sticky="nsew", padx=(12, 0))
         toolbar = ctk.CTkFrame(right, fg_color="transparent")
@@ -343,17 +391,21 @@ class Insights(ctk.CTkToplevel):
             if not t.selection():
                 return
             view = views[int(t.selection()[0])]
+            marker.configure(text="Clear saved place" if self.place and selected_place() == self.place else "Save place",
+                             state="normal" if selected_place() else "disabled")
             photo = view.get("report_photo", view["position"])
             caption.configure(text=f"Report photo {photo}" if photo else "Local evidence")
             preview.request(view, self.rows[self.student_index][1])
 
-        def populate(event=None):
+        def populate(event=None, restore=None):
             self.student_index = selector.current()
             matches = index.get(self.rows[self.student_index][1], {})
             t.delete(*t.get_children())
             for button in buttons:
                 button.configure(state="normal" if matches else "disabled")
             first = next(iter(matches), 0)
+            if restore is not None:
+                first = next(i for i, view in enumerate(views) if view["position"] == restore)
             for i, view in enumerate(views):
                 detail = ", ".join(matches.get(i, ())) or ("Unavailable" if view["faces"] is None else "No match")
                 t.insert("", "end", iid=str(i), values=(view["point"], view["time"], view["camera"], detail),
@@ -370,7 +422,7 @@ class Insights(ctk.CTkToplevel):
 
         selector.bind("<<ComboboxSelected>>", populate)
         t.bind("<<TreeviewSelect>>", show)
-        populate()
+        populate(restore=position)
 
     def health(self):
         note(self.box, "Brightness runs from 0 to 255. Detail is Laplacian variance. Low detail can reflect the scene or focus. Photo flags require a teacher check.")
