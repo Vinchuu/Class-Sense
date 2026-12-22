@@ -108,3 +108,14 @@ class DraftRegisterTests(unittest.TestCase):
         self.assertEqual(self.history.unfinished_count(), 0)
         with self.assertRaisesRegex(ValueError, "expired"):
             self.history.check_draft(key, 2)
+
+    def test_direct_lecture_lookup_and_latest(self):
+        self.assertIsNone(self.history.session())
+        with self.history.connect() as db:
+            for i in range(2):
+                db.execute("INSERT INTO lectures VALUES(?,?,?,?,?,?,?)",
+                           (str(i), "2026-10-01", "DBMS", "09:00", "10:00", 6, str(i)))
+            db.execute("INSERT INTO lecture_terms VALUES(?,?)", ("0", "S2"))
+        self.assertEqual(self.history.session()[0], "1")
+        self.assertEqual(self.history.session("0")[3], "DBMS · S2")
+        self.assertIsNone(self.history.session("missing"))

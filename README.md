@@ -277,3 +277,9 @@ For linked students the app selects one example from the included photos, priori
 Open Lecture analysis, search the Overview by roll, division or name and choose **View evidence**. Timeline opens the first view with a candidate for that student. Use **Next match** and **Previous match** to move through candidates, or select any row to check it yourself. Zoom with the wheel or buttons and drag to pan. The caption distinguishes report photos from locally stored evidence.
 
 Overview keeps your search and selection until you switch lectures or close the window. Leaving Timeline clears the preview. A missing candidate still requires manual review.
+
+### Moving between lectures and unresolved cases
+
+**Switch lecture** in Lecture analysis opens a searchable list of 12 results at a time. Filter by attendance status or enter a report reference, date, subject or time. Select a lecture and choose **Open lecture**. A single result is preselected. Esc closes the list without changing lectures. Opening a different lecture resets the old search and photos and starts on Overview.
+
+In Timeline, **Next to check** cycles through students marked Review or Not detected. The case number shows the current position in that group. **Previous match** and **Next match** move between photos of the same candidate. These controls only navigate the saved evidence. They do not change attendance or mark a case resolved.

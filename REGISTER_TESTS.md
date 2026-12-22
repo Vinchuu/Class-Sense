@@ -189,3 +189,7 @@ The draft review rehearsal also creates 27 saved lectures with repeated subjects
 ### Day 3 · Draft integrity
 
 The recovery rehearsal searches by draft reference and verifies a damaged early camera image cannot produce a report. A separate readable draft remains available for export. Unit tests cover the 15-day cutoff, changed view counts, partial camera coverage and missing checkpoint numbers.
+
+### Day 3 · Switching saved lectures
+
+The saved review test blocks loading the entire session list, replaces pending searches, checks the empty state and cycles through both unresolved statuses. The draft review test checks paging and filter carryover in the lecture picker. In a local five-run comparison with 1,000 synthetic lectures of 200 students each, median construction and initial layout of Lecture analysis took 168 ms before direct lookup and 85 ms afterwards. This measurement excludes recognition and photo loading.

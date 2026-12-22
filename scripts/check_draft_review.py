@@ -147,6 +147,23 @@ def check(app, root, worker):
     roster = next(w for w in widgets(window) if isinstance(w, ttk.Treeview))
     assert len(roster.get_children()) == 1
     assert roster.item(roster.get_children()[0], "values")[0] == "Beta"
+    window.switch()
+    app.update()
+    picker = app.grab_current()
+    picker.query.set("Networks")
+    picker.status.set("Not detected")
+    picker.refresh()
+    assert len(picker.keys) == 12 and picker.older.cget("state") == "normal"
+    assert picker.confirm.cget("state") == "disabled"
+    picker.older.invoke()
+    assert picker.keys == ["trial-000001"]
+    picker.newer.invoke()
+    picker.table.selection_set("0")
+    picker.open_selected()
+    app.update()
+    assert window.key == "trial-000025"
+    roster = next(w for w in widgets(window.box) if isinstance(w, ttk.Treeview))
+    assert len(roster.get_children()) == 1
     window.destroy()
     button("Reset").invoke()
     app.update()

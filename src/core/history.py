@@ -226,6 +226,15 @@ class History:
             raise ValueError("Photo missing or expired.")
         return decode(row[0])
 
+    def session(self, key=None):
+        """Resolve a register selection without loading the full lecture history."""
+        sql = """SELECT id,day,start,subject || coalesce(' · ' || term,''),captures
+                 FROM lectures LEFT JOIN lecture_terms ON session_id=id """
+        with self.connect() as db:
+            if key is None:
+                return db.execute(sql + "ORDER BY recorded DESC LIMIT 1").fetchone()
+            return db.execute(sql + "WHERE id=?", (key,)).fetchone()
+
     def sessions(self):
         with self.connect() as db:
             return db.execute("""SELECT id,day,start,subject || coalesce(' · ' || term,''),captures

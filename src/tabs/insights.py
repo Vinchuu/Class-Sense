@@ -125,7 +125,6 @@ class Insights(ctk.CTkToplevel):
     pages = ["Overview", "Coverage", "Compare", "Timeline", "Camera health"]
 
     def __init__(self, app, key=None, initial_status='All'):
-        self.initial_status = initial_status
         super().__init__(app)
         self.app = app
         self.title("ClassSense   /   Lecture analysis")
@@ -133,37 +132,46 @@ class Insights(ctk.CTkToplevel):
         self.geometry(f"{min(1020,int((app.winfo_screenwidth()-40)/scale))}x{min(730,int((app.winfo_screenheight()-100)/scale))}")
         self.transient(app)
         self.grab_set()
-        self.sessions = app.history.sessions()
         top = ctk.CTkFrame(self, fg_color="transparent")
-        top.pack(fill="x", padx=20, pady=(18, 10))
-        ctk.CTkLabel(top, text="Lecture analysis", font=ctk.CTkFont(size=22, weight="bold")).pack(side="left")
-        names = [f"{day}   {start}   /   {subject}   ·   #{key_id[-6:]}   ·   {i+1}"
-                 for i, (key_id,day,start,subject,_) in enumerate(self.sessions)]
-        if not names:
-            note(self, "Complete a lecture to start exploring classroom observations.")
-            return
-        self.session_index = {name:i for i,name in enumerate(names)}
-        self.lecture = ctk.CTkComboBox(top, values=names, state="readonly", width=375, height=39,
-                                      fg_color="white", border_width=0, corner_radius=12,
-                                      button_color="white", button_hover_color="#DCEFE4",
-                                      command=self.load)
-        self.lecture.pack(side="right")
-        self.lecture.set(names[next((i for i,r in enumerate(self.sessions) if r[0]==key),0)])
+        top.pack(fill="x", padx=20, pady=(14, 10))
+        quiet(top, "Switch lecture", self.switch, height=42).pack(side="right")
+        self.heading = ctk.CTkLabel(top, text="", font=ctk.CTkFont(size=20, weight="bold"),
+                                    anchor="w", wraplength=530, justify="left")
+        self.heading.pack(fill="x", expand=True)
+        self.stamp = ctk.CTkLabel(top, text="", text_color="#385849", anchor="w")
+        self.stamp.pack(fill="x")
         self.nav = ctk.CTkSegmentedButton(self, values=self.pages, command=self.render, height=34)
         self.nav.pack(fill="x", padx=20)
         self.nav.set(self.pages[0])
         self.body = ctk.CTkFrame(self, fg_color="white")
         self.body.pack(fill="both", expand=True, padx=20, pady=16)
-        self.load()
+        self.load(key, initial_status)
 
-    def load(self, event=None):
+    def switch(self):
+        from tabs.lecture_picker import LecturePicker
+        LecturePicker(self)
+
+    def load(self, key, initial_status="All"):
+        session = self.app.history.session(key)
         for child in self.body.winfo_children():
             child.destroy()
         self.panels = {}
-        self.key, _, _, _, self.points = self.sessions[self.session_index[self.lecture.get()]]
+        self.nav.set("Overview")
+        self.initial_status = initial_status
+        self.views = None
+        self.rows = []
+        self.key = None
+        if session is None:
+            self.nav.configure(state="disabled")
+            self.heading.configure(text="Lecture analysis")
+            self.stamp.configure(text="No saved lecture available.")
+            return
+        self.nav.configure(state="normal")
+        self.key, day, start, subject, self.points = session
+        self.heading.configure(text=subject)
+        self.stamp.configure(text=f"{day}   ·   {start}   ·   #{self.key[-6:]}")
         self.rows = self.app.history.paired(self.key)
         self.student_index = 0
-        self.views = None
         self.render(self.nav.get())
 
     def render(self, page):
@@ -288,7 +296,20 @@ class Insights(ctk.CTkToplevel):
                                 style="Student.TCombobox", font=("Segoe UI", -round(14*scale)))
         selector.pack(fill="x", pady=6)
         selector.current(self.student_index)
-        summary = note(self.box, "")
+        pending = [i for i, row in enumerate(self.rows) if row[3] in ("Review", "Not detected")]
+        def next_pending():
+            if pending:
+                target = next((i for i in pending if i > self.student_index), pending[0])
+                selector.current(target)
+                populate()
+
+        review = ctk.CTkFrame(self.box, fg_color="transparent")
+        review.pack(fill="x", pady=(0, 4))
+        advance = quiet(review, "Next to check", next_pending, width=134, height=38)
+        advance.pack(side="right", padx=(8, 0))
+        summary = ctk.CTkLabel(review, text="", text_color="#385849", wraplength=510,
+                               justify="left", anchor="w")
+        summary.pack(side="left", fill="x", expand=True)
         panel = ctk.CTkFrame(self.box, fg_color="transparent")
         panel.pack(fill="both", expand=True)
         panel.columnconfigure(0, weight=4, uniform="timeline")
@@ -337,9 +358,13 @@ class Insights(ctk.CTkToplevel):
                 detail = ", ".join(matches.get(i, ())) or ("Unavailable" if view["faces"] is None else "No match")
                 t.insert("", "end", iid=str(i), values=(view["point"], view["time"], view["camera"], detail),
                          tags=("matched",) if i in matches else ())
-            summary.configure(text=(f"Candidate in {len(matches)} of {len(views)} views. "
-                                    "Zoom and drag to check the highlighted face." if matches else
-                                    "No candidate found. Inspect the photos manually before recording attendance."))
+            status = self.rows[self.student_index][3]
+            advance.configure(state="normal" if any(i != self.student_index for i in pending) else "disabled")
+            if self.student_index in pending:
+                status += f"   ·   Case {pending.index(self.student_index)+1} of {len(pending)}"
+            detail = (f"Candidate in {len(matches)} of {len(views)} views." if matches else
+                      "No candidate found. Check the photos manually.")
+            summary.configure(text=f"{status}   ·   {detail}")
             t.selection_set(str(first))
             t.see(str(first))
 
@@ -368,7 +393,7 @@ class Insights(ctk.CTkToplevel):
     def overview(self):
         counts = Counter(r[3] for r in self.rows)
         count = self.app.history.view_count(self.key)
-        note(self.box, f"#{self.key[-6:]}   /   {len(self.rows)} roster entries   /   {self.points} checkpoints   /   {count} stored camera views")
+        note(self.box, f"{len(self.rows)} roster entries   /   {self.points} checkpoints   /   {count} stored camera views")
         for status, color in (("Present","#12826a"),("Review","#ce8426"),("Not detected","#597963")):
             note(self.box, f"{status}   {counts[status]}   ({counts[status]/max(1,len(self.rows)):.1%})")
             bar = ctk.CTkProgressBar(self.box, progress_color=color, fg_color="#E9EEE3", height=10)

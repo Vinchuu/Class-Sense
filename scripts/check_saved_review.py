@@ -56,7 +56,8 @@ def check(app, folder):
     key = sample(folder, 200)
     second = sample(folder, 10)
     app.history = History(folder)
-    with patch("core.history.decode", side_effect=AssertionError("Unexpected face record read")):
+    with patch.object(app.history, "sessions", side_effect=AssertionError("Loaded every session")), \
+         patch("core.history.decode", side_effect=AssertionError("Unexpected face record read")):
         win = Insights(app, key)
         app.update()
         overview = win.box
@@ -111,19 +112,31 @@ def check(app, folder):
         release.set()
         wait_for(app, lambda: preview.photo is not None)
         assert preview.photo.width == 807
-    selector.current(199)
-    selector.event_generate("<<ComboboxSelected>>")
+    advance = next(w for w in widgets(win.box) if isinstance(w, ctk.CTkButton)
+                   and w.cget("text") == "Next to check")
+    advance.invoke()
+    assert selector.current() == 199
     wait_for(app, lambda: preview.photo is not None and preview.photo.width == 800)
     assert forward.cget("state") == "disabled"
     assert preview.photo.getpixel((125, 90)) != (0, 234, 255)
+    advance.invoke()
+    app.update()
+    assert selector.current() == 198 and table.selection() == ("5",)
     win.nav.set("Overview")
     win.render("Overview")
     app.update()
     assert not preview.winfo_exists() and preview.photo is None
     assert roster.selection() == ("198",) and search.get() == "198"
     win.render("Timeline")
-    win.lecture.set(next(name for name, i in win.session_index.items() if win.sessions[i][0] == second))
-    win.load()
+    win.switch()
+    app.update()
+    picker = app.grab_current()
+    picker.query.set("no such lecture")
+    picker.open_selected()
+    assert not picker.keys and win.key == key
+    picker.query.set("#" + second[-6:])
+    picker.open_selected()
+    assert app.grab_current() == win
     app.update()
     assert win.key == second and len(find(win.box, ttk.Treeview).get_children()) == 10
     win.destroy()
