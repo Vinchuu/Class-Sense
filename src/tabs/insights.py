@@ -1,5 +1,6 @@
 """Teacher review tools for a single stored lecture."""
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 import csv
 from io import BytesIO
 from tkinter import ttk, filedialog, messagebox
@@ -10,6 +11,8 @@ import customtkinter as ctk
 from PIL import Image, ImageDraw
 
 from core.analysis import compare, coverage
+from tabs.evidence_image import EvidenceImage
+from ui import quiet
 
 
 def evidence_picture(history, key, view):
@@ -33,6 +36,67 @@ def picture(path, position):
             raise ValueError("Invalid image reference.")
         with Image.open(BytesIO(doc.read(member))) as img:
             return img.convert("RGB")
+
+
+def highlighted_picture(history, key, view, student):
+    if view["faces"] is None:
+        raise ValueError("Evidence unavailable.")
+    img = evidence_picture(history, key, view)
+    paint = ImageDraw.Draw(img)
+    for name, _, bounds, _ in view["faces"]:
+        if name == student:
+            paint.rectangle(bounds, outline="#00eaff", width=4)
+    return img
+
+
+class TimelinePreview(EvidenceImage):
+    """At most one active read and one queued selection. Tk stays on the UI thread."""
+    def __init__(self, parent, history, key):
+        super().__init__(parent)
+        self.history, self.key = history, key
+        self.worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="timeline")
+        self.job = self.timer = self.selection = None
+        self.bind("<Destroy>", self.close_preview, add="+")
+
+    def request(self, view, student):
+        identity = (view["position"], student)
+        if self.selection == identity:
+            return
+        self.selection = identity
+        self.stop_read()
+        self.load(message="Loading photo…")
+        self.timer = self.after(45, self.read_photo, view, student)
+
+    def read_photo(self, view, student):
+        self.job = self.worker.submit(highlighted_picture, self.history, self.key, view, student)
+        self.poll()
+
+    def poll(self):
+        if not self.job.done():
+            self.timer = self.after(20, self.poll)
+            return
+        self.timer = None
+        job, self.job = self.job, None
+        try:
+            image = job.result()
+        except Exception:
+            self.selection = None
+            self.load(message="Image unavailable or expired.")
+        else:
+            self.load(image)
+
+    def stop_read(self):
+        if self.timer is not None:
+            self.after_cancel(self.timer)
+            self.timer = None
+        if self.job is not None:
+            self.job.cancel()
+            self.job = None
+
+    def close_preview(self, event):
+        self.stop_read()
+        self.worker.shutdown(wait=False, cancel_futures=True)
+        self.photo = self.rendered = None
 
 
 def table(parent, columns, height=8):
@@ -91,23 +155,45 @@ class Insights(ctk.CTkToplevel):
         self.load()
 
     def load(self, event=None):
+        for child in self.body.winfo_children():
+            child.destroy()
+        self.panels = {}
         self.key, _, _, _, self.points = self.sessions[self.session_index[self.lecture.get()]]
         self.rows = self.app.history.paired(self.key)
-        self.views = self.app.history.views(self.key)
+        self.student_index = 0
+        self.views = None
         self.render(self.nav.get())
 
     def render(self, page):
+        # Reuse this lecture's tables, filters and selection. Never retain a
+        # photo panel or decrypted face details after leaving the timeline.
         for child in self.body.winfo_children():
-            child.destroy()
+            if child in self.panels.values():
+                child.pack_forget()
+            else:
+                child.destroy()
+        if page in self.panels:
+            self.box = self.panels[page]
+            self.box.pack(fill="both", expand=True, padx=16, pady=12)
+            return
         self.box = ctk.CTkFrame(self.body, fg_color="transparent")
         self.box.pack(fill="both", expand=True, padx=16, pady=12)
-        if not self.views and page in ("Coverage", "Camera health", "Timeline"):
-            note(self.box, "This older report has no stored camera measurements. Open its DOCX in Reports.")
+        if page != "Timeline":
+            self.panels[page] = self.box
+        if page == "Timeline":
+            self.timeline(self.app.history.views(self.key))
             return
+        if page in ("Coverage", "Camera health"):
+            if self.views is None:
+                self.views = self.app.history.views(self.key, include_faces=False)
+            if not self.views:
+                note(self.box, "This older report has no stored camera measurements. Open its DOCX in Reports.")
+                return
         if page == "Compare" and (not self.rows or self.rows[0][2] is None):
             note(self.box, "Comparison is available for lectures processed after this update.")
             return
-        [self.overview, self.coverage, self.compare, self.timeline, self.health][self.pages.index(page)]()
+        {"Overview": self.overview, "Coverage": self.coverage,
+         "Compare": self.compare, "Camera health": self.health}[page]()
 
     def coverage(self):
         cameras = sorted({v["camera"] for v in self.views})
@@ -171,50 +257,90 @@ class Insights(ctk.CTkToplevel):
         for r in sorted(self.rows,key=lambda r:r[2]==r[3]):
             t.insert("","end",values=(r[4],r[2],r[3]))
 
-    def timeline(self):
-        if all(v["faces"] is None for v in self.views):
+    def timeline(self, views):
+        if not self.rows or all(v["faces"] is None for v in views):
             note(self.box, "Individual evidence has expired or cannot be read under this Windows account.")
             return
-        note(self.box, "Select a student and a camera view to inspect the numbered evidence. A missing match needs manual verification.")
-        selector = ttk.Combobox(self.box, values=[r[4] for r in self.rows], state="readonly")
+        controls = ctk.CTkFrame(self.box, fg_color="transparent")
+        controls.pack(fill="x", pady=4)
+        def jump(direction):
+            hits = list(index.get(self.rows[self.student_index][1], {}))
+            if not hits:
+                return
+            current = int(t.selection()[0]) if t.selection() else -1
+            if direction > 0:
+                chosen = next((i for i in hits if i > current), hits[0])
+            else:
+                chosen = next((i for i in reversed(hits) if i < current), hits[-1])
+            t.selection_set(str(chosen))
+            t.see(str(chosen))
+
+        buttons = []
+        for title, delta in (("Next match", 1), ("Previous match", -1)):
+            button = quiet(controls, title, lambda d=delta: jump(d), height=38, width=134)
+            button.pack(side="right", padx=(8, 0))
+            buttons.append(button)
+        scale = self.box._get_widget_scaling()
+        ttk.Style(self).configure("Student.TCombobox", padding=round(6*scale))
+        selector = ttk.Combobox(controls, values=[r[4] for r in self.rows], state="readonly",
+                                style="Student.TCombobox", font=("Segoe UI", -round(14*scale)))
         selector.pack(fill="x", pady=6)
-        selector.current(0)
+        selector.current(self.student_index)
+        summary = note(self.box, "")
         panel = ctk.CTkFrame(self.box, fg_color="transparent")
         panel.pack(fill="both", expand=True)
-        left = ctk.CTkFrame(panel,fg_color="transparent")
-        left.pack(side="left", fill="both", expand=True)
-        t = table(left,[("Point",50),("Time",76),("Cam",45),("Face / decision",175)])
-        preview = ctk.CTkLabel(panel, text="", width=350, fg_color="#18312A", text_color="white",wraplength=300)
-        preview.pack(side="right",fill="both",expand=True,padx=(10,0))
+        panel.columnconfigure(0, weight=4, uniform="timeline")
+        panel.columnconfigure(1, weight=5, uniform="timeline")
+        panel.rowconfigure(0, weight=1)
+        left = ctk.CTkFrame(panel, fg_color="transparent")
+        left.grid(row=0, column=0, sticky="nsew")
+        t = table(left, [("Point", 48), ("Time", 80), ("Cam", 46), ("Face / decision", 155)])
+        t.tag_configure("matched", foreground="#12634F")
+        right = ctk.CTkFrame(panel, fg_color="transparent")
+        right.grid(row=0, column=1, sticky="nsew", padx=(12, 0))
+        toolbar = ctk.CTkFrame(right, fg_color="transparent")
+        toolbar.pack(side="bottom", fill="x", pady=6)
+        caption = ctk.CTkLabel(toolbar, text="")
+        caption.pack(side="left")
+        preview = TimelinePreview(right, self.app.history, self.key)
+        preview.pack(fill="both", expand=True, pady=(6, 0))
+        for text, action in (("+", lambda: preview.magnify(2)), ("Fit", preview.fit),
+                             ("−", lambda: preview.magnify(.5))):
+            quiet(toolbar, text, action, width=44, height=36).pack(side="right", padx=2)
+
+        # Build the per-student lookup once, even for large overlapping camera views.
+        index = {}
+        for i, view in enumerate(views):
+            for number, (name, decision, _, flagged) in enumerate(view["faces"] or [], 1):
+                if name:
+                    label = f"{number} / {decision}" + (" • check photo" if flagged else "")
+                    index.setdefault(name, {}).setdefault(i, []).append(label)
+
         def show(event=None):
             if not t.selection():
                 return
-            v = self.views[int(t.selection()[0])]
-            if not preview.winfo_exists():
-                return
-            key = self.rows[selector.current()][1]
-            try:
-                if v["faces"] is None:
-                    raise ValueError()
-                img = evidence_picture(self.app.history, self.key, v)
-                paint = ImageDraw.Draw(img)
-                for name,_,bounds,_ in v["faces"]:
-                    if name == key:
-                        paint.rectangle(bounds, outline="#00eaff",width=4)
-                img.thumbnail((350,330))
-                preview.configure(image=ctk.CTkImage(img,size=img.size),text="")
-            except Exception:
-                preview.configure(image=ctk.CTkImage(Image.new("RGB",(1,1),"#18312A"), size=(1,1)),
-                                  text="Image unavailable or expired.")
+            view = views[int(t.selection()[0])]
+            photo = view.get("report_photo", view["position"])
+            caption.configure(text=f"Report photo {photo}" if photo else "Local evidence")
+            preview.request(view, self.rows[self.student_index][1])
+
         def populate(event=None):
+            self.student_index = selector.current()
+            matches = index.get(self.rows[self.student_index][1], {})
             t.delete(*t.get_children())
-            key = self.rows[selector.current()][1]
-            for i,v in enumerate(self.views):
-                matches = [f"{n} / {d}" + (" • check photo" if flagged else "")
-                           for n,(name,d,_,flagged) in enumerate(v["faces"] or [],1) if name==key]
-                detail = ", ".join(matches) or ("Unavailable" if v["faces"] is None else "No match")
-                t.insert("","end",iid=str(i),values=(v["point"],v["time"],v["camera"],detail))
-            t.selection_set("0")
+            for button in buttons:
+                button.configure(state="normal" if matches else "disabled")
+            first = next(iter(matches), 0)
+            for i, view in enumerate(views):
+                detail = ", ".join(matches.get(i, ())) or ("Unavailable" if view["faces"] is None else "No match")
+                t.insert("", "end", iid=str(i), values=(view["point"], view["time"], view["camera"], detail),
+                         tags=("matched",) if i in matches else ())
+            summary.configure(text=(f"Candidate in {len(matches)} of {len(views)} views. "
+                                    "Zoom and drag to check the highlighted face." if matches else
+                                    "No candidate found. Inspect the photos manually before recording attendance."))
+            t.selection_set(str(first))
+            t.see(str(first))
+
         selector.bind("<<ComboboxSelected>>", populate)
         t.bind("<<TreeviewSelect>>", show)
         populate()
@@ -239,7 +365,8 @@ class Insights(ctk.CTkToplevel):
 
     def overview(self):
         counts = Counter(r[3] for r in self.rows)
-        note(self.box, f"{len(self.rows)} roster entries   /   {self.points} checkpoints   /   {len(self.views)} stored camera views")
+        count = self.app.history.view_count(self.key)
+        note(self.box, f"{len(self.rows)} roster entries   /   {self.points} checkpoints   /   {count} stored camera views")
         for status, color in (("Present","#12826a"),("Review","#ce8426"),("Not detected","#597963")):
             note(self.box, f"{status}   {counts[status]}   ({counts[status]/max(1,len(self.rows)):.1%})")
             bar = ctk.CTkProgressBar(self.box, progress_color=color, fg_color="#E9EEE3", height=10)
@@ -250,12 +377,27 @@ class Insights(ctk.CTkToplevel):
         search = ctk.CTkEntry(filters,placeholder_text="Search name, division or roll")
         search.pack(side="left",fill="x",expand=True)
         t = table(self.box,[("Student",370),("Observations",110),("Proposed status",135)])
+        def inspect(event=None):
+            if not t.selection():
+                return
+            self.student_index = int(t.selection()[0])
+            self.nav.set("Timeline")
+            self.render("Timeline")
+
         def refresh(event=None):
+            query, status = search.get().strip().casefold(), mode.get()
             t.delete(*t.get_children())
-            for r in self.rows:
-                if search.get().casefold() in r[4].casefold() and mode.get() in ("All",r[3]):
-                    t.insert("","end",values=(r[4],f"{r[5]} / {self.points}",r[3]))
+            for index, r in enumerate(self.rows):
+                if query in r[4].casefold() and status in ("All", r[3]):
+                    t.insert("", "end", iid=str(index), values=(r[4], f"{r[5]} / {self.points}", r[3]))
+
+        inspect_button = quiet(filters, "View evidence", inspect, height=36, state="disabled")
+        inspect_button.pack(side="right")
         mode = ctk.CTkOptionMenu(filters,values=["All","Present","Review","Not detected"],command=refresh)
         mode.pack(side="right",padx=8)
+        t.bind("<<TreeviewSelect>>", lambda event: inspect_button.configure(
+            state="normal" if t.selection() else "disabled"))
+        t.bind("<Return>", inspect)
+        t.bind("<Double-1>", inspect)
         search.bind("<KeyRelease>",refresh)
         refresh()

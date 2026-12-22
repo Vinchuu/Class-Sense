@@ -261,3 +261,9 @@ The faculty DOCX lists the full roster once and includes at most three photos. W
 All checkpoints still contribute to attendance. **In app** indicates a candidate outside the selected photos. The Timeline can retrieve omitted views from protected local storage for the same 15-day period. Keep the original report available for the included photos. Existing reports keep their original photo order.
 
 For linked students the app selects one example from the included photos, prioritizing counted observations and then unflagged views. An unresolved candidate still needs human review. Opening a link never changes the recorded result. Similarity scores remain in the local technical CSV.
+
+### Reviewing a saved lecture
+
+Open Lecture analysis, search the Overview by roll, division or name and choose **View evidence**. Timeline opens the first view with a candidate for that student. Use **Next match** and **Previous match** to move through candidates, or select any row to check it yourself. Zoom with the wheel or buttons and drag to pan. The caption distinguishes report photos from locally stored evidence.
+
+Overview keeps your search and selection until you switch lectures or close the window. Leaving Timeline clears the preview. A missing candidate still requires manual review.

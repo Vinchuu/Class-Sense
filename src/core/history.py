@@ -169,12 +169,16 @@ class History:
                 FROM observations o LEFT JOIN baseline b USING(lecture,student)
                 WHERE o.lecture=? ORDER BY o.label""", (key,)).fetchall()
 
-    def views(self, key):
+    def view_count(self, key):
+        with self.connect() as db:
+            return db.execute("SELECT COUNT(*) FROM camera_views WHERE lecture=?", (key,)).fetchone()[0]
+
+    def views(self, key, *, include_faces=True):
         cutoff = (datetime.now() - timedelta(days=15)).isoformat()
         with self.connect() as db:
             rows = db.execute("""SELECT position,point,camera,stamp,metrics,
-                CASE WHEN recorded>=? THEN faces END FROM camera_views JOIN lectures ON id=lecture
-                WHERE id=? ORDER BY position""", (cutoff, key))
+                CASE WHEN ? AND recorded>=? THEN faces END FROM camera_views JOIN lectures ON id=lecture
+                WHERE id=? ORDER BY position""", (include_faces, cutoff, key))
             result = []
             for position,point,camera,stamp,metrics,faces in rows:
                 try:

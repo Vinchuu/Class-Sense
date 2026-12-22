@@ -171,3 +171,7 @@ Tests in `test_report_links.py` read the saved Word XML and verify internal refe
 ### Compact faculty reports
 
 The compact report tests cover overlapping cameras, unknown faces, a student visible only in an omitted photo, saved and restored image order, older Word files and the 15-day cutoff. The practice lecture keeps eight camera views and embeds two images. The recovery benchmark checks six stored views per class with two embedded photos for 90, 100, 150 and 200 students.
+
+### Day 2 · Saved lecture navigation
+
+Run `scripts/check_saved_review.py` to test 200 synthetic roster entries and 12 camera views. The test checks direct navigation from a filtered roster, candidate navigation, delayed photo reads, clearing stale highlights and resetting the view when switching lectures. The overview and camera summaries must work without decoding individual face records.

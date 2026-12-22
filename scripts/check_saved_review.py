@@ -1,0 +1,145 @@
+"""Exercise stored lecture navigation without a camera or installed register."""
+from io import BytesIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from tkinter import ttk
+from time import monotonic, sleep
+from threading import Event
+from unittest.mock import patch
+import sys
+
+import customtkinter as ctk
+from PIL import Image
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from core.attendance import Capture, Detection, Lecture, Policy
+from core.history import History
+from report_generator import ReportGenerator
+from tabs.insights import Insights, TimelinePreview, highlighted_picture
+import ui
+
+
+def widgets(parent):
+    for child in parent.winfo_children():
+        yield child
+        yield from widgets(child)
+
+
+def find(panel, kind):
+    return next(w for w in widgets(panel) if isinstance(w, kind))
+
+
+def wait_for(app, ready):
+    end = monotonic()+8
+    while not ready():
+        app.update()
+        assert monotonic() < end, "Timed out awaiting evidence"
+        sleep(.01)
+    app.update()
+
+
+def sample(folder, count):
+    ids = tuple(f"Student {i:03}" for i in range(count))
+    lecture = Lecture(f"Trial {count}", ids, Policy(), "09:00")
+    for i in range(12):
+        buffer = BytesIO()
+        Image.new("RGB", (800+i, 450), "#244136").save(buffer, "JPEG")
+        faces = [Detection((20, 20, 100, 120), key, .85, "strong") for key in ids[:-2]]
+        if i in (5, 7):
+            faces.append(Detection((125, 90, 180, 144), ids[-2], .45, "review"))
+        lecture.captures.append(Capture(f"09:{i//2*10:02}", faces, buffer.getvalue(), 1+i%2, 1+i//2))
+    with patch("report_generator.REPORTS_DIR", folder):
+        return Path(ReportGenerator().lecture_report(lecture, "10:00")[0]).stem
+
+
+def check(app, folder):
+    key = sample(folder, 200)
+    second = sample(folder, 10)
+    app.history = History(folder)
+    with patch("core.history.decode", side_effect=AssertionError("Unexpected face record read")):
+        win = Insights(app, key)
+        app.update()
+        overview = win.box
+        win.render("Coverage")
+        win.render("Camera health")
+        win.render("Overview")
+        assert win.box is overview
+        app.update()
+    roster = find(overview, ttk.Treeview)
+    search = find(overview, ctk.CTkEntry)
+    search.insert(0, "198")
+    search.focus_set()
+    app.update()
+    search.event_generate("<KeyRelease>", keysym="8")
+    app.update()
+    assert len(roster.get_children()) == 1
+    roster.selection_set(roster.get_children()[0])
+    app.update()
+    next(w for w in widgets(overview) if isinstance(w, ctk.CTkButton)
+         and w.cget("text") == "View evidence").invoke()
+    app.update()
+    assert win.nav.get() == "Timeline"
+    preview = find(win.box, TimelinePreview)
+    selector = find(win.box, ttk.Combobox)
+    table = find(win.box, ttk.Treeview)
+    assert selector.current() == 198 and table.selection() == ("5",)
+    wait_for(app, lambda: preview.photo is not None)
+    assert preview.photo.width == 805 and preview.photo.getpixel((125, 90)) == (0, 234, 255)
+
+    forward = next(w for w in widgets(win.box) if isinstance(w, ctk.CTkButton)
+                   and w.cget("text") == "Next match")
+    forward.invoke()
+    app.update()
+    assert table.selection() == ("7",)
+    forward.invoke()
+    app.update()
+    assert table.selection() == ("5",)
+    # Replace an active slow request with a different local photo.
+    started, release = Event(), Event()
+    def delayed(history, session, view, student):
+        if view["position"] == 1:
+            started.set()
+            release.wait(5)
+        return highlighted_picture(history, session, view, student)
+
+    with patch("tabs.insights.highlighted_picture", delayed):
+        table.selection_set("0")
+        wait_for(app, started.is_set)
+        table.selection_set("7")
+        app.update()
+        assert preview.photo is None
+        release.set()
+        wait_for(app, lambda: preview.photo is not None)
+        assert preview.photo.width == 807
+    selector.current(199)
+    selector.event_generate("<<ComboboxSelected>>")
+    wait_for(app, lambda: preview.photo is not None and preview.photo.width == 800)
+    assert forward.cget("state") == "disabled"
+    assert preview.photo.getpixel((125, 90)) != (0, 234, 255)
+    win.nav.set("Overview")
+    win.render("Overview")
+    app.update()
+    assert not preview.winfo_exists() and preview.photo is None
+    assert roster.selection() == ("198",) and search.get() == "198"
+    win.render("Timeline")
+    win.lecture.set(next(name for name, i in win.session_index.items() if win.sessions[i][0] == second))
+    win.load()
+    app.update()
+    assert win.key == second and len(find(win.box, ttk.Treeview).get_children()) == 10
+    win.destroy()
+
+
+if __name__ == "__main__":
+    app = ctk.CTk()
+    errors = []
+    app.report_callback_exception = lambda cls, value, tb: errors.append(value)
+    try:
+        ctk.set_appearance_mode("Light")
+        ui.setup(app)
+        app.update()
+        with TemporaryDirectory() as folder:
+            check(app, Path(folder)/"reports")
+        assert not errors, errors
+        print("Saved review passed with 200 students, 12 views, rapid changes and lecture switching")
+    finally:
+        app.destroy()
