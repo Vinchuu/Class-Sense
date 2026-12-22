@@ -103,10 +103,14 @@ def check(app, folder):
 
     angle = next(w for w in widgets(win.box) if isinstance(w, ctk.CTkButton)
                  and w.cget("text") == "Other camera")
+    def explains(fragment):
+        return any(fragment in w.cget("text") for w in widgets(win.box) if isinstance(w, ctk.CTkLabel))
+    assert explains("below the match threshold")
     assert angle.winfo_ismapped()
     angle.invoke()
     app.update()
     assert table.selection() == ("4",) and selector.current() == 198
+    assert explains("does not establish absence")
     wait_for(app, lambda: preview.photo is not None and preview.photo.width == 804)
     angle.invoke()
     app.update()

@@ -10,7 +10,8 @@ from xml.etree import ElementTree as ET
 import customtkinter as ctk
 from PIL import Image, ImageDraw
 
-from core.analysis import compare, coverage
+from core.attendance import explain_decision
+from core.analysis import compare, coverage, weak_regions
 from tabs.evidence_image import EvidenceImage
 from ui import quiet
 
@@ -236,16 +237,25 @@ class Insights(ctk.CTkToplevel):
             for child in grid.winfo_children():
                 child.destroy()
             views = [v for v in self.views if v["camera"] == int(value.split()[-1])]
+            weak = {cell: (poor, total) for cell, poor, total in weak_regions(views)}
+            guidance.configure(text=(
+                "Red cells repeatedly lost usable face detail. Check focus, lighting or camera angle."
+                if weak else "No recurring quality issue identified. Empty cells alone cannot confirm a blind spot."))
             for i, (seen, good) in enumerate(coverage(views)):
                 r, c = divmod(i, 4)
                 color = "#F0F3EC" if not seen else "#c5eee0" if good/seen >= .75 else "#ffe4b9"
                 text = f"{'ABC'[r]}{c+1}\n{good} / {seen}" if seen else f"{'ABC'[r]}{c+1}\nNo detections"
+                if i in weak:
+                    poor, total = weak[i]
+                    color = "#FBDAD2"
+                    text += f"\nLow quality at {poor}/{total} points"
                 ctk.CTkLabel(grid, text=text, fg_color=color, text_color="#1C382E",
                              corner_radius=10, font=ctk.CTkFont(size=15, weight="bold")).grid(
                                  row=r, column=c, sticky="nsew", padx=4, pady=4)
         choices = [f"Camera {n}" for n in cameras]
         ctk.CTkOptionMenu(self.box, values=choices, command=draw).pack(anchor="w", pady=8)
         note(self.box, "Green means at least 75% passed image quality checks. Amber suggests checking focus and camera placement. Rows run from top to bottom.")
+        guidance = note(self.box, "")
         grid.pack(fill="both", expand=True)
         for i in range(4):
             grid.columnconfigure(i, weight=1, uniform="x")
@@ -384,6 +394,8 @@ class Insights(ctk.CTkToplevel):
         toolbar.pack(side="bottom", fill="x", pady=6)
         caption = ctk.CTkLabel(toolbar, text="")
         caption.pack(side="left")
+        explanation = note(right, "")
+        explanation.configure(wraplength=375)
         preview = TimelinePreview(right, self.app.history, self.key)
         preview.pack(fill="both", expand=True, pady=(6, 0))
         for text, action in (("+", lambda: preview.magnify(2)), ("Fit", preview.fit),
@@ -421,7 +433,18 @@ class Insights(ctk.CTkToplevel):
                              state="normal" if selected_place() else "disabled")
             photo = view.get("report_photo", view["position"])
             caption.configure(text=f"Report photo {photo}" if photo else "Local evidence")
-            preview.request(view, self.rows[self.student_index][1])
+            student = self.rows[self.student_index][1]
+            candidates = [(decision, flagged) for name, decision, _, flagged in view["faces"] or []
+                          if name == student]
+            if candidates:
+                decision = candidates[0][0] if len(candidates) == 1 else "conflict"
+                reason = explain_decision(decision, any(flag for _, flag in candidates))
+            elif view["faces"] is None:
+                reason = "The evidence for this view is unavailable."
+            else:
+                reason = "No match in this view. This does not establish absence."
+            explanation.configure(text=reason)
+            preview.request(view, student)
 
         def populate(event=None, restore=None):
             self.student_index = selector.current()

@@ -33,6 +33,22 @@ class Policy:
         return name, score, "probable" if score >= self.match else "review"
 
 
+def explain_decision(decision, flagged=False):
+    """Describe recorded evidence without reapplying today's thresholds to older lectures."""
+    reasons = {
+        "review": "Similarity fell below the match threshold. Check the photo.",
+        "ambiguous": "The top two candidates scored too closely to separate.",
+        "conflict": "Multiple faces suggested the same student in this photo.",
+        "adaptive": "An approved recent sample supported a weaker original match.",
+        "probable": "A probable match needs another checkpoint unless a strong match exists.",
+        "strong": "The match reached the strong threshold.",
+        "poor quality": "The face did not pass the image quality checks.",
+        "unknown": "No candidate reached the review threshold.",
+    }
+    reason = reasons.get(decision, "Check the original photo.")
+    return reason + (" Inspect the presentation flag manually." if flagged else "")
+
+
 def calibrate(path):
     """Choose the most conservative match cutoff tied for lowest balanced error."""
     groups = {"genuine": [], "impostor": []}

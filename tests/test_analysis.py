@@ -10,7 +10,7 @@ import numpy as np
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"src"))
 from core.attendance import Capture, Detection, Lecture, Policy
-from core.analysis import inspect_view, coverage, compare
+from core.analysis import inspect_view, coverage, compare, weak_regions
 from core.history import History
 from core.presentation import PresentationCheck
 from core.protection import PREFIX
@@ -19,6 +19,15 @@ from tabs.insights import picture
 
 
 class AnalysisTests(unittest.TestCase):
+    def test_weak_regions_need_recurring_observed_failures(self):
+        def frame(point, good=1):
+            return dict(point=point, cells=[[0, 0], [4, good], [2, 2]])
+        self.assertEqual(weak_regions([frame(1)] * 4), [])
+        views = [frame(i) for i in (1, 2, 3)]
+        self.assertEqual(weak_regions(views + [frame(4, 2)]), [(1, 3, 4)])
+        self.assertFalse(weak_regions(views + [frame(i, 4) for i in (4, 5, 6)]))
+        self.assertFalse(weak_regions([{}, {"cells": []}]))
+
     def setUp(self):
         folder = TemporaryDirectory()
         self.addCleanup(folder.cleanup)

@@ -5,6 +5,7 @@ from tkinter import ttk
 import customtkinter as ctk
 from PIL import Image
 
+from core.attendance import explain_decision
 from core.capture_schedule import lecture_coverage
 from tabs.evidence_image import EvidenceImage
 from ui import ACCENT, INK, MUTED, RUST, SURFACE, WASH, font, quiet
@@ -231,8 +232,7 @@ class ResultReview(ctk.CTkToplevel):
         if number is not None:
             face = view.detections[number-1]
             text += f"   ·   Face {number}   ·   {face.decision}"
-            if face.flagged:
-                text += "   ·   Check photo flag"
+            text += "\n" + explain_decision(face.decision, face.flagged)
         self.note.configure(text=text)
         self.caption.configure(text=f"{self.index+1} of {len(self.items)}")
         try:

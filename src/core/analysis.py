@@ -46,6 +46,24 @@ def coverage(views):
     return totals
 
 
+def weak_regions(views):
+    """One camera at a time. Only flag repeated failures where faces were detected."""
+    counts = [dict() for _ in range(12)]
+    for i, view in enumerate(views):
+        point = view.get("point") or i+1
+        for cell, (seen, usable) in enumerate(view.get("cells", [])[:12]):
+            if seen:
+                total = counts[cell].setdefault(point, [0, 0])
+                total[0] += seen
+                total[1] += usable
+    weak = []
+    for cell, points in enumerate(counts):
+        poor = sum(good * 2 < seen for seen, good in points.values())
+        if poor >= 3 and poor * 2 > len(points):
+            weak.append((cell, poor, len(points)))
+    return weak
+
+
 def compare(rows, labels):
     """Rejoin independent labels by lecture and internal student key. Ignore any edited prediction columns."""
     truth = {}
