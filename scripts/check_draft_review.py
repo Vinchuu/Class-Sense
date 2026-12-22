@@ -1,0 +1,108 @@
+"""Offline Day 3 recovery exercise, with identical subject names and different drafts."""
+from concurrent.futures import ThreadPoolExecutor
+from io import BytesIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from time import monotonic, sleep
+from types import SimpleNamespace
+from unittest.mock import patch
+import sys
+
+import customtkinter as ctk
+from PIL import Image
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+import ui
+from core.attendance import Capture, Lecture, Policy
+from core.history import History
+from report_generator import ReportGenerator
+from tabs.dashboard_tab import DashboardTab
+from tabs.live_capture_tab import LiveCaptureTab
+
+
+def check(app, root, worker):
+    history = app.history = History(root / "reports")
+    app.face_recognition = SimpleNamespace(get_all_students=lambda: [])
+    app.report_generator = ReportGenerator()
+    tab = app.live_capture_tab = LiveCaptureTab.__new__(LiveCaptureTab)
+    tab.app, tab.worker, tab.busy, tab.lecture = app, worker, False, None
+    app.show_settings = app.show_enrollment = app.show_live_capture = lambda: None
+    dashboard = DashboardTab(app)
+    pane = ctk.CTkFrame(app)
+    pane.pack(fill="both", expand=True)
+
+    def refresh():
+        for widget in pane.winfo_children():
+            widget.destroy()
+        dashboard.render(pane)
+        app.update_idletasks()
+
+    def wait():
+        deadline = monotonic()+15
+        while tab.busy:
+            app.update()
+            sleep(.01)
+            assert monotonic() < deadline
+        app.update()
+
+    app.show_dashboard = refresh
+    refresh()
+    data = BytesIO()
+    Image.new("RGB", (120, 90), "green").save(data, "JPEG")
+    keys = []
+    for i in range(3):
+        lecture = Lecture("DBMS", ("A", "B"), Policy(), f"{9+i:02}:00:00", term="S2")
+        keys.append(lecture.draft_id)
+        for point in (1, 2):
+            history.checkpoint(lecture, [Capture(f"{9+i:02}:{point*10:02}:00", [], data.getvalue(), c, point)
+                                         for c in (1, 2)], [])
+    with history.connect() as db:
+        db.execute("UPDATE drafts SET header=? WHERE id=?", (b"damaged", keys[2]))
+    refresh()
+    dashboard.open_drafts()
+    app.update()
+    dialog = app.grab_current()
+    assert len(dialog.records) == 3 and dialog.save.cget("state") == "disabled"
+    dialog.table.selection_set(str(next(i for i, r in enumerate(dialog.records) if not r["readable"])))
+    app.update()
+    assert dialog.save.cget("state") == "disabled"
+    dialog.search.insert(0, "dbms 10:00 S2")
+    dialog.filter()
+    assert len(dialog.table.get_children()) == 1
+    dialog.table.selection_set(dialog.table.get_children()[0])
+    app.update()
+    assert "10:20:00" in dialog.detail.cget("text") and "4 camera views" in dialog.detail.cget("text")
+    assert dialog.choose()["key"] == keys[1]
+    tab.busy = True
+    dialog.submit()
+    assert not dialog.locked
+    tab.busy = False
+    with patch("tabs.live_capture_tab.logger.exception"), patch("tabs.dashboard_tab.messagebox.showerror") as error, patch.object(
+            app.report_generator, "lecture_report", side_effect=OSError("test failure")):
+        dialog.submit()
+        wait()
+        assert error.called and not dialog.locked and len(history.unfinished()) == 3
+    with patch("tabs.dashboard_tab.messagebox.showinfo") as info, patch("report_generator.REPORTS_DIR", history.reports):
+        dialog.submit()
+        dialog.submit()
+        dialog.cancel()
+        wait()
+        assert info.call_count == 1
+    assert {r[0] for r in history.unfinished()} == {keys[0], keys[2]}
+    assert len(history.sessions()) == 1 and history.sessions()[0][2] == "10:00:00"
+    assert len(list(history.reports.glob("*.docx"))) == 1
+    print("Empty register, duplicate subjects, damaged draft, retry and single export passed")
+
+
+if __name__ == "__main__":
+    app = ctk.CTk()
+    errors = []
+    app.report_callback_exception = lambda cls, exc, tb: errors.append(exc)
+    try:
+        ctk.set_appearance_mode("Light")
+        ui.setup(app)
+        app.geometry("900x570")
+        with TemporaryDirectory() as work, ThreadPoolExecutor(1) as worker:
+            check(app, Path(work), worker)
+        assert not errors, errors
+    finally:
+        app.destroy()

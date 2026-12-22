@@ -9,9 +9,9 @@ class DashboardTab:
     def __init__(self, app):
         self.app = app
 
-    def recover(self, key, button):
+    def recover(self, key, button, dialog=None):
         tab = self.app.live_capture_tab
-        if tab.busy:
+        if tab.busy or tab.lecture:
             return
         button.configure(text="Saving...", state="disabled")
         tab.busy = True
@@ -19,23 +19,30 @@ class DashboardTab:
         def export():
             lecture = self.app.history.recover(key)
             self.app.report_generator.lecture_report(lecture, lecture.captures[-1].time)
-            return (lecture.subject,)
+            return (lecture.subject, lecture.day, lecture.start, len(lecture.checkpoints()))
 
-        def complete(subject):
+        def complete(subject, day, start, points):
             tab.busy = False
+            if dialog:
+                dialog.destroy()
             self.app.show_dashboard()
-            messagebox.showinfo("Report recovered", f"{subject} saved in Reports. No email was sent.")
+            unit = "checkpoint" if points == 1 else "checkpoints"
+            messagebox.showinfo("Report recovered", f"{subject}   /   {day}   /   {start}\n"
+                                f"Saved {points} {unit} in Reports. No email was sent.")
 
         def failed(error):
             tab.busy = False
-            button.configure(text="Save report", state="normal")
-            messagebox.showerror("Recovery failed", error)
+            if dialog:
+                dialog.unlock()
+            button.configure(text="Save report")
+            if not dialog:
+                button.configure(state="normal")
+            messagebox.showerror("Recovery failed", error, parent=dialog or self.app)
 
         tab.run_job(export, complete, failed)
 
     def render(self, container):
-        (present, sessions, review), rows = self.app.history.dashboard(include_keys=True)
-        enrolled = len(self.app.face_recognition.get_all_students())
+        rows = self.app.history.find_lectures()
         page = ctk.CTkFrame(container, fg_color="transparent")
         page.pack(fill="both", expand=True, padx=32, pady=(26,18))
         header = ctk.CTkFrame(page, fg_color="transparent")
@@ -51,19 +58,15 @@ class DashboardTab:
             quiet(header,"Analysis",self.open_analysis,height=45,width=145).pack(side="right",padx=10)
         unfinished = self.app.history.unfinished()
         if unfinished:
-            row=ctk.CTkFrame(page,fg_color="#FFE8C4",corner_radius=14)
-            row.pack(fill="x",pady=(0,14))
-            ctk.CTkLabel(row,text="Interrupted lectures",font=font(14,True),text_color=RUST).pack(side="left",padx=12)
-            choices = {f"{i}.  {datetime.fromisoformat(ts):%d %b, %H:%M}   /   {count} checkpoints":key
-                       for i,(key,ts,count) in enumerate(unfinished,1)}
-            select = ctk.CTkOptionMenu(row, values=list(choices), width=250, height=34,fg_color="#FFFEF9",
-                                       text_color=INK,button_color="white",button_hover_color=WASH)
-            select.pack(side="left",padx=6)
-            button=ctk.CTkButton(row,text="Save report",width=115,height=34)
-            button.configure(command=lambda:self.recover(choices[select.get()],button))
-            button.pack(side="right",padx=8,pady=6)
+            row = ctk.CTkFrame(page, fg_color="#FFE8C4", corner_radius=14)
+            row.pack(fill="x", pady=(0, 14))
+            count = len(unfinished)
+            title = f"{count} interrupted lecture" + ("s" if count != 1 else "")
+            ctk.CTkLabel(row, text=title, font=font(15, True), text_color=RUST).pack(side="left", padx=16)
+            ctk.CTkButton(row, text="Review drafts", width=145, height=40,
+                          command=self.open_drafts).pack(side="right", padx=8, pady=7)
         if not rows:
-            self.first_lecture(page,enrolled)
+            self.first_lecture(page, len(self.app.face_recognition.get_all_students()))
             return
         tools = ctk.CTkFrame(page, fg_color="transparent")
         tools.pack(fill="x", pady=(0, 4))
@@ -77,10 +80,13 @@ class DashboardTab:
         ledger.pack(fill="both", expand=True)
         pending = None
 
-        def refresh(offset=0):
+        def refresh(offset=0, records=None):
             nonlocal pending
-            pending = None
-            records = self.app.history.find_lectures(search.get().strip(), selection.get()=="Needs review", offset)
+            if pending:
+                search.after_cancel(pending)
+                pending = None
+            if records is None:
+                records = self.app.history.find_lectures(search.get().strip(), selection.get()=="Needs review", offset)
             for widget in ledger.winfo_children():
                 widget.destroy()
             ledger._parent_canvas.yview_moveto(0)
@@ -117,7 +123,11 @@ class DashboardTab:
 
         search.bind("<KeyRelease>", changed)
         selection.configure(command=changed)
-        refresh()
+        refresh(records=rows)
+
+    def open_drafts(self):
+        from tabs.draft_review import DraftReview
+        DraftReview(self)
 
     def open_analysis(self, key=None):
         Insights(self.app, key)
@@ -158,7 +168,7 @@ class DashboardTab:
 
     def first_lecture(self, page, enrolled):
         pane = ctk.CTkFrame(page, fg_color="transparent", width=555, height=390)
-        pane.place(relx=.5, rely=.56, anchor="center")
+        pane.pack(expand=True)
         pane.pack_propagate(False)
         import tkinter as tk
         s = pane._get_widget_scaling()

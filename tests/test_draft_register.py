@@ -1,0 +1,65 @@
+"""Day 3 register regression checks on synthetic records."""
+from datetime import datetime, timedelta
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import sys
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from core.attendance import Lecture, Policy, Capture
+from core.history import History
+
+
+class DraftRegisterTests(unittest.TestCase):
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.history = History(Path(tmp.name) / "reports")
+
+    def draft(self, start="09:00"):
+        lecture = Lecture("Networks", ("a", "b"), Policy(), start, term="SE A")
+        for i, stamp in enumerate(("09:00", "09:10"), 1):
+            views = [Capture(stamp, [], b"fake image", camera, i) for camera in (1, 2)]
+            self.history.checkpoint(lecture, views, [])
+        return lecture.draft_id
+
+    def test_summary_does_not_decode_images(self):
+        key = self.draft()
+        from core.history import decode
+        with patch("core.history.decode", wraps=decode) as decoder:
+            row, = self.history.draft_summaries()
+            self.assertEqual(decoder.call_count, 2)
+        self.assertEqual(row["key"], key)
+        self.assertEqual((row["term"], row["size"], row["points"], row["views"], row["last"]),
+                         ("SE A", 2, 2, 4, "09:10"))
+        self.assertNotIn("roster", row)
+        self.assertNotIn("labels", row)
+
+    def test_unreadable_and_expired_drafts(self):
+        good, damaged, old = self.draft(), self.draft(), self.draft()
+        with self.history.connect() as db:
+            db.execute("UPDATE drafts SET header=? WHERE id=?", (b"damaged", damaged))
+            db.execute("UPDATE drafts SET created=? WHERE id=?",
+                       ((datetime.now()-timedelta(days=16)).isoformat(), old))
+        self.assertEqual({r["key"]:r["readable"] for r in self.history.draft_summaries()},
+                         {good:True, damaged:False})
+
+    def test_review_filter_before_pagination_and_stable_ties(self):
+        with self.history.connect() as db:
+            for i in range(32):
+                key = f"{i:02}"
+                db.execute("INSERT INTO lectures VALUES(?,?,?,?,?,?,?)",
+                           (key, "2026-12-10", "Networks", "10:00", "11:00", 6, "same"))
+                if i == 31:
+                    continue
+                db.execute("INSERT INTO observations VALUES(?,?,?,?,?)", (key,"a","A","Present",3))
+                if i % 2 == 0:
+                    db.execute("INSERT INTO observations VALUES(?,?,?,?,?)", (key,"b","B","Review",0))
+        first = self.history.find_lectures("net", True)
+        second = self.history.find_lectures("net", True, 12)
+        self.assertEqual(len(first), 13)
+        self.assertEqual(first[12], second[0])
+        self.assertEqual([r[-1] for r in first[:12]+second], [f"{i:02}" for i in range(30,-1,-2)])
+        self.assertTrue(all(r[4:7] == (1, 1, 0) for r in first+second))
+        self.assertEqual(self.history.find_lectures()[0][-1], "30")

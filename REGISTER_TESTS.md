@@ -175,3 +175,9 @@ The compact report tests cover overlapping cameras, unknown faces, a student vis
 ### Day 2 · Saved lecture navigation
 
 Run `scripts/check_saved_review.py` to test 200 synthetic roster entries and 12 camera views. The test checks direct navigation from a filtered roster, candidate navigation, delayed photo reads, clearing stale highlights and resetting the view when switching lectures. The overview and camera summaries must work without decoding individual face records.
+
+### Day 3 · Register and recovery
+
+Run `scripts/check_draft_review.py` to exercise the empty register, three interrupted lectures with the same subject, an unreadable header, a busy worker, a simulated write failure and a double submit. The check confirms that only the selected draft becomes a report. No student files, cameras or mail accounts are required.
+
+With 1,000 synthetic lectures and 200 observations each, the median first-page SQL query fell from 114.03 ms to 2.49 ms in five local runs. The Needs review query fell from 111.59 ms to 2.40 ms. These measurements cover the database operation only.

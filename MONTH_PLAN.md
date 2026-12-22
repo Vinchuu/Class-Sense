@@ -84,7 +84,7 @@ The first-load work now prepares Live capture and Enrollment in small steps whil
 |---|---|---|
 | 1 | Review the new register, enrollment, live view and reports with a teacher. Ask them to begin a lecture without coaching. | Time, hesitation points and a ranked list of three problems. Use temporary rosters. |
 | 2 | Simulate the lecture display and test hidden startup. | Six clock states, two aspect ratios, 35 layout checks and a two-camera rehearsal. |
-| 3 | Refine the register hierarchy and interrupted lecture recovery. Test empty, busy and multiple interrupted sessions. | A teacher opens the intended lecture and recovers the correct draft, even for repeated subjects. |
+| 3 | Simplify the register and add searchable draft recovery. | Automated checks cover repeated subjects, empty and busy states, a damaged draft, retry and double submission. See REGISTER_TESTS.md. |
 | 4 | Test enrollment with leading-zero rolls, repeated rolls across divisions and a mixed batch of good and bad photos. | A rejected photo has a specific explanation. Good photos survive. The teacher replaces one without starting over. |
 | 5 | Test importing 90, 100, 150 and 200 synthetic students. Improve search, division selection and pending registrations. | Correct totals and division / roll pairs after import, duplicate handling and restart. |
 | 6 | Test roster selection across two divisions. Add a clear current-roster summary if teachers miss the saved selection. | Teacher can switch sections without carrying unintended students into the next session. |

@@ -33,6 +33,9 @@ class History:
                     student TEXT, label TEXT, status TEXT, sightings INTEGER,
                     PRIMARY KEY(lecture,student));
                 CREATE INDEX IF NOT EXISTS by_day ON lectures(day);
+                CREATE INDEX IF NOT EXISTS register_order ON lectures(day DESC,start DESC,recorded DESC,id DESC);
+                CREATE INDEX IF NOT EXISTS pending_lectures ON observations(lecture)
+                    WHERE status IN ('Review','Not detected');
                 CREATE INDEX IF NOT EXISTS by_recorded ON lectures(recorded DESC);
                 CREATE TABLE IF NOT EXISTS lecture_terms(
                     session_id TEXT PRIMARY KEY REFERENCES lectures ON DELETE CASCADE, term TEXT NOT NULL);
@@ -86,6 +89,32 @@ class History:
             return db.execute("""SELECT id, created, COUNT(DISTINCT checkpoint)
                 FROM drafts JOIN draft_views ON draft=id WHERE created>=?
                 GROUP BY id ORDER BY created DESC""", (cutoff,)).fetchall()
+
+    def draft_summaries(self):
+        """Read protected headers and final timestamps without loading camera images."""
+        cutoff = (datetime.now() - timedelta(days=15)).isoformat()
+        with self.connect() as db:
+            rows = db.execute("""
+                SELECT id, created, header, COUNT(DISTINCT checkpoint), COUNT(*),
+                       (SELECT details FROM draft_views WHERE draft=id
+                        ORDER BY checkpoint DESC, camera LIMIT 1)
+                FROM drafts JOIN draft_views ON draft=id WHERE created>=?
+                GROUP BY id ORDER BY created DESC, id DESC""", (cutoff,)).fetchall()
+        summaries = []
+        for key, created, header, points, views, details in rows:
+            record = dict(key=key, created=created, points=points, views=views)
+            try:
+                data = json.loads(decode(header))
+                last = json.loads(decode(details))[0]
+                record.update(subject=data["subject"], term=data.get("term", ""),
+                              day=data["day"], start=data["start"], last=last,
+                              size=len(data["roster"]), readable=True)
+            except Exception:
+                # An unreadable draft must not block independent sessions.
+                record.update(subject="Unavailable", term="", day=created[:10],
+                              start=created[11:19], last="—", size=None, readable=False)
+            summaries.append(record)
+        return summaries
 
     def recover(self, key):
         with self.connect() as db:
@@ -205,15 +234,23 @@ class History:
 
     def find_lectures(self, query="", unresolved=False, offset=0):
         """Return one page and a lookahead row, with literal subject/date search."""
+        # Select only the requested lectures before counting their rosters.
+        # An interrupted or empty record must never consume a page slot.
+        condition = "AND status IN ('Review','Not detected')" if unresolved else ""
         with self.connect() as db:
-            return db.execute("""
-                SELECT day, start, subject || coalesce(' · ' || term,''), captures, SUM(status='Present'),
+            return db.execute(f"""
+                WITH page AS (
+                    SELECT id, day, start, subject || coalesce(' · ' || term,'') AS title, captures, recorded
+                    FROM lectures LEFT JOIN lecture_terms ON session_id=id
+                    WHERE (?='' OR instr(lower(subject || ' ' || day || ' ' || coalesce(term,'')), lower(?)) > 0)
+                    AND EXISTS (SELECT 1 FROM observations WHERE lecture=id {condition})
+                    ORDER BY day DESC, start DESC, recorded DESC, id DESC LIMIT 13 OFFSET ?
+                )
+                SELECT day, start, title, captures, SUM(status='Present'),
                        SUM(status='Review'), SUM(status='Not detected'), id
-                FROM lectures JOIN observations ON id=lecture LEFT JOIN lecture_terms ON session_id=id
-                WHERE instr(lower(subject || ' ' || day || ' ' || coalesce(term,'')), lower(?)) > 0
-                GROUP BY id HAVING ?=0 OR SUM(status IN ('Review','Not detected'))>0
-                ORDER BY day DESC, start DESC, recorded DESC, id DESC LIMIT 13 OFFSET ?
-                """, (query, int(unresolved), offset)).fetchall()
+                FROM page JOIN observations ON lecture=id
+                GROUP BY id ORDER BY day DESC, start DESC, recorded DESC, id DESC
+                """, (query, query, offset)).fetchall()
 
     def month(self, month):
         with self.connect() as db:

@@ -173,7 +173,7 @@ The local [OpenCV Zoo MobileFaceNet model](https://github.com/opencv/opencv_zoo/
 
 ## Recover an interrupted lecture
 
-After an interruption, reopen the application. On the dashboard, check the date, time and number of saved checkpoints and choose **Save report**. The recovered report is local only. Its end time is the last saved view. Check for missing observations before entering attendance. Recovery omits expression data and appearance suggestions.
+After an interruption, reopen the application. Open **Lectures → Review drafts**. Search by subject, term, date or time. Select a row and compare the start and last saved times, roster size, checkpoints and camera views before choosing **Save report**. The draft list hides student names and photos. If saving fails, the draft stays available for retry. An unreadable draft is disabled so other sessions remain accessible. The recovered report is local only. Its end time is the last saved view. Check for missing observations before entering attendance. Recovery omits expression data and appearance suggestions.
 
 An interruption before the first successful checkpoint, an in-progress camera view or a failed checkpoint write can leave missing evidence. If a recovery warning appears, finish the lecture and verify that the report saved before closing. Single photo uploads can be repeated from the original file.
 
