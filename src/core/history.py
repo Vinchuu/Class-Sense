@@ -232,25 +232,42 @@ class History:
                 JOIN observations ON id=lecture GROUP BY id ORDER BY recorded DESC""").fetchall()
             return today, rows if include_keys else [r[:-1] for r in rows]
 
-    def find_lectures(self, query="", unresolved=False, offset=0):
-        """Return one page and a lookahead row, with literal subject/date search."""
-        # Select only the requested lectures before counting their rosters.
-        # An interrupted or empty record must never consume a page slot.
-        condition = "AND status IN ('Review','Not detected')" if unresolved else ""
+    def find_lectures(self, query="", unresolved=False, offset=0, *, status=None, show_finish=False):
+        """Filter before paging. Keep the original tuple layout for existing callers."""
+        if status is None:
+            status = "Needs review" if unresolved else "All lectures"
+        filters = {
+            "All lectures": "",
+            "Needs review": "AND status IN ('Review','Not detected')",
+            "Review": "AND status='Review'",
+            "Not detected": "AND status='Not detected'",
+            "All present": "",
+        }
+        condition = filters[status]
+        complete = """AND NOT EXISTS (SELECT 1 FROM observations WHERE lecture=id
+                       AND status IN ('Review','Not detected'))""" if status == "All present" else ""
+        terms = query.casefold().split()
+        search = "matches_lecture(subject,term,day,start,finish,id) AND" if terms else ""
+        extra = "finish," if show_finish else ""
         with self.connect() as db:
+            if terms:
+                def matches(subject, term, day, start, finish, key):
+                    value = f"{subject} {term or ''} {day} {start} {finish} #{key[-6:]}".casefold()
+                    return all(term in value for term in terms)
+                db.create_function("matches_lecture", 6, matches)
             return db.execute(f"""
                 WITH page AS (
-                    SELECT id, day, start, subject || coalesce(' · ' || term,'') AS title, captures, recorded
+                    SELECT id, day, start, finish, subject || coalesce(' · ' || term,'') AS title, captures, recorded
                     FROM lectures LEFT JOIN lecture_terms ON session_id=id
-                    WHERE (?='' OR instr(lower(subject || ' ' || day || ' ' || coalesce(term,'')), lower(?)) > 0)
-                    AND EXISTS (SELECT 1 FROM observations WHERE lecture=id {condition})
+                    WHERE {search} EXISTS (SELECT 1 FROM observations WHERE lecture=id {condition})
+                    {complete}
                     ORDER BY day DESC, start DESC, recorded DESC, id DESC LIMIT 13 OFFSET ?
                 )
-                SELECT day, start, title, captures, SUM(status='Present'),
+                SELECT day, start, {extra} title, captures, SUM(status='Present'),
                        SUM(status='Review'), SUM(status='Not detected'), id
                 FROM page JOIN observations ON lecture=id
                 GROUP BY id ORDER BY day DESC, start DESC, recorded DESC, id DESC
-                """, (query, query, offset)).fetchall()
+                """, (offset,)).fetchall()
 
     def month(self, month):
         with self.connect() as db:

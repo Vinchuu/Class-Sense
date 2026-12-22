@@ -124,7 +124,8 @@ def note(parent, text):
 class Insights(ctk.CTkToplevel):
     pages = ["Overview", "Coverage", "Compare", "Timeline", "Camera health"]
 
-    def __init__(self, app, key=None):
+    def __init__(self, app, key=None, initial_status='All'):
+        self.initial_status = initial_status
         super().__init__(app)
         self.app = app
         self.title("ClassSense   /   Lecture analysis")
@@ -136,7 +137,8 @@ class Insights(ctk.CTkToplevel):
         top = ctk.CTkFrame(self, fg_color="transparent")
         top.pack(fill="x", padx=20, pady=(18, 10))
         ctk.CTkLabel(top, text="Lecture analysis", font=ctk.CTkFont(size=22, weight="bold")).pack(side="left")
-        names = [f"{day}   {start}   /   {subject}   ·   {i+1}" for i, (_,day,start,subject,_) in enumerate(self.sessions)]
+        names = [f"{day}   {start}   /   {subject}   ·   #{key_id[-6:]}   ·   {i+1}"
+                 for i, (key_id,day,start,subject,_) in enumerate(self.sessions)]
         if not names:
             note(self, "Complete a lecture to start exploring classroom observations.")
             return
@@ -366,7 +368,7 @@ class Insights(ctk.CTkToplevel):
     def overview(self):
         counts = Counter(r[3] for r in self.rows)
         count = self.app.history.view_count(self.key)
-        note(self.box, f"{len(self.rows)} roster entries   /   {self.points} checkpoints   /   {count} stored camera views")
+        note(self.box, f"#{self.key[-6:]}   /   {len(self.rows)} roster entries   /   {self.points} checkpoints   /   {count} stored camera views")
         for status, color in (("Present","#12826a"),("Review","#ce8426"),("Not detected","#597963")):
             note(self.box, f"{status}   {counts[status]}   ({counts[status]/max(1,len(self.rows)):.1%})")
             bar = ctk.CTkProgressBar(self.box, progress_color=color, fg_color="#E9EEE3", height=10)
@@ -388,12 +390,14 @@ class Insights(ctk.CTkToplevel):
             query, status = search.get().strip().casefold(), mode.get()
             t.delete(*t.get_children())
             for index, r in enumerate(self.rows):
-                if query in r[4].casefold() and status in ("All", r[3]):
+                if query in r[4].casefold() and (status in ("All", r[3]) or (status == "Needs review" and r[3] != "Present")):
                     t.insert("", "end", iid=str(index), values=(r[4], f"{r[5]} / {self.points}", r[3]))
 
         inspect_button = quiet(filters, "View evidence", inspect, height=36, state="disabled")
         inspect_button.pack(side="right")
-        mode = ctk.CTkOptionMenu(filters,values=["All","Present","Review","Not detected"],command=refresh)
+        mode = ctk.CTkOptionMenu(filters,values=["All","Needs review","Present","Review","Not detected"],command=refresh)
+        mode.set(self.initial_status)
+        self.initial_status = "All"
         mode.pack(side="right",padx=8)
         t.bind("<<TreeviewSelect>>", lambda event: inspect_button.configure(
             state="normal" if t.selection() else "disabled"))

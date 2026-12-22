@@ -6,6 +6,7 @@ from tempfile import TemporaryDirectory
 from time import monotonic, sleep
 from types import SimpleNamespace
 from unittest.mock import patch
+from tkinter import ttk
 import sys
 
 import customtkinter as ctk
@@ -90,6 +91,45 @@ def check(app, root, worker):
     assert {r[0] for r in history.unfinished()} == {keys[0], keys[2]}
     assert len(history.sessions()) == 1 and history.sessions()[0][2] == "10:00:00"
     assert len(list(history.reports.glob("*.docx"))) == 1
+    # Reuse the first visible card across a page change and a status search.
+    with history.connect() as db:
+        for i in range(27):
+            key = f"trial-{i:06}"
+            db.execute("INSERT INTO lectures VALUES(?,?,?,?,?,?,?)",
+                       (key, "2026-10-01", "Networks", "09:00", "10:00", 2, key))
+            db.execute("INSERT INTO observations VALUES(?,?,?,?,?)", (key, "A", "Alpha", "Present", 2))
+            status = "Not detected" if i % 2 else "Review"
+            db.execute("INSERT INTO observations VALUES(?,?,?,?,?)", (key, "B", "Beta", status, 0))
+    refresh()
+    def widgets(parent):
+        for child in parent.winfo_children():
+            yield child
+            yield from widgets(child)
+    def button(text):
+        return next(w for w in widgets(pane) if isinstance(w, ctk.CTkButton) and w.cget("text")==text)
+    search = next(w for w in widgets(pane) if isinstance(w, ctk.CTkEntry))
+    mode = next(w for w in widgets(pane) if isinstance(w, ctk.CTkOptionMenu))
+    first = next(w for w in widgets(pane) if hasattr(w, "update_lecture"))
+    search.insert(0, "09:00 networks")
+    mode.set("Not detected")
+    mode.cget("command")("Not detected")
+    app.update()
+    button("Older lectures").invoke()
+    app.update()
+    assert first.winfo_ismapped()
+    first.action()
+    app.update()
+    window = app.grab_current()
+    assert window.key == "trial-000001"
+    assert history.find_lectures("net #000001")[0][-1] == window.key
+    roster = next(w for w in widgets(window) if isinstance(w, ttk.Treeview))
+    assert len(roster.get_children()) == 1
+    assert roster.item(roster.get_children()[0], "values")[0] == "Beta"
+    window.destroy()
+    button("Reset").invoke()
+    app.update()
+    assert not search.get() and mode.get() == "All lectures"
+    print("Register paging, combined search, correct lecture and filtered roster passed")
     print("Empty register, duplicate subjects, damaged draft, retry and single export passed")
 
 

@@ -63,3 +63,21 @@ class DraftRegisterTests(unittest.TestCase):
         self.assertEqual([r[-1] for r in first[:12]+second], [f"{i:02}" for i in range(30,-1,-2)])
         self.assertTrue(all(r[4:7] == (1, 1, 0) for r in first+second))
         self.assertEqual(self.history.find_lectures()[0][-1], "30")
+
+    def test_combined_search_and_status_filters(self):
+        with self.history.connect() as db:
+            for i, status in enumerate(("Present", "Review", "Not detected")):
+                key = str(i)
+                db.execute("INSERT INTO lectures VALUES(?,?,?,?,?,?,?)",
+                           (key, "2026-10-01", "DBMS", "09:00:10", "10:00:10", 6, "same"))
+                db.execute("INSERT INTO lecture_terms VALUES(?,?)", (key, "S2"))
+                db.execute("INSERT INTO observations VALUES(?,?,?,?,?)", (key, "A", "One", "Present", 4))
+                db.execute("INSERT INTO observations VALUES(?,?,?,?,?)", (key, "B", "Two", status, 0))
+        for i, status in enumerate(("All present", "Review", "Not detected")):
+            rows = self.history.find_lectures("s2 09:00 dbMS 2026-10", status=status, show_finish=True)
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0][-1], str(i))
+            self.assertEqual(rows[0][2], "10:00:10")
+        self.assertEqual(len(self.history.find_lectures("10:00", status="Needs review")), 2)
+        self.assertFalse(self.history.find_lectures("DBMS 11:00"))
+        self.assertFalse(self.history.find_lectures("% _"))

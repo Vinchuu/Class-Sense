@@ -42,7 +42,7 @@ class DashboardTab:
         tab.run_job(export, complete, failed)
 
     def render(self, container):
-        rows = self.app.history.find_lectures()
+        rows = self.app.history.find_lectures(show_finish=True)
         page = ctk.CTkFrame(container, fg_color="transparent")
         page.pack(fill="both", expand=True, padx=32, pady=(26,18))
         header = ctk.CTkFrame(page, fg_color="transparent")
@@ -70,45 +70,78 @@ class DashboardTab:
             return
         tools = ctk.CTkFrame(page, fg_color="transparent")
         tools.pack(fill="x", pady=(0, 4))
-        search = ctk.CTkEntry(tools, placeholder_text="Search subject or date (YYYY-MM-DD)", height=40)
+        search = ctk.CTkEntry(tools, placeholder_text="Subject, term, date, time or #ref", height=40)
         search.pack(side="left", fill="x", expand=True, padx=(0, 16))
-        selection = ctk.CTkSegmentedButton(tools, values=["All lectures", "Needs review"],
-                                            height=40, font=font(14, True))
+        selection = ctk.CTkOptionMenu(tools, values=["All lectures", "Needs review", "Review",
+                                                    "Not detected", "All present"],
+                                      height=40, width=158, font=font(14, True))
         selection.pack(side="right")
         selection.set("All lectures")
+        clear = quiet(tools, "Reset", lambda: reset(), height=40, width=80)
+        clear.pack(side="right", padx=(0, 10))
         ledger = ctk.CTkScrollableFrame(page, fg_color="#FFFEF9", corner_radius=0)
         ledger.pack(fill="both", expand=True)
         pending = None
+        cards, dates = [], []
+        transient = []
+        last = layout = None
 
         def refresh(offset=0, records=None):
-            nonlocal pending
+            nonlocal pending, last, layout
             if pending:
                 search.after_cancel(pending)
                 pending = None
+            query, status = search.get().strip(), selection.get()
+            state = (query.casefold(), status, offset)
+            if last == state:
+                return
+            last = state
             if records is None:
-                records = self.app.history.find_lectures(search.get().strip(), selection.get()=="Needs review", offset)
-            for widget in ledger.winfo_children():
+                records = self.app.history.find_lectures(query, offset=offset, status=status, show_finish=True)
+            for widget in transient:
                 widget.destroy()
+            transient.clear()
+            days = tuple(record[0] for record in records[:12])
+            rearrange = days != layout
+            if rearrange:
+                for widget in cards + dates:
+                    widget.pack_forget()
+                layout = days
             ledger._parent_canvas.yview_moveto(0)
             if not records:
-                ctk.CTkLabel(ledger, text="No matching lectures", font=font(17, True)).pack(pady=(70, 4))
-                ctk.CTkLabel(ledger, text="Try another subject or date, or select All lectures.",
-                             text_color=MUTED).pack()
+                empty = ctk.CTkLabel(ledger, text="No matching lectures. Try Reset to see all lectures.",
+                                     font=font(15, True), text_color=MUTED)
+                empty.pack(pady=60)
+                transient.append(empty)
             previous = None
-            for day, start, subject, points, yes, check, unseen, key in records[:12]:
-                if previous != day:
+            group = 0
+            for i, (day, start, finish, subject, points, yes, check, unseen, key) in enumerate(records[:12]):
+                if rearrange and previous != day:
                     date = datetime.fromisoformat(day)
                     age = (datetime.now().date() - date.date()).days
                     caption = {0:"Today", 1:"Yesterday"}.get(age, date.strftime("%A"))
                     stamp = date.strftime("%d %b" if date.year==datetime.now().year else "%d %b %Y")
-                    ctk.CTkLabel(ledger, text=f"{caption}   ·   {stamp}", font=font(13, True),
-                                 text_color=MUTED).pack(anchor="w", padx=9, pady=(15, 3))
+                    if group == len(dates):
+                        dates.append(ctk.CTkLabel(ledger, text="", font=font(13, True), text_color=MUTED))
+                    dates[group].configure(text=f"{caption}   ·   {stamp}")
+                    dates[group].pack(anchor="w", padx=9, pady=(15, 3))
+                    group += 1
                     previous = day
-                detail = f"{start[:5]}   ·   {points} checkpoint" + ("s" if points!=1 else "")
-                self.item(ledger, subject, detail, lambda k=key:self.open_analysis(k),
-                          counts=(yes, check+unseen))
+                span = f"{start} – {finish}" if finish else start
+                detail = f"{span}   ·   {points} checkpoint" + ("s" if points != 1 else "")
+                detail += f"   ·   #{key[-6:]}"
+                mode = status if status in ("Needs review", "Review", "Not detected") else "All"
+                action = lambda k=key, m=mode: self.open_analysis(k, m)
+                if i == len(cards):
+                    cards.append(self.item(ledger, subject, detail, action, counts=(yes, check+unseen)))
+                else:
+                    row = cards[i]
+                    row.update_lecture(subject, detail, action, (yes, check+unseen))
+                    if rearrange:
+                        row.pack(fill="x", pady=2)
             if offset or len(records)>12:
                 pager = ctk.CTkFrame(ledger, fg_color="transparent")
+                transient.append(pager)
                 pager.pack(fill="x", pady=12)
                 if offset:
                     quiet(pager, "Newer lectures", lambda:refresh(offset-12), height=38).pack(side="left")
@@ -119,52 +152,74 @@ class DashboardTab:
             nonlocal pending
             if pending:
                 search.after_cancel(pending)
-            pending = search.after(175, refresh)
+            pending = search.after(140, refresh)
+
+        def reset():
+            search.delete(0, "end")
+            selection.set("All lectures")
+            refresh()
 
         search.bind("<KeyRelease>", changed)
-        selection.configure(command=changed)
+        selection.configure(command=lambda value: refresh())
         refresh(records=rows)
 
     def open_drafts(self):
         from tabs.draft_review import DraftReview
         DraftReview(self)
 
-    def open_analysis(self, key=None):
-        Insights(self.app, key)
+    def open_analysis(self, key=None, status='All'):
+        Insights(self.app, key, status)
 
     def item(self, parent, title, detail, command, glyph=None, counts=None):
         bg = "white" if counts else "#F2F3EB"
         row = ctk.CTkFrame(parent, fg_color=bg, corner_radius=16, cursor="hand2")
         row.pack(fill="x", pady=2 if counts else 5)
         row.columnconfigure(1, weight=1)
-        initials = (title[:2] if len(title.split()) == 1 else "".join(w[0] for w in title.split()[:2])).upper()
-        icon = ctk.CTkLabel(row, text=glyph or initials, width=42, height=42, corner_radius=14,
+        icon = ctk.CTkLabel(row, text=glyph or "", width=42, height=42, corner_radius=14,
                             text_color=ACCENT, fg_color=WASH if counts else "white",
                             font=font(19, family="Segoe MDL2 Assets") if glyph else font(15, True))
         icon.grid(row=0, column=0, rowspan=2, padx=(10, 14), pady=10)
-        ctk.CTkLabel(row, text=title, font=font(16, True), height=23, anchor="w", justify="left",
-                     wraplength=245 if counts else 400).grid(row=0, column=1, sticky="sw", pady=(9,0))
-        ctk.CTkLabel(row, text=detail, text_color=MUTED, font=font(13), height=21,
-                     anchor="w").grid(row=1, column=1, sticky="nw", pady=(0,9))
+        name = ctk.CTkLabel(row, text=title, font=font(16, True), height=23, anchor="w", justify="left",
+                            wraplength=245 if counts else 400)
+        name.grid(row=0, column=1, sticky="sw", pady=(9,0))
+        times = ctk.CTkLabel(row, text=detail, text_color=MUTED, font=font(13), height=21, anchor="w",
+                             justify="left", wraplength=305 if counts else 400)
+        times.grid(row=1, column=1, sticky="nw", pady=(0,9))
+        row.action = command
         if counts:
-            present, unresolved = counts
-            ctk.CTkLabel(row, text=f"{present} / {present+unresolved} present",
-                         font=font(14)).grid(row=0, column=2, rowspan=2, padx=12)
-            ctk.CTkLabel(row, text=f"{unresolved} to review" if unresolved else "All present",
-                         font=font(13, True), width=105, height=29, corner_radius=14,
-                         text_color=RUST if unresolved else "#207354",
-                         fg_color="#FFF3DE" if unresolved else "#E5F6EE").grid(row=0, column=3, rowspan=2)
+            total = ctk.CTkLabel(row, text="", font=font(14))
+            total.grid(row=0, column=2, rowspan=2, padx=12)
+            badge = ctk.CTkLabel(row, text="", font=font(13, True), width=105, height=29, corner_radius=14)
+            badge.grid(row=0, column=3, rowspan=2)
+
+            def update(title, detail, command, counts):
+                row.action = command
+                present, unresolved = counts
+                words = title.split()
+                initials = title[:2] if len(words) < 2 else "".join(w[0] for w in words[:2])
+                for widget, text in ((icon, initials.upper()), (name, title), (times, detail),
+                                     (total, f"{present} / {present+unresolved} present")):
+                    if widget.cget("text") != text:
+                        widget.configure(text=text)
+                label = f"{unresolved} to review" if unresolved else "All present"
+                if badge.cget("text") != label:
+                    badge.configure(text=label, text_color=RUST if unresolved else "#207354",
+                                    fg_color="#FFF3DE" if unresolved else "#E5F6EE")
+            row.update_lecture = update
+            update(title, detail, command, counts)
         ctk.CTkLabel(row, text="\ue76c", font=font(12, family="Segoe MDL2 Assets"),
                      text_color=MUTED).grid(row=0, column=4, rowspan=2, padx=16)
         row._canvas.configure(takefocus=1)
-        row._canvas.bind("<Return>", lambda e:command())
+        row._canvas.bind("<Return>", lambda e:row.action())
         row._canvas.bind("<FocusIn>", lambda e:row.configure(fg_color=WASH))
         row._canvas.bind("<FocusOut>", lambda e:row.configure(fg_color=bg))
         for widget in [row, *row.winfo_children()]:
             widget.configure(cursor="hand2")
             widget.bind("<Enter>", lambda e:row.configure(fg_color="#E6EEE2"))
             widget.bind("<Leave>", lambda e:row.configure(fg_color=bg))
-            widget.bind("<Button-1>", lambda e:command())
+            widget.bind("<Button-1>", lambda e:row.action())
+
+        return row
 
     def first_lecture(self, page, enrolled):
         pane = ctk.CTkFrame(page, fg_color="transparent", width=555, height=390)

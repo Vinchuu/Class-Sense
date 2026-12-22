@@ -171,6 +171,12 @@ The local [OpenCV Zoo MobileFaceNet model](https://github.com/opencv/opencv_zoo/
 - Student names, identifiers, attendance history and exported documents are readable by anyone with access to those files. The application currently has no individual faculty sign-in. Use a dedicated Windows account.
 - Live Capture saves completed checkpoints in the same SQLite database. Windows DPAPI protects the draft roster, detections and JPEGs. Successful report storage clears the draft. Unfinished drafts expire 15 days after their first save. Run one copy per data folder under the same Windows account.
 
+## Find a saved lecture
+
+Search by subject, term, ISO date or time. Combine words in any order, for example `S2 DBMS 09:00 2026-10`. Both start and end times are searchable. Each card also shows a short reference such as #123456 from the last six characters of its report filename before the extension. Combine this with the date or subject if two references match. The register displays 12 lectures per page and shows the time range on each card.
+
+**Needs review** includes both **Review** and **Not detected**. Choose either status separately to narrow the list. Opening a lecture carries the review filter into its roster. **All present** finds lectures where every student was marked present. **Reset** clears the search and returns to the newest page.
+
 ## Recover an interrupted lecture
 
 After an interruption, reopen the application. Open **Lectures → Review drafts**. Search by subject, term, date or time. Select a row and compare the start and last saved times, roster size, checkpoints and camera views before choosing **Save report**. The draft list hides student names and photos. If saving fails, the draft stays available for retry. An unreadable draft is disabled so other sessions remain accessible. The recovered report is local only. Its end time is the last saved view. Check for missing observations before entering attendance. Recovery omits expression data and appearance suggestions.

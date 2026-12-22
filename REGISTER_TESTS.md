@@ -181,3 +181,7 @@ Run `scripts/check_saved_review.py` to test 200 synthetic roster entries and 12 
 Run `scripts/check_draft_review.py` to exercise the empty register, three interrupted lectures with the same subject, an unreadable header, a busy worker, a simulated write failure and a double submit. The check confirms that only the selected draft becomes a report. No student files, cameras or mail accounts are required.
 
 With 1,000 synthetic lectures and 200 observations each, the median first-page SQL query fell from 114.03 ms to 2.49 ms in five local runs. The Needs review query fell from 111.59 ms to 2.40 ms. These measurements cover the database operation only.
+
+### Day 3 · Register navigation
+
+The draft review rehearsal also creates 27 saved lectures with repeated subjects and times. It checks the second page of a filtered register, opens the reused card, verifies the exact lecture ID and visible student, then resets the filters. The unit tests cover literal search, combined time and term queries and status counts across the whole roster.
