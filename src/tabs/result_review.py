@@ -24,7 +24,7 @@ def photo_index(lecture):
 
 
 def preview_image(view, number):
-    with Image.open(BytesIO(view.image)) as original:
+    with Image.open(BytesIO(view.image_bytes())) as original:
         if number is None:
             return original.convert("RGB")
         x, y, right, bottom = view.detections[number-1].box

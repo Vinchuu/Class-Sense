@@ -43,6 +43,42 @@ class OptimizationTests(unittest.TestCase):
             self.assertEqual(db.candidates(probes, roster),
                              [row[:2] for row in db.rank_batch(probes, roster)])
 
+    def test_long_lecture_releases_only_committed_photos_and_preserves_review(self):
+        originals = []
+        for point in range(1, 31):
+            pair = [self.view(point, 1), self.view(point, 2)]
+            for view in pair:
+                view.image = self.photo + bytes((point, view.camera))
+                originals.append(view.image)
+            self.history.checkpoint(self.lecture, pair, [], release_images=True)
+            self.lecture.captures.extend(pair)
+        self.assertTrue(all(v.image is None for v in self.lecture.captures))
+        self.assertEqual(self.lecture.captures[13].image_bytes(), originals[13])
+        before = self.lecture.results()
+        with patch("report_generator.REPORTS_DIR", self.folder):
+            ReportGenerator().lecture_report(self.lecture, "10:00")
+        self.assertLessEqual(sum(v.image is not None for v in self.lecture.captures), 3)
+        self.assertEqual([v.image_bytes() for v in self.lecture.captures], originals)
+        self.assertEqual(self.lecture.results(), before)
+        self.assertFalse(self.history.unfinished())
+
+    def test_checkpoint_failure_keeps_photo_and_missing_source_rolls_back(self):
+        import sqlite3
+        view = self.view(1)
+        self.history.checkpoint(self.lecture, [view], [], release_images=True)
+        duplicate = self.view(1)
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.history.checkpoint(self.lecture, [duplicate], [], release_images=True)
+        self.assertEqual(duplicate.image, self.photo)
+        self.lecture.captures.append(view)
+        with self.history.connect() as db:
+            db.execute("DELETE FROM draft_views")
+        with self.assertRaises(ValueError):
+            self.history.save("missing", self.lecture, "10:00", datetime.now(), {})
+        self.assertFalse(self.history.sessions())
+        with self.assertRaises(ValueError):
+            view.image_bytes()
+
     def test_checkpoint_roundtrip_and_replay(self):
         self.history.checkpoint(self.lecture, [self.view(1), self.view(1, 2)], [])
         self.history.checkpoint(self.lecture, [self.view(2)], [2])

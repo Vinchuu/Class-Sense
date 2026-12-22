@@ -7,6 +7,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 import csv
 from math import isfinite
+from typing import Callable
 
 
 @dataclass(frozen=True)
@@ -93,10 +94,21 @@ class Detection:
 class Capture:
     time: str
     detections: list[Detection]
-    image: bytes
+    image: bytes | None
     camera: int = 1
     checkpoint: int = 0
     metrics: dict = field(default_factory=dict)
+    image_reader: Callable[[], bytes] | None = field(default=None, repr=False, compare=False)
+
+    def image_bytes(self):
+        if self.image is not None:
+            return self.image
+        if self.image_reader is None:
+            raise ValueError("Photo unavailable.")
+        try:
+            return self.image_reader()
+        except Exception as exc:
+            raise ValueError("Could not read the saved photo.") from exc
 
 
 @dataclass

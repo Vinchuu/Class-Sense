@@ -155,6 +155,8 @@ class ReportGenerator:
             detail_line.add_run("      ")
             internal_link(detail_line, "Back to roster", "Roster")
             picture_paragraph = doc.add_paragraph()
+            # Keep only these selected photos available after the draft is retired.
+            capture.image = capture.image_bytes()
             picture = picture_paragraph.add_run().add_picture(BytesIO(capture.image), width=Inches(6))
             if picture.height > Inches(6):
                 picture.width = round(picture.width * Inches(6) / picture.height)

@@ -201,3 +201,7 @@ The saved review rehearsal reopens an analysis window against a fresh history co
 ### Day 3 camera comparison and roster search
 
 Run `scripts/check_saved_review.py`. With 200 fictional students, verify that an unchanged search skips the roster refresh, a broader search keeps the selection and a conflicting search clears it. Check that 12 matching views span six checkpoints, switching angles preserves the student, and missing or single-camera evidence cannot jump to a different checkpoint.
+
+### Day 3 recognition, coverage and memory checks
+
+Run the unit tests in test_optimization, test_compact_report and test_analysis. These cover stable top-two ranking, quality ties, recurring low-quality grid regions, failed writes and a 60-view lecture with post-export retrieval. Run scripts/check_saved_review.py and scripts/check_result_review.py for the evidence windows. These software checks do not measure classroom recognition accuracy.

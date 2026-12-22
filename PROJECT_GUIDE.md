@@ -297,3 +297,11 @@ In Timeline, choose **Other camera** to check the same student at the same check
 Candidate views count images. Checkpoints count distinct capture times with a candidate. Two angles at the same checkpoint can contribute two candidate views but only one checkpoint. These counts help locate evidence and do not change the attendance decision.
 
 In Overview, narrowing or widening a search keeps the selected student if they still match. When the student drops out of the results, select a visible student before opening evidence.
+
+### Day 3 recognition and evidence checks
+
+- **Candidate ranking.** The recognition policy needs only the best two students. For finite scores, ClassSense finds them directly and preserves the original order for ties. This changes ranking work only. The neural network and thresholds are unchanged.
+- **Report photos.** For lectures with more than three views, new student coverage still takes priority. Ties favor fewer presentation flags and camera warnings, then higher estimated stability and image detail. The report still includes at most three photos.
+- **Coverage.** Each camera has its own grid. A red cell means fewer than half of detected faces passed quality checks at three or more checkpoints and at a majority of checkpoints with detections in that cell. This is a prompt to inspect the camera. Empty seats and completely invisible areas cannot be distinguished from these measurements.
+- **Review.** Related faces and Timeline explain the stored decision. A close pair of candidates, a duplicate identity in one view and a below-threshold match have different explanations. A missing detection cannot establish absence.
+- **Long lectures.** Successful live checkpoints release their JPEGs from memory after the protected recovery transaction commits. The report keeps its selected images available for immediate review. Other photos are loaded on demand from protected local history. Uncommitted photos stay in memory for export. Detection metadata and eligible samples still grow with the lecture.

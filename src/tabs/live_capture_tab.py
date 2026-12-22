@@ -737,7 +737,7 @@ class LiveCaptureTab:
                 captures[0].metrics["repeated_cameras"] = repeated
             if captures and save_draft:
                 try:
-                    self.app.history.checkpoint(lecture, captures, missing)
+                    self.app.history.checkpoint(lecture, captures, missing, release_images=True)
                 except Exception:
                     logger.exception("Recovery checkpoint failed")
                     saved = False
@@ -1005,8 +1005,14 @@ class LiveCaptureTab:
         def display():
             name, face, capture = items[-1]
             title.configure(text=f"{lecture.label(name)}   |   {capture.time}")
-            original = Image.open(BytesIO(engine.registry.reference(name)))
-            recent = Image.open(BytesIO(capture.image)).crop(face.box)
+            try:
+                original = Image.open(BytesIO(engine.registry.reference(name)))
+                recent = Image.open(BytesIO(capture.image_bytes())).crop(face.box)
+            except (ValueError, OSError):
+                window.destroy()
+                parent.grab_set()
+                messagebox.showerror("Appearance review", "Photo unavailable. No update approved.", parent=parent)
+                return
             for panel, picture in zip(panels, (original, recent)):
                 picture.thumbnail((270, 270))
                 panel.configure(image=ctk.CTkImage(picture, size=picture.size))

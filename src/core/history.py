@@ -3,6 +3,7 @@ from contextlib import closing, contextmanager
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from io import BytesIO
+from functools import partial
 from PIL import Image
 import sqlite3
 import json
@@ -71,22 +72,36 @@ class History:
             with db:
                 yield db
 
-    def checkpoint(self, lecture, captures, missing):
+    def draft_photo(self, draft, point, camera):
+        with self.connect() as db:
+            row = db.execute("SELECT image FROM draft_views WHERE draft=? AND checkpoint=? AND camera=?",
+                             (draft, point, camera)).fetchone()
+        if not row:
+            raise ValueError("Saved checkpoint photo missing.")
+        return decode(row[0])
+
+    def checkpoint(self, lecture, captures, missing, *, release_images=False):
         """Commit all views together. Exclude adaptive vectors and expression data."""
         header = dict(subject=lecture.subject, term=lecture.term, roster=lecture.roster, day=lecture.day,
                       start=lecture.start, policy=asdict(lecture.policy),
                       labels={key: lecture.label(key) for key in lecture.roster})
+        captures = tuple(captures)
         rows = []
         for view in captures:
             faces = [(f.box, f.student, float(f.score), f.decision, f.spoof, f.original_score, f.stability) for f in view.detections]
             details = protected_json([view.time, faces, missing, view.metrics])
-            rows.append((lecture.draft_id, view.checkpoint, view.camera, details, protect(view.image)))
+            rows.append((lecture.draft_id, view.checkpoint, view.camera, details, protect(view.image_bytes())))
         if not rows:
             return
         with self.connect() as db:
             db.execute("INSERT OR IGNORE INTO drafts VALUES(?,?,?)",
                        (lecture.draft_id, datetime.now().isoformat(), protected_json(header)))
             db.executemany("INSERT INTO draft_views VALUES(?,?,?,?,?)", rows)
+        # A failed commit must leave every JPEG in memory for the report.
+        if release_images:
+            for view in captures:
+                view.image_reader = partial(self.draft_photo, lecture.draft_id, view.checkpoint, view.camera)
+                view.image = None
 
     def unfinished_count(self):
         """Only check for the first saved view of each draft on the dashboard."""
@@ -195,7 +210,6 @@ class History:
                 if count != len(lecture.captures):
                     raise ValueError("Saved checkpoints changed. Reopen the dashboard.")
             created = db.execute("SELECT created FROM drafts WHERE id=?", (lecture.draft_id,)).fetchone()
-            db.execute("DELETE FROM drafts WHERE id=?", (lecture.draft_id,))
             db.execute("INSERT INTO lectures VALUES(?,?,?,?,?,?,?)",
                        (key, lecture.day, lecture.subject, lecture.start, end,
                         len(lecture.checkpoints()), created[0] if created else now.isoformat()))
@@ -217,7 +231,22 @@ class History:
                             json.dumps(metrics), protected_json(details)))
 
                 if report_photos is not None and pos not in report_photos:
-                    db.execute("INSERT INTO local_photos VALUES(?,?,?)", (key, pos, protect(view.image)))
+                    if view.image is None:
+                        # Transfer the existing protected blob without decoding it into Python.
+                        moved = db.execute("""INSERT INTO local_photos
+                            SELECT ?, ?, image FROM draft_views
+                            WHERE draft=? AND checkpoint=? AND camera=?""",
+                            (key, pos, lecture.draft_id, view.checkpoint, view.camera))
+                        if moved.rowcount != 1:
+                            raise ValueError("A saved checkpoint photo is missing.")
+                    else:
+                        db.execute("INSERT INTO local_photos VALUES(?,?,?)", (key, pos, protect(view.image)))
+                elif view.image is None:
+                    # Only report photos need to stay resident for the immediate review.
+                    view.image = view.image_bytes()
+            db.execute("DELETE FROM drafts WHERE id=?", (lecture.draft_id,))
+        for pos, view in enumerate(lecture.captures, 1):
+            view.image_reader = partial(self.local_photo, key, pos) if view.image is None else None
 
     def local_photo(self, key, position):
         cutoff = (datetime.now() - timedelta(days=15)).isoformat()
