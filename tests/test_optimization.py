@@ -79,6 +79,29 @@ class OptimizationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             view.image_bytes()
 
+    def test_time_confirmation_survives_recovery_and_respects_cameras(self):
+        lecture = self.lecture
+        lecture.strict_timing = True
+        for point, camera, elapsed, decision in [(1,1,0,"strong"),(1,2,0,"strong"),(2,1,59,"probable")]:
+            v = self.view(point, camera)
+            v.metrics["elapsed_s"] = elapsed
+            v.detections[0].decision = decision
+            lecture.captures.append(v)
+        self.assertEqual(lecture.results()["A"], "Review")
+        lecture.captures[-1].metrics["elapsed_s"] = 60
+        self.assertEqual(lecture.results()["A"], "Present")
+        lecture.captures[-1].detections[0].decision = "adaptive"
+        self.assertEqual(lecture.results(False)["A"], "Review")
+        self.history.checkpoint(lecture, lecture.captures, [])
+        restored = self.history.recover(lecture.draft_id)
+        self.assertTrue(restored.strict_timing)
+        self.assertEqual(restored.results()["A"], "Present")
+        for v in lecture.captures:
+            v.detections[0].decision = "probable"
+        self.assertEqual(lecture.results()["A"], "Review")
+        lecture.strict_timing = False
+        self.assertEqual(lecture.results()["A"], "Present")
+
     def test_checkpoint_roundtrip_and_replay(self):
         self.history.checkpoint(self.lecture, [self.view(1), self.view(1, 2)], [])
         self.history.checkpoint(self.lecture, [self.view(2)], [2])

@@ -82,6 +82,8 @@ class ReportGenerator:
                               "Check for missing observations before recording attendance.")
         summary = "   ".join(f"{label}: {list(results.values()).count(label)}"
                              for label in ("Present", "Review", "Not detected"))
+        if lecture.strict_timing:
+            summary += "   |   Requires a strong match and another match at least 60 seconds apart."
         doc.add_paragraph(summary)
         doc.add_paragraph(f"{len(photos)} of {len(lecture.captures)} photos included   |   "
                           f"{len(set().union(*matches))} distinct roster matches in these photos. "

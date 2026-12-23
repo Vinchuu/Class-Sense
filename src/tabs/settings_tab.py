@@ -160,6 +160,10 @@ class SettingsTab:
         if self.app.settings_manager.get("retry_mirror"):
             self.retry_mirror.select()
         self.retry_mirror.pack(anchor="w", padx=20, pady=6)
+        self.strict_timing = ctk.CTkCheckBox(gen_card, text="Live lectures require a strong match and another match at least 60 seconds apart")
+        if self.app.settings_manager.get("strict_timing"):
+            self.strict_timing.select()
+        self.strict_timing.pack(anchor="w", padx=20, pady=6)
         ctk.CTkLabel(gen_card, text="Adds processing time. A retry still needs another checkpoint for attendance.",
                      wraplength=470, justify="left").pack(anchor="w", padx=20, pady=(0,8))
 
@@ -336,7 +340,8 @@ class SettingsTab:
                 recognition_policy=asdict(policy), email_enabled=self.email_checkbox.get() == 1,
                 start_hidden=bool(self.start_hidden.get()),
                 analysis_interval=analysis, duration=duration, sources=sources, zones=zones,
-                mode=self.mode.get(), retry_mirror=bool(self.retry_mirror.get()))
+                mode=self.mode.get(), strict_timing=bool(self.strict_timing.get()),
+                retry_mirror=bool(self.retry_mirror.get()))
             sender = self.email_entry.get().strip()
             password = self.pass_entry.get().strip()
             if values["email_enabled"] and (not password or not re.fullmatch(r"[^@\s,;]+@[^@\s,;]+", sender)):

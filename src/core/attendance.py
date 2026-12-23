@@ -140,6 +140,7 @@ class Lecture:
     term: str = ""
 
     stopped_s: int | None = None
+    strict_timing: bool = False
 
     def checkpoints(self):
         groups = {}
@@ -156,13 +157,34 @@ class Lecture:
         if len(set(self.roster)) != len(self.roster):
             raise ValueError("The lecture roster contains duplicate students.")
 
+    def confirmed_over_time(self, adaptive):
+        """A strong observation and another accepted point at least a minute apart."""
+        accepted = {"strong", "probable"}
+        if adaptive:
+            accepted.add("adaptive")
+        times, anchors = {}, {}
+        for group in self.checkpoints().values():
+            elapsed = group[0].metrics.get("elapsed_s")
+            if not isinstance(elapsed, (int, float)) or not isfinite(elapsed) or elapsed < 0:
+                continue
+            for view in group:
+                for face in view.detections:
+                    if face.decision in accepted and face.student:
+                        times.setdefault(face.student, set()).add(elapsed)
+                        if face.decision == "strong":
+                            anchors.setdefault(face.student, set()).add(elapsed)
+        return {key for key, strong in anchors.items()
+                if max(times[key])-min(strong) >= 60 or max(strong)-min(times[key]) >= 60}
+
     def results(self, adaptive=True):
         counts = self.counts(adaptive)
         faces = [face for capture in self.captures for face in capture.detections if face.student]
         strong = {face.student for face in faces if face.decision == "strong"}
         seen = {face.student for face in faces}
+        confirmed = self.confirmed_over_time(adaptive) if self.strict_timing else (
+            strong | {key for key, count in counts.items() if count >= 2})
         return {
-            name: "Present" if name in strong or counts[name] >= 2
+            name: "Present" if name in confirmed
             else "Review" if name in seen else "Not detected"
             for name in self.roster
         }

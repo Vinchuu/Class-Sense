@@ -251,6 +251,8 @@ class Insights(ctk.CTkToplevel):
         from core.performance import LIGHT
         from core.analysis import resource_advice
         note(self.box, resource_advice(self.views, LIGHT))
+        if any(v.get("strict_timing") for v in self.views):
+            note(self.box, "This lecture required a strong match and another match at least 60 seconds apart.")
         note(self.box, "SCRFD detection and ArcFace processing   /   Median milliseconds per image")
         timings = list(model_timings(self.views))
         if timings:
