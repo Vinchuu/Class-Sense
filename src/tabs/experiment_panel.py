@@ -33,14 +33,23 @@ class ExperimentPanel(ctk.CTkToplevel):
         self.open = quiet(top, "Results folder", self.reveal, height=40, state="disabled")
         self.open.pack(side="right", padx=8)
         note(box, "Synthetic trials only. Each row uses the same sessions. These figures do not measure classroom accuracy.")
-        self.status = note(box, "")
+        selector = ctk.CTkFrame(box, fg_color="transparent")
+        selector.pack(fill="x")
+        self.mode = ctk.CTkSegmentedButton(selector, values=["Decision rules", "Returning visitors"],
+                                            command=self.show_rows, height=34)
+        self.mode.set("Decision rules")
+        self.mode.pack(side="left")
+        self.status = ctk.CTkLabel(selector, text="", anchor="w")
+        self.status.pack(side="left", padx=12, fill="x", expand=True)
+        self.tables = {}
         footer = ctk.CTkFrame(box, fg_color="transparent")
         footer.pack(side="bottom",fill="x")
         self.summary = table(box, [("Points",55), ("References",110), ("Rule",85), ("F1",65),
                                    ("False marks",94), ("Missed¹",78), ("Review",74)], height=9)
         note(footer, "¹ Missed includes scripted present students still awaiting review. Review counts all pending cases.")
-        note(footer, "Separated requires a strong match and another qualifying point at least a minute apart. Wrong updates swaps one in five recent samples.")
+        self.caption = note(footer, "Paired requires two matches a minute apart. Separated also requires a strong match.")
         note(footer, "Open report.html in the results folder for confusion matrices and masked retry tests.")
+        self.mode.configure(state="disabled")
         self.refresh()
         if getattr(parent, "experiment_job", None) is not None:
             self.poll()
@@ -68,12 +77,44 @@ class ExperimentPanel(ctk.CTkToplevel):
             except (OSError, KeyError, TypeError, ValueError, csv.Error):
                 continue
             self.folder = directory
-            self.summary.delete(*self.summary.get_children())
-            for row in values:
-                self.summary.insert("", "end", values=row)
-            self.status.configure(text=f"{total:,} student sessions per row   /   {directory.name}")
+            self.tables = {"Decision rules": (total, values)}
+            try:
+                with (directory/"validation.csv").open(encoding="utf-8-sig", newline="") as stream:
+                    checks = list(csv.DictReader(stream))
+                validation = [(r["visitor_points"], r["rule"], int(r["false_marks"]),
+                               int(r["present_review"])+int(r["present_undetected"]),
+                               int(r["false_marks_prevented"]), int(r["extra_misses"]),
+                               f"{float(r['recall']):.1%}") for r in checks]
+                if validation:
+                    size = sum(int(checks[0][k]) for k in ("true_marks","false_marks","present_review",
+                              "present_undetected","absent_review","absent_undetected"))
+                    self.tables["Returning visitors"] = size, validation
+            except (OSError, KeyError, TypeError, ValueError, csv.Error):
+                pass
+            self.mode.configure(state="normal" if len(self.tables)>1 else "disabled")
+            if self.mode.get() not in self.tables:
+                self.mode.set("Decision rules")
+            self.show_rows(self.mode.get())
             self.open.configure(state="normal")
             break
+
+    def show_rows(self, mode):
+        if mode not in self.tables:
+            return
+        total, values = self.tables[mode]
+        if mode == "Returning visitors":
+            labels = ("Visits", "Rule", "False marks", "Missed¹", "Prevented", "Extra misses", "Recall")
+            self.caption.configure(text="Six checkpoints with adaptive references. Prevented and extra misses compare each rule with Standard at the same number of visits.")
+        else:
+            labels = ("Points", "References", "Rule", "F1", "False marks", "Missed¹", "Review")
+            self.caption.configure(text="Paired requires two matches a minute apart. Separated also requires a strong match.")
+        for i, label in enumerate(labels):
+            self.summary.heading(i, text=label)
+        self.summary.delete(*self.summary.get_children())
+        for row in values:
+            self.summary.insert("", "end", values=row)
+        self.summary.yview_moveto(0)
+        self.status.configure(text=f"{total:,} sessions per row   /   {self.folder.name}")
 
     def start(self):
         if getattr(self.app, "camera_active", False):
@@ -93,11 +134,13 @@ class ExperimentPanel(ctk.CTkToplevel):
         result = self.app.experiment_job.poll()
         if result is None:
             self.run.configure(state="disabled")
+            self.mode.configure(state="disabled")
             self.status.configure(text="Running offline trials. You can close this window and return later.")
             self.after(400, self.poll)
             return
         self.app.experiment_job = None
         self.run.configure(state="normal")
+        self.mode.configure(state="normal" if len(self.tables)>1 else "disabled")
         if result:
             self.status.configure(text="Run failed. Launch Run Experiments.cmd for details.")
         else:

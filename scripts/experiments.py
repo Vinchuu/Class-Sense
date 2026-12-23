@@ -47,7 +47,27 @@ def pooled(rows):
         yield dict(checkpoints=points, gallery=gallery, rule=rule, **metrics(counts))
 
 
-def report(summary, images):
+def held_out(engine, seeds):
+    """Paired scenarios on new rosters. Only the visitor duration varies within each seed."""
+    groups = {n: [] for n in (1, 2, 6)}
+    for seed in seeds:
+        for row in run_trial(engine, seed, 100, validation=True, variable_visitor=True):
+            groups[row["visitor_points"]].append(row)
+    for group in groups.values():
+        yield from group
+
+
+def validation_summary(trials):
+    for points in (1, 2, 6):
+        rows = list(pooled([r for r in trials if r["visitor_points"] == points]))
+        base = next(r for r in rows if r["rule"] == "Standard")
+        for row in rows:
+            yield dict(visitor_points=points, **row,
+                       false_marks_prevented=base["false_marks"]-row["false_marks"],
+                       extra_misses=base["true_marks"]-row["true_marks"])
+
+
+def report(summary, images, validation):
     html = """<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ClassSense • Experiment results</title>
@@ -68,7 +88,7 @@ progress{width:100%;accent-color:#11775e}label{display:grid;grid-template-column
 The single view is the first of six checkpoints.</p>
 <p>Originals uses five permanent vectors. Adaptive adds one separate simulated recent vector per student.
 Wrong updates rotates 20 recent vectors among the wrong students in each roster.
-Separated requires a strong match and another qualifying checkpoint at least 60 seconds away.
+Paired requires two qualifying checkpoints at least one minute apart. Separated requires a strong match and another qualifying checkpoint at least 60 seconds away.
 These results describe the decision rules under constructed conditions. They cannot estimate classroom accuracy.</p><section>"""
     lookup = {(r["checkpoints"], r["gallery"], r["rule"]): r for r in summary}
     first = lookup[1, "Originals", "Standard"]
@@ -78,6 +98,16 @@ These results describe the decision rules under constructed conditions. They can
 Originals produced {first['false_marks']} false marks at one checkpoint and {repeated['false_marks']} at six.
 With adaptive references, six checkpoints produced {adaptive['false_marks']} false marks.
 A repeated lookalike can reinforce an error. Compare false marks alongside F1.</article>"""
+    html += """<article style="grid-column:1/-1"><h2>Returning visitors · separate validation trials</h2>
+<p>Each row uses the same 2,400 synthetic sessions with six checkpoints and adaptive references.
+A lookalike appears at the first one, two or all six checkpoints. Similarity varies by checkpoint.
+Rows overlap. Do not add their sample sizes. A check against the standard rule shows the cost of each intervention.</p>
+<table><thead><tr><th>Visits</th><th>Rule</th><th>False marks / 480</th><th>Missed or pending / 1,920</th>
+<th>False marks prevented</th><th>Extra misses</th></tr></thead><tbody>"""
+    for r in validation:
+        html += f"""<tr><td>{r['visitor_points']}</td><td>{r['rule']}</td><td>{r['false_marks']}</td>
+<td>{1920-r['true_marks']}</td><td>{r['false_marks_prevented']}</td><td>{r['extra_misses']}</td></tr>"""
+    html += "</tbody></table></article>"
     for row in summary:
         n = row["checkpoints"]
         html += f"""<article><h3>{row['gallery']} · {row['rule']} · {n} checkpoint{'s' if n>1 else ''}</h3>
@@ -91,7 +121,7 @@ A repeated lookalike can reinforce an error. Compare false marks alongside F1.</
         html += "</article>"
     html += """</section><p>F1 = 2TP / (2TP + FP + FN). Present students in Review or Not detected count as missed automatic marks.
 An undefined rate is shown as N/A.</p><article><h2>Image stress test</h2>
-<p>SCRFD and ArcFace on the bundled scikit-image astronaut photograph and four transformations.
+<p>SCRFD and ArcFace on the bundled scikit-image astronaut photograph and ten transformations.
 Masked retry checks a borderline candidate with the bottom 40% of the aligned face hidden in two orientations. Balanced adds one fixed crop (15% from the left, 0% from the top, 65% wide and high). The reference and probes share the same source. This tests sensitivity only. Scores are cosine similarities.
 A dash means no named candidate. Timings are single observations.</p>
 <table><thead><tr><th>Condition</th><th>Mode</th><th>Detected</th><th>Embedded</th><th>Score</th><th>Proposal</th><th>Retries</th><th>Supported</th><th>ms</th></tr></thead><tbody>"""
@@ -105,6 +135,7 @@ def main():
     parser.add_argument("--output", type=Path, default=ROOT/"experiments")
     args = parser.parse_args()
     seeds = list(range(401, 413))
+    validation_seeds = list(range(901, 925))
     photo = cv2.imdecode(np.fromfile(Path(skimage.__file__).parent / "data/astronaut.png",
                                     dtype=np.uint8), cv2.IMREAD_COLOR)
     with TemporaryDirectory() as folder:
@@ -113,10 +144,12 @@ def main():
         engine = FaceRecognitionModule()
         rows = [r for seed in seeds for r in run_trial(engine, seed, 100, expanded=True)]
         summary = list(pooled(rows))
+        trials = list(held_out(engine, validation_seeds))
+        validation = list(validation_summary(trials))
         images = list(stress_images(engine, photo))
     out = args.output / datetime.now().strftime("trial-%Y%m%d-%H%M%S-%f")
     out.mkdir(parents=True)
-    metadata = dict(seeds=seeds, roster=100, present=80, wrong_updates=20, separation_seconds=60, thresholds=asdict(Policy()),
+    metadata = dict(seeds=seeds, validation_seeds=validation_seeds, roster=100, present=80, wrong_updates=20, separation_seconds=60, thresholds=asdict(Policy()),
                     fixture="scikit-image astronaut.png", numpy=np.__version__, opencv=cv2.__version__,
                     skimage=skimage.__version__, model_sha256={})
     for name in ("det_10g.onnx", "w600k_r50.onnx"):
@@ -126,7 +159,9 @@ def main():
     write_csv(out/"trials.csv", rows)
     write_csv(out/"summary.csv", summary)
     write_csv(out/"images.csv", images)
-    (out/"report.html").write_text(report(summary, images), encoding="utf8")
+    write_csv(out/"validation_trials.csv", trials)
+    write_csv(out/"validation.csv", validation)
+    (out/"report.html").write_text(report(summary, images, validation), encoding="utf8")
     print(out.resolve())
 
 

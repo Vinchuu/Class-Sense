@@ -559,7 +559,8 @@ class LiveCaptureTab:
         settings = self.app.settings_manager
         sources = parse_sources(settings.get("sources") or "0")
         lecture.live = True
-        lecture.strict_timing = bool(self.app.settings_manager.get("strict_timing"))
+        lecture.strict_timing = bool(settings.get("strict_timing"))
+        lecture.paired_timing = bool(settings.get("paired_timing")) and not lecture.strict_timing
         self.frame_history = FrameHistory()
         self.lecture = lecture
         self.unsaved.clear()

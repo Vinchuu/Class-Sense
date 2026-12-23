@@ -142,6 +142,7 @@ class Lecture:
     stopped_s: int | None = None
     strict_timing: bool = False
     retry_covered: bool = False
+    paired_timing: bool = False
 
     def checkpoints(self):
         groups = {}
@@ -158,37 +159,48 @@ class Lecture:
         if len(set(self.roster)) != len(self.roster):
             raise ValueError("The lecture roster contains duplicate students.")
 
-    def confirmed_over_time(self, adaptive):
-        """A strong observation and another accepted point at least a minute apart."""
+    def results(self, adaptive=True):
+        return self.assess(adaptive)[0]
+
+    def assess(self, adaptive=True):
+        """Count distinct checkpoints, using only one timestamp per camera group."""
         accepted = {"strong", "probable"}
         if adaptive:
             accepted.add("adaptive")
+        timed = self.strict_timing or self.paired_timing
+        seen, strong, counts = set(), set(), Counter()
         times, anchors = {}, {}
         for group in self.checkpoints().values():
             elapsed = group[0].metrics.get("elapsed_s")
-            if not isinstance(elapsed, (int, float)) or not isfinite(elapsed) or elapsed < 0:
-                continue
+            usable = isinstance(elapsed, (int, float)) and isfinite(elapsed) and elapsed >= 0
+            matched = set()
             for view in group:
                 for face in view.detections:
-                    if face.decision in accepted and face.student:
-                        times.setdefault(face.student, set()).add(elapsed)
-                        if face.decision == "strong":
-                            anchors.setdefault(face.student, set()).add(elapsed)
-        return {key for key, strong in anchors.items()
-                if max(times[key])-min(strong) >= 60 or max(strong)-min(times[key]) >= 60}
-
-    def results(self, adaptive=True):
-        counts = self.counts(adaptive)
-        faces = [face for capture in self.captures for face in capture.detections if face.student]
-        strong = {face.student for face in faces if face.decision == "strong"}
-        seen = {face.student for face in faces}
-        confirmed = self.confirmed_over_time(adaptive) if self.strict_timing else (
-            strong | {key for key, count in counts.items() if count >= 2})
-        return {
-            name: "Present" if name in confirmed
-            else "Review" if name in seen else "Not detected"
-            for name in self.roster
-        }
+                    key = face.student
+                    if not key:
+                        continue
+                    seen.add(key)
+                    if face.decision not in accepted:
+                        continue
+                    matched.add(key)
+                    if face.decision == "strong":
+                        strong.add(key)
+                        if timed and usable:
+                            anchors.setdefault(key, set()).add(elapsed)
+            if timed and usable:
+                for key in matched:
+                    times.setdefault(key, set()).add(elapsed)
+            counts.update(matched)
+        if timed:
+            if not self.strict_timing:
+                anchors = times
+            confirmed = {k for k, anchor in anchors.items()
+                         if max(times[k])-min(anchor) >= 60 or max(anchor)-min(times[k]) >= 60}
+        else:
+            confirmed = strong | {k for k, n in counts.items() if n >= 2}
+        results = {key: "Present" if key in confirmed else "Review" if key in seen else "Not detected"
+                   for key in self.roster}
+        return results, counts
 
     def counts(self, adaptive=True):
         accepted = ("strong", "probable", "adaptive") if adaptive else ("strong", "probable")

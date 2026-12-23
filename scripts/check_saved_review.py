@@ -61,11 +61,17 @@ def check(app, folder):
     (trial / "summary.csv").write_text(
         "checkpoints,gallery,rule,f1,true_marks,false_marks,present_review,present_undetected,absent_review,absent_undetected\n"
         "6,Adaptive,Standard,0.97,918,12,36,6,0,228\n")
+    (trial/"validation.csv").write_text(
+        "visitor_points,rule,true_marks,false_marks,present_review,present_undetected,absent_review,absent_undetected,false_marks_prevented,extra_misses,recall\n"
+        "1,Paired,1843,0,64,13,22,458,3,1,0.959896\n")
     with patch("tabs.experiment_panel.BASE_DIR", root):
         panel = ExperimentPanel(app)
         app.update()
         assert panel.folder == trial and len(panel.summary.get_children()) == 1
         assert "1,200" in panel.status.cget("text")
+        panel.show_rows("Returning visitors")
+        assert "2,400" in panel.status.cget("text")
+        assert panel.summary.item(panel.summary.get_children()[0], "values")[4:6] == ("3","1")
         panel.destroy()
     from tabs.research import Calibration
     from dataclasses import asdict
@@ -111,6 +117,12 @@ def check(app, folder):
         assert win.box is overview
         app.update()
     roster = find(overview, ttk.Treeview)
+    mode = find(overview, ctk.CTkOptionMenu)
+    for status in ("Present (1–2 hits)", "Update changed", "All"):
+        mode.set(status)
+        mode.cget("command")(status)
+        app.update()
+        assert len(roster.get_children()) == (200 if status=="All" else 0)
     search = find(overview, ctk.CTkEntry)
     search.insert(0, "198")
     search.focus_set()

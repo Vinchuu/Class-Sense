@@ -46,8 +46,7 @@ class ReportGenerator:
         """Return the faculty attachments. Keep similarity scores local."""
         if not lecture.captures:
             raise ValueError("No captures available for this report.")
-        results = lecture.results()
-        counts = lecture.counts()
+        results, counts = lecture.assess()
         checkpoints = lecture.checkpoints()
         total = len(checkpoints)
         now = datetime.now()
@@ -84,6 +83,8 @@ class ReportGenerator:
                              for label in ("Present", "Review", "Not detected"))
         if lecture.strict_timing:
             summary += "   |   Requires a strong match and another match at least 60 seconds apart."
+        elif lecture.paired_timing:
+            summary += "   |   Requires two matches at least 60 seconds apart."
         doc.add_paragraph(summary)
         doc.add_paragraph(f"{len(photos)} of {len(lecture.captures)} photos included   |   "
                           f"{len(set().union(*matches))} distinct roster matches in these photos. "

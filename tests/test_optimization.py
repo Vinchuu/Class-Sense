@@ -79,6 +79,28 @@ class OptimizationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             view.image_bytes()
 
+    def test_paired_does_not_count_neighboring_seconds_or_duplicate_angles(self):
+        lec = self.lecture
+        lec.paired_timing = True
+        for point, camera, elapsed in ((1,1,0),(1,2,0),(2,1,59)):
+            view = self.view(point,camera)
+            view.metrics["elapsed_s"] = elapsed
+            lec.captures.append(view)
+        lec.captures[0].detections[0].decision = "strong"
+        self.assertEqual(lec.results()["A"], "Review")
+        lec.captures[-1].metrics.clear()
+        self.assertEqual(lec.results()["A"], "Review")
+        lec.captures[-1].metrics["elapsed_s"] = 60
+        lec.captures[0].detections[0].decision = "probable"
+        lec.captures[-1].detections[0].decision = "adaptive"
+        self.assertEqual(lec.results()["A"], "Present")
+        self.assertEqual(lec.results(False)["A"], "Review")
+        self.history.checkpoint(lec, lec.captures, [])
+        restored = self.history.recover(lec.draft_id)
+        self.assertTrue(restored.paired_timing)
+        self.assertEqual(restored.assess(), lec.assess())
+        self.assertEqual(restored.assess()[1], restored.counts())
+
     def test_time_confirmation_survives_recovery_and_respects_cameras(self):
         lecture = self.lecture
         lecture.strict_timing = True

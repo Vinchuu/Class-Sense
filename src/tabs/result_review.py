@@ -99,7 +99,7 @@ class ResultReview(ctk.CTkToplevel):
     def build_roster(self):
         tools = ctk.CTkFrame(self.roster, fg_color="transparent")
         tools.pack(fill="x", padx=16, pady=12)
-        self.mode = ctk.CTkOptionMenu(tools, values=["All", "To check", "Review", "Not detected", "Present"],
+        self.mode = ctk.CTkOptionMenu(tools, values=["All", "To check", "Review", "Not detected", "Present", "Present (1–2 hits)"],
                                        height=38, command=self.refresh)
         self.mode.pack(side="right", padx=(10, 0))
         self.search = ctk.CTkEntry(tools, placeholder_text="Name, division or roll", height=38)
@@ -138,7 +138,10 @@ class ResultReview(ctk.CTkToplevel):
         for key, result in self.results.items():
             if mode == "To check" and result == "Present":
                 continue
-            if mode not in ("All", "To check") and result != mode:
+            if mode == "Present (1–2 hits)":
+                if result != "Present" or not 1 <= self.counts[key] <= 2:
+                    continue
+            elif mode not in ("All", "To check") and result != mode:
                 continue
             label = self.lecture.label(key)
             if query not in label.casefold():

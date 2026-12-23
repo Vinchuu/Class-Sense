@@ -21,11 +21,16 @@ def metrics(counts):
                 absent_undetected=counts["absent", "Not detected"])
 
 
-def run_trial(engine, seed, size, *, expanded=False):
-    """Use only a disposable engine. Make five references and a separate recent vector."""
+def run_trial(engine, seed, size, *, expanded=False, visitor_points=6, variable_visitor=False, validation=False):
+    """Hold the roster and all other probes fixed when varying visitor duration."""
+    if validation and (visitor_points != 6 or expanded):
+        raise ValueError("Validation runs all visitor durations with the adaptive gallery.")
+    if not 0 <= visitor_points <= 6:
+        raise ValueError("Visitor duration must be zero to six checkpoints.")
     engine = copy(engine)
     engine.db = copy(engine.db)
     rng = np.random.default_rng(seed)
+    visitor_rng = np.random.default_rng(seed+20000)
     roster = tuple(f"S{i:03}" for i in range(size))
     present = set(roster[:size*4//5])
     def noise():
@@ -46,16 +51,30 @@ def run_trial(engine, seed, size, *, expanded=False):
             wrong[key] = engine.recent[shuffled[i-1]]
         galleries["Wrong updates"] = wrong
     lectures = {name: Lecture("Synthetic", roster, Policy(), "09:00") for name in galleries}
+    if validation:
+        lectures = {n: Lecture("Synthetic", roster, Policy(), "09:00") for n in (1,2,6)}
     for point in range(1, 7):
         probes = [mix(current[key], rng.uniform(.60, .93)) for key in roster
                   if key in present and rng.random() < .82]
         # One unrelated visitor and a deliberately similar visitor challenge false marks.
-        probes.extend([noise(), mix(current[roster[-1]], .78)])
+        similarity = visitor_rng.uniform(.60, .93) if variable_visitor else .78
+        probes.extend([noise(), mix(current[roster[-1]], similarity)])
+        if point > visitor_points:
+            probes.pop()
         ranks = engine.db.candidates(probes, roster)
+        # All validation scenarios share embeddings and rankings. Resolve each probe
+        # once, then omit the visitor before checking same-view conflicts.
+        resolved = {}
         for name, lecture in lectures.items():
-            engine.recent = galleries[name]
-            faces = [Detection((), *engine.resolve(v, lecture.policy, rank))
-                     for v, rank in zip(probes, ranks, strict=True)]
+            gallery = "Adaptive" if validation else name
+            if gallery not in resolved:
+                engine.recent = galleries[gallery]
+                resolved[gallery] = [engine.resolve(v, lecture.policy, rank)
+                                     for v, rank in zip(probes, ranks, strict=True)]
+            candidates = resolved[gallery]
+            if validation and point > name:
+                candidates = candidates[:-1]
+            faces = [Detection((), *match) for match in candidates]
             seen = Counter(f.student for f in faces if f.student)
             for face in faces:
                 if face.student and seen[face.student] > 1:
@@ -63,16 +82,21 @@ def run_trial(engine, seed, size, *, expanded=False):
             lecture.captures.append(Capture(f"09:{(point-1)*10:02}", faces, b"", checkpoint=point,
                                             metrics={"elapsed_s": (point-1)*600}))
     rows = []
-    for points in (1, 6):
-        for name in ("Originals", *galleries):
-            lecture = lectures.get(name, lectures["Adaptive"])
-            for strict in ([False, True] if expanded and points == 6 else [False]):
-                subset = replace(lecture, captures=lecture.captures[:points], strict_timing=strict)
+    for points in ((6,) if validation else (1, 6)):
+        for name in (lectures if validation else ("Originals", *galleries)):
+            lecture = lectures[name] if validation else lectures.get(name, lectures["Adaptive"])
+            for rule in (("Standard", "Paired", "Separated") if (expanded or validation) and points == 6 else ("Standard",)):
+                subset = replace(lecture, captures=lecture.captures[:points],
+                                 strict_timing=rule=="Separated", paired_timing=rule=="Paired")
                 result = subset.results(name != "Originals")
                 counts = Counter(("present" if k in present else "absent", status)
                                  for k, status in result.items())
-                rows.append(dict(seed=seed, roster=size, checkpoints=points, gallery=name,
-                                 rule="Separated" if strict else "Standard", **metrics(counts)))
+                row = dict(seed=seed, roster=size, checkpoints=points, gallery=name,
+                           rule=rule, **metrics(counts))
+                if validation:
+                    row = dict(visitor_points=name, **row)
+                    row["gallery"] = "Adaptive"
+                rows.append(row)
     return rows
 
 

@@ -37,12 +37,17 @@ def check(app):
         Capture("09:20", [], data, 1, 2, third),
         Capture("09:20", [], b"unreadable", 2, 2, third),
     ]
+    lecture.captures[2].detections.append(Detection((1,2,10,16), keys[2], .82, "strong"))
     before = lecture.results()
     panel = ResultReview(app, lecture, before, "Report saved locally.", None)
     panel.geometry("650x500")
     app.update()
     assert panel.cover.winfo_ismapped() and not panel.table.winfo_ismapped()
     panel.reveal()
+    panel.mode.set("Present (1–2 hits)")
+    panel.refresh()
+    assert panel.visible == [keys[2]]
+    panel.mode.set("All")
     panel.search.insert(0, "001")
     panel.refresh()
     assert len(panel.visible) == 2

@@ -84,7 +84,7 @@ class History:
     def checkpoint(self, lecture, captures, missing, *, release_images=False):
         """Commit all views together. Exclude adaptive vectors and expression data."""
         header = dict(subject=lecture.subject, term=lecture.term, roster=lecture.roster, day=lecture.day,
-                      start=lecture.start, policy=asdict(lecture.policy), strict_timing=lecture.strict_timing,
+                      start=lecture.start, policy=asdict(lecture.policy), strict_timing=lecture.strict_timing, paired_timing=lecture.paired_timing,
                       labels={key: lecture.label(key) for key in lecture.roster})
         captures = tuple(captures)
         rows = []
@@ -202,7 +202,7 @@ class History:
         return lecture
 
     def save(self, key, lecture, end, now, report_photos=None):
-        counts = lecture.counts()
+        results, counts = lecture.assess()
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             if lecture.recovered:
@@ -218,13 +218,13 @@ class History:
                 db.execute("INSERT INTO lecture_terms VALUES(?,?)",(key,lecture.term))
             db.executemany("INSERT INTO observations VALUES(?,?,?,?,?)",
                            [(key, student, lecture.label(student), status, counts[student])
-                            for student, status in lecture.results().items()])
+                            for student, status in results.items()])
 
             db.executemany("INSERT INTO baseline VALUES(?,?,?)",
                            [(key, student, status) for student, status in lecture.results(False).items()])
             for pos, view in enumerate(lecture.captures, 1):
                 details = [[f.student, f.decision, f.box, f.flagged] for f in view.detections]
-                metrics = dict(view.metrics, strict_timing=lecture.strict_timing, missing=lecture.missing.get(view.checkpoint, ""))
+                metrics = dict(view.metrics, strict_timing=lecture.strict_timing, paired_timing=lecture.paired_timing, missing=lecture.missing.get(view.checkpoint, ""))
                 identities = Counter(f.student for f in view.detections if f.student)
                 metrics["duplicates"] = sum(n > 1 for n in identities.values())
                 metrics["flagged"] = sum(f.flagged for f in view.detections)

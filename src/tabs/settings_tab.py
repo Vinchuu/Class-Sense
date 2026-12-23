@@ -164,12 +164,16 @@ class SettingsTab:
         if self.app.settings_manager.get("retry_covered"):
             self.retry_covered.select()
         self.retry_covered.pack(anchor="w", padx=20, pady=6)
-        self.strict_timing = ctk.CTkCheckBox(gen_card, text="Live lectures require a strong match and a second match 60+ seconds apart")
-        if self.app.settings_manager.get("strict_timing"):
-            self.strict_timing.select()
-        self.strict_timing.pack(anchor="w", padx=20, pady=6)
-        ctk.CTkLabel(gen_card, text="Adds processing time. A retry still needs another checkpoint for attendance.",
-                     wraplength=470, justify="left").pack(anchor="w", padx=20, pady=(0,8))
+        ctk.CTkLabel(gen_card, text="Live lecture confirmation", font=ctk.CTkFont(weight="bold")).pack(
+            anchor="w", padx=20, pady=(8, 4))
+        self.confirmation = ctk.CTkOptionMenu(gen_card, values=["Standard", "Paired", "Separated"], width=180)
+        self.confirmation.set("Separated" if self.app.settings_manager.get("strict_timing") else
+                              "Paired" if self.app.settings_manager.get("paired_timing") else "Standard")
+        self.confirmation.pack(anchor="w", padx=20)
+        ctk.CTkLabel(gen_card, text="Standard accepts one strong match or two qualifying checkpoints. "
+                     "Paired requires two qualifying checkpoints at least 60 seconds apart. "
+                     "Separated also requires one strong match. Single-photo uploads always use Standard.",
+                     wraplength=465, justify="left").pack(anchor="w", padx=20, pady=(6,10))
 
     def email_controls(self,smtp_card):
         ctk.CTkLabel(smtp_card, text="Email delivery", 
@@ -344,7 +348,8 @@ class SettingsTab:
                 recognition_policy=asdict(policy), email_enabled=self.email_checkbox.get() == 1,
                 start_hidden=bool(self.start_hidden.get()),
                 analysis_interval=analysis, duration=duration, sources=sources, zones=zones,
-                mode=self.mode.get(), strict_timing=bool(self.strict_timing.get()),
+                mode=self.mode.get(), strict_timing=self.confirmation.get()=="Separated",
+                paired_timing=self.confirmation.get()=="Paired",
                 retry_covered=bool(self.retry_covered.get()), retry_mirror=bool(self.retry_mirror.get()))
             sender = self.email_entry.get().strip()
             password = self.pass_entry.get().strip()

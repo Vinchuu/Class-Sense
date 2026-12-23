@@ -37,7 +37,15 @@ class ExperimentTests(TestCase):
         self.assertEqual(rows, run_trial(fixture, 403, 100))
         self.assertEqual(len(rows), 4)
         expanded = run_trial(fixture, 403, 100, expanded=True)
-        self.assertEqual(len(expanded), 9)
+        self.assertEqual(len(expanded), 12)
+        validation = run_trial(fixture, 901, 100, variable_visitor=True, validation=True)
+        self.assertEqual(len(validation), 9)
+        for duration in (1,2,6):
+            separate = run_trial(fixture, 901, 100, expanded=True, variable_visitor=True,
+                                 visitor_points=duration)
+            expected = [dict(visitor_points=duration, **r) for r in separate
+                        if r["checkpoints"]==6 and r["gallery"]=="Adaptive"]
+            self.assertEqual([r for r in validation if r["visitor_points"]==duration], expected)
         self.assertEqual(rows, [r for r in expanded if r["gallery"] != "Wrong updates"
                                 and r["rule"] == "Standard"])
         for trial in expanded:

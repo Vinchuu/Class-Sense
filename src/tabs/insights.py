@@ -253,6 +253,8 @@ class Insights(ctk.CTkToplevel):
         note(self.box, resource_advice(self.views, LIGHT))
         if any(v.get("strict_timing") for v in self.views):
             note(self.box, "This lecture required a strong match and another match at least 60 seconds apart.")
+        elif any(v.get("paired_timing") for v in self.views):
+            note(self.box, "This lecture required two matches at least 60 seconds apart.")
         note(self.box, "SCRFD detection and ArcFace processing   /   Median milliseconds per image")
         timings = list(model_timings(self.views))
         if timings:
@@ -589,7 +591,7 @@ class Insights(ctk.CTkToplevel):
         # Keep the roster in Tk and change only the visible row IDs on a search.
         labels = []
         for index, row in enumerate(self.rows):
-            labels.append((str(index), row[4].casefold(), row[3]))
+            labels.append((str(index), row[4].casefold(), row[3], row[5], row[2]))
             t.insert("", "end", iid=str(index), values=(row[4], f"{row[5]} / {self.points}", row[3]))
         previous = None
 
@@ -599,8 +601,10 @@ class Insights(ctk.CTkToplevel):
             if previous == (query, status):
                 return
             previous = query, status
-            visible = [iid for iid, name, result in labels if query in name and
-                       (status in ("All", result) or (status == "Needs review" and result != "Present"))]
+            visible = [iid for iid, name, result, hits, original in labels if query in name and
+                       (status in ("All", result) or (status == "Needs review" and result != "Present")
+                        or (status == "Present (1–2 hits)" and result == "Present" and 1 <= hits <= 2)
+                        or (status == "Update changed" and original is not None and original != result))]
             selected = t.selection()
             if selected and selected[0] not in visible:
                 t.selection_remove(*selected)
@@ -614,7 +618,7 @@ class Insights(ctk.CTkToplevel):
 
         inspect_button = quiet(filters, "View evidence", inspect, height=36, state="disabled")
         inspect_button.pack(side="right")
-        mode = ctk.CTkOptionMenu(filters,values=["All","Needs review","Present","Review","Not detected"],command=refresh)
+        mode = ctk.CTkOptionMenu(filters,values=["All","Needs review","Present","Review","Not detected","Present (1–2 hits)","Update changed"],command=refresh)
         mode.set(self.initial_status)
         self.initial_status = "All"
         mode.pack(side="right",padx=8)

@@ -149,3 +149,7 @@ The offline runner compares paired checkpoint and gallery conditions, then appli
 ### Day 4 · Expanded paired run
 
 Twelve seeded trials (401–412) give 1,200 scripted sessions per condition. Across six checkpoints with adaptive references, the standard rule made 12 false marks and missed or deferred 42 present cases. The time-separated rule reduced false marks to 5 and missed or deferred 589. Swapping 20% of recent samples produced 12 false marks and 104 missed or deferred cases under the standard rule. Keep the stricter rule optional. The masked retry did not recover the high-cover sample. Further evaluation needs independent images and identity labels.
+
+### Day 4 · Paired validation
+
+On new synthetic seeds 901–924, Paired prevented all three false marks for a one-time visitor and deferred one additional present case compared with Standard. When the visitor appeared twice or six times, both rules returned 15 or 24 false marks respectively. Paired remained optional. The next study needs independent visitor identities and different seating and visibility conditions.
