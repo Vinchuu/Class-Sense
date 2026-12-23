@@ -532,6 +532,7 @@ class LiveCaptureTab:
             return Lecture(subject, tuple(roster), policy, datetime.now().strftime("%H:%M:%S"),
                            labels=self.app.face_recognition.labels.copy(),term=self.app.face_recognition.registry.term,
                            balanced=settings.get("mode") == "Balanced", zones=zones,
+                           roster_check=bool(settings.get("roster_check")),
                            retry_covered=bool(settings.get("retry_covered")),
                            retry_mirror=bool(settings.get("retry_mirror")))
         except (ValueError, OSError, TypeError, sqlite3.Error) as exc:

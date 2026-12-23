@@ -85,6 +85,9 @@ class ReportGenerator:
             summary += "   |   Requires a strong match and another match at least 60 seconds apart."
         elif lecture.paired_timing:
             summary += "   |   Requires two matches at least 60 seconds apart."
+        held = sum(view.metrics.get("roster_conflicts", 0) for view in lecture.captures)
+        if held:
+            summary += f"   |   Semester check excluded {held} face observations. Verify in Timeline."
         doc.add_paragraph(summary)
         doc.add_paragraph(f"{len(photos)} of {len(lecture.captures)} photos included   |   "
                           f"{len(set().union(*matches))} distinct roster matches in these photos. "

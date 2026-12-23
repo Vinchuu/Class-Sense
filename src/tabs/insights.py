@@ -546,6 +546,9 @@ class Insights(ctk.CTkToplevel):
         note(self.box, "Inspect flagged photos in Timeline. A warning alone cannot establish impersonation.")
         note(self.box, "Brightness runs from 0 to 255. Detail is Laplacian variance. Low detail can reflect the scene or focus. Photo flags require a teacher check.")
         note(self.box, "Stability estimates how similar a face embedding is to a clear view (0–1). It is experimental and does not establish identity.")
+        if any(v.get("roster_check") for v in self.views):
+            conflicts = sum(v.get("roster_conflicts", 0) for v in self.views)
+            note(self.box, f"Semester check   /   {conflicts} face observations held for review")
         covered = sum(v.get("retries_covered",0) for v in self.views)
         if covered:
             confirmed = sum(v.get("supported_covered",0) for v in self.views)
@@ -558,6 +561,8 @@ class Insights(ctk.CTkToplevel):
                             ("Stability",65),("Flags / tested",100),("Diagnostics",205)])
         for v in self.views:
             warnings = list(v.get("warnings",[]))
+            if v.get("roster_conflicts"):
+                warnings.insert(0, f"Roster conflicts {v['roster_conflicts']}")
             if v.get("duplicates"):
                 warnings.insert(0, f"Duplicate candidates {v['duplicates']}")
             if v.get("missing"):

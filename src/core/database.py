@@ -131,6 +131,29 @@ class FaceDatabase:
         return [list(zip([names[i] for i in indices], row[indices].tolist()))
                 for row, indices in zip(scores, order.tolist())]
 
+    def roster_conflicts(self, probes, detections, roster, enrolled, policy):
+        """Return only conflicting probe positions. Never propose outside identities."""
+        selected = set(roster)
+        outside = [k for k in enrolled if k not in selected and self.data.get(k)]
+        eligible = [i for i, d in enumerate(detections)
+                    if d.student in selected and d.decision in ("strong", "probable", "adaptive")]
+        if not outside or not eligible:
+            return set()
+        conflicts = set()
+        for start in range(0, len(eligible), 64):
+            batch = eligible[start:start+64]
+            vectors = [probes[i] for i in batch]
+            # Compare original scores even after an optional image retry.
+            scores = np.array([detections[i].score if detections[i].original_score is None
+                               else detections[i].original_score for i in batch])
+            for offset in range(0, len(outside), 256):
+                _, matrix = self._scores(vectors, outside[offset:offset+256], 3)
+                if matrix.shape[1]:
+                    peaks = matrix.max(axis=1)
+                    close = (peaks >= policy.match) & (peaks >= scores)
+                    conflicts.update(batch[j] for j in np.flatnonzero(close))
+        return conflicts
+
     def enrollment_matches(self, probes):
         """Share the gallery pass for exact-photo detection and identity consensus."""
         peaks = []

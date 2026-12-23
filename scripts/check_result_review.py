@@ -38,12 +38,16 @@ def check(app):
         Capture("09:20", [], b"unreadable", 2, 2, third),
     ]
     lecture.captures[2].detections.append(Detection((1,2,10,16), keys[2], .82, "strong"))
+    lecture.captures[2].detections.append(Detection((1,2,10,16), keys[3], .73, "roster conflict"))
     before = lecture.results()
     panel = ResultReview(app, lecture, before, "Report saved locally.", None)
     panel.geometry("650x500")
     app.update()
     assert panel.cover.winfo_ismapped() and not panel.table.winfo_ismapped()
     panel.reveal()
+    panel.mode.set("Roster conflict")
+    panel.refresh()
+    assert panel.visible == [keys[3]]
     panel.mode.set("Present (1–2 hits)")
     panel.refresh()
     assert panel.visible == [keys[2]]

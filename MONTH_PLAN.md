@@ -153,3 +153,7 @@ Twelve seeded trials (401–412) give 1,200 scripted sessions per condition. Acr
 ### Day 4 · Paired validation
 
 On new synthetic seeds 901–924, Paired prevented all three false marks for a one-time visitor and deferred one additional present case compared with Standard. When the visitor appeared twice or six times, both rules returned 15 or 24 false marks respectively. Paired remained optional. The next study needs independent visitor identities and different seating and visibility conditions.
+
+### Day 4 · Distinct lookalikes
+
+The initial 20 development rosters (1401–1420) compared three outside-score cutoffs. Requiring an outside score at least equal to the roster score and above or equal to the match threshold gave the best trade-off. On 40 new seeded rosters (1801–1840), false proposals were 116 with roster-only matching, 116 without visitor enrollment, 61 with half enrolled and zero with all enrolled. Each condition left 59 scripted present sessions pending or undetected. This measures a specific synthetic scenario. Do not enable outside-roster comparisons by default.

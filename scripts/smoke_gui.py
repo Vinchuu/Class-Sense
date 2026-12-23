@@ -43,12 +43,21 @@ def smoke(root):
     view, _ = app.face_recognition.observe(image,retry,"09:01")
     assert view.metrics["stability"] is not None and view.metrics["retries_mirror"] == 1
     assert view.detections[0].decision in ("review","probable")
+    app.face_recognition.db.data["P1"] = [unit(.8*base + .6*offset)]
+    with patch.dict(app.face_recognition.db.data, {"other": [base]}), patch.object(
+            app.face_recognition, "originals", {"other": [base]}):
+        guard = Lecture("Trial", ("P1",), Policy(), "09:00", roster_check=True)
+        held, _ = app.face_recognition.observe(image, guard, "09:02")
+        guard.captures.append(held)
+        assert guard.results() == {"P1": "Review"} and held.metrics["roster_conflicts"] == 1
+        assert held.detections[0].decision == "roster conflict" and held.detections[0].sample is None
+        assert "other" not in str(held.metrics)
     app.face_recognition.db.data["P1"] = [base]
     app.show_settings()
     app.update()
     assert set(app.settings_tab.sections)=={"Lecture"}
     app.settings_tab.select_section("Recognition")
-    assert not app.settings_tab.retry_mirror.get()
+    assert not app.settings_tab.retry_mirror.get() and not app.settings_tab.roster_check.get()
     app.show_live_capture()
     app.update()
     print("Stability and selective ArcFace retry passed")

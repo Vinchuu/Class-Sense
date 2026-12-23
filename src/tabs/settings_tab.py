@@ -166,6 +166,13 @@ class SettingsTab:
         self.retry_covered.pack(anchor="w", padx=20, pady=6)
         ctk.CTkLabel(gen_card, text="Live lecture confirmation", font=ctk.CTkFont(weight="bold")).pack(
             anchor="w", padx=20, pady=(8, 4))
+        self.roster_check = ctk.CTkCheckBox(gen_card, text="Check matches against other students in this semester")
+        if self.app.settings_manager.get("roster_check"):
+            self.roster_check.select()
+        self.roster_check.pack(anchor="w", padx=20, pady=4)
+        ctk.CTkLabel(gen_card, text="Uses permanent references outside the roster locally. Tied or stronger outside matches go to review. "
+                     "Only roster students appear in results.", wraplength=465, justify="left").pack(
+                         anchor="w", padx=20, pady=4)
         self.confirmation = ctk.CTkOptionMenu(gen_card, values=["Standard", "Paired", "Separated"], width=180)
         self.confirmation.set("Separated" if self.app.settings_manager.get("strict_timing") else
                               "Paired" if self.app.settings_manager.get("paired_timing") else "Standard")
@@ -349,6 +356,7 @@ class SettingsTab:
                 start_hidden=bool(self.start_hidden.get()),
                 analysis_interval=analysis, duration=duration, sources=sources, zones=zones,
                 mode=self.mode.get(), strict_timing=self.confirmation.get()=="Separated",
+                roster_check=bool(self.roster_check.get()),
                 paired_timing=self.confirmation.get()=="Paired",
                 retry_covered=bool(self.retry_covered.get()), retry_mirror=bool(self.retry_mirror.get()))
             sender = self.email_entry.get().strip()

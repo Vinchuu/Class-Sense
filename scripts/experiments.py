@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 import config
 from core.attendance import Policy
-from core.experiments import metrics, run_trial, stress_images
+from core.experiments import metrics, run_trial, stress_images, distinct_visitors
 from face_recognition_module import FaceRecognitionModule
 
 
@@ -67,7 +67,7 @@ def validation_summary(trials):
                        extra_misses=base["true_marks"]-row["true_marks"])
 
 
-def report(summary, images, validation):
+def report(summary, images, validation, visitors):
     html = """<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ClassSense • Experiment results</title>
@@ -108,6 +108,17 @@ Rows overlap. Do not add their sample sizes. A check against the standard rule s
         html += f"""<tr><td>{r['visitor_points']}</td><td>{r['rule']}</td><td>{r['false_marks']}</td>
 <td>{1920-r['true_marks']}</td><td>{r['false_marks_prevented']}</td><td>{r['extra_misses']}</td></tr>"""
     html += "</tbody></table></article>"
+    html += """<article style="grid-column:1/-1"><h2>Distinct lookalikes · semester check</h2>
+<p>Forty separate synthetic validation rosters with 80 present and 20 absent each. Four distinct visitors resemble
+absent students. Each appears at six checkpoints. Four other enrollments resemble present students.
+All rows use Paired with permanent references only. Only the available outside references change.
+The check holds a match for review when an outside reference reaches the match cutoff and equals or exceeds the roster score. Unregistered visitors cannot be reliably excluded.</p>
+<table><thead><tr><th>Visitor references</th><th>False marks / 800</th>
+<th>Missed or pending / 3,200</th><th>Prevented</th><th>Extra misses</th></tr></thead><tbody>"""
+    for row in visitors:
+        html += f"""<tr><td>{row['gallery']}</td><td>{row['false_marks']}</td>
+<td>{3200-row['true_marks']}</td><td>{row['false_marks_prevented']}</td><td>{row['extra_misses']}</td></tr>"""
+    html += "</tbody></table></article>"
     for row in summary:
         n = row["checkpoints"]
         html += f"""<article><h3>{row['gallery']} · {row['rule']} · {n} checkpoint{'s' if n>1 else ''}</h3>
@@ -136,6 +147,7 @@ def main():
     args = parser.parse_args()
     seeds = list(range(401, 413))
     validation_seeds = list(range(901, 925))
+    visitor_seeds = list(range(1801, 1841))
     photo = cv2.imdecode(np.fromfile(Path(skimage.__file__).parent / "data/astronaut.png",
                                     dtype=np.uint8), cv2.IMREAD_COLOR)
     with TemporaryDirectory() as folder:
@@ -146,10 +158,15 @@ def main():
         summary = list(pooled(rows))
         trials = list(held_out(engine, validation_seeds))
         validation = list(validation_summary(trials))
+        distinct = [r for seed in visitor_seeds for r in distinct_visitors(engine, seed)]
+        visitors = list(pooled(distinct))
+        for row in visitors:
+            row["false_marks_prevented"] = visitors[0]["false_marks"]-row["false_marks"]
+            row["extra_misses"] = visitors[0]["true_marks"]-row["true_marks"]
         images = list(stress_images(engine, photo))
     out = args.output / datetime.now().strftime("trial-%Y%m%d-%H%M%S-%f")
     out.mkdir(parents=True)
-    metadata = dict(seeds=seeds, validation_seeds=validation_seeds, roster=100, present=80, wrong_updates=20, separation_seconds=60, thresholds=asdict(Policy()),
+    metadata = dict(seeds=seeds, visitor_seeds=visitor_seeds, validation_seeds=validation_seeds, roster=100, present=80, wrong_updates=20, separation_seconds=60, thresholds=asdict(Policy()),
                     fixture="scikit-image astronaut.png", numpy=np.__version__, opencv=cv2.__version__,
                     skimage=skimage.__version__, model_sha256={})
     for name in ("det_10g.onnx", "w600k_r50.onnx"):
@@ -161,7 +178,9 @@ def main():
     write_csv(out/"images.csv", images)
     write_csv(out/"validation_trials.csv", trials)
     write_csv(out/"validation.csv", validation)
-    (out/"report.html").write_text(report(summary, images, validation), encoding="utf8")
+    write_csv(out/"visitors.csv", visitors)
+    write_csv(out/"visitor_trials.csv", distinct)
+    (out/"report.html").write_text(report(summary, images, validation, visitors), encoding="utf8")
     print(out.resolve())
 
 

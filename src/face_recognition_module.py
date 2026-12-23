@@ -323,6 +323,14 @@ class FaceRecognitionModule:
                             supported += 1
             except Exception:
                 logger.exception("Masked retry unavailable. Retaining existing decisions.")
+        conflicts = set()
+        if lecture.roster_check and valid:
+            conflicts = self.db.roster_conflicts(vectors, [d for _, d, _ in valid],
+                                                 lecture.roster, self.originals, lecture.policy)
+            for i in conflicts:
+                record = valid[i][1]
+                record.decision = "roster conflict"
+                record.sample = None
         del aligned
         screening = self.screen.check(image, detections) if lecture.live else "Uploaded image"
         annotated = image.copy()
@@ -344,6 +352,7 @@ class FaceRecognitionModule:
         metrics = dict(inspect_view(image, detections), screening=screening,
                        stability=round(float(np.median(stability)), 3) if stability else None,
                        retries_mirror=len(retries), supported_mirror=mirror_support,
+                       roster_check=lecture.roster_check, roster_conflicts=len(conflicts),
                        retries_covered=len(covered), supported_covered=supported,
                        mirror_enabled=lecture.retry_mirror,
                        mode="Balanced" if lecture.balanced else "Fast",

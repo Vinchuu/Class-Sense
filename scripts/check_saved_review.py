@@ -64,6 +64,9 @@ def check(app, folder):
     (trial/"validation.csv").write_text(
         "visitor_points,rule,true_marks,false_marks,present_review,present_undetected,absent_review,absent_undetected,false_marks_prevented,extra_misses,recall\n"
         "1,Paired,1843,0,64,13,22,458,3,1,0.959896\n")
+    (trial/"visitors.csv").write_text(
+        "gallery,rule,true_marks,false_marks,present_review,present_undetected,absent_review,absent_undetected,false_marks_prevented,extra_misses,recall\n"
+        "Half enrolled,Paired,1500,6,80,20,14,380,6,2,0.9375\n")
     with patch("tabs.experiment_panel.BASE_DIR", root):
         panel = ExperimentPanel(app)
         app.update()
@@ -72,6 +75,9 @@ def check(app, folder):
         panel.show_rows("Returning visitors")
         assert "2,400" in panel.status.cget("text")
         assert panel.summary.item(panel.summary.get_children()[0], "values")[4:6] == ("3","1")
+        panel.show_rows("Semester check")
+        assert "2,000" in panel.status.cget("text")
+        assert panel.summary.item(panel.summary.get_children()[0], "values")[0] == "Half enrolled"
         panel.destroy()
     from tabs.research import Calibration
     from dataclasses import asdict

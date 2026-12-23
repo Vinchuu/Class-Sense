@@ -40,6 +40,7 @@ def explain_decision(decision, flagged=False):
     reasons = {
         "review": "Similarity fell below the match threshold. Check the photo.",
         "ambiguous": "The top two candidates scored too closely to separate.",
+        "roster conflict": "Another enrollment outside this roster also matched. Verify the photo.",
         "conflict": "Multiple faces suggested the same student in this photo.",
         "adaptive": "An approved recent sample supported a weaker original match.",
         "probable": "A probable match needs another checkpoint unless a strong match exists.",
@@ -143,6 +144,7 @@ class Lecture:
     strict_timing: bool = False
     retry_covered: bool = False
     paired_timing: bool = False
+    roster_check: bool = False
 
     def checkpoints(self):
         groups = {}

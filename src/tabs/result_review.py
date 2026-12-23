@@ -49,6 +49,8 @@ class ResultReview(ctk.CTkToplevel):
         self.lecture = lecture
         self.results = results
         self.photos, self.by_student = photo_index(lecture, positions)
+        self.conflicts = {d.student for view in lecture.captures for d in view.detections
+                          if d.decision == "roster conflict"}
         self.counts = lecture.counts()
         self.total = len(lecture.checkpoints())
         self.review_updates = review_updates
@@ -99,7 +101,7 @@ class ResultReview(ctk.CTkToplevel):
     def build_roster(self):
         tools = ctk.CTkFrame(self.roster, fg_color="transparent")
         tools.pack(fill="x", padx=16, pady=12)
-        self.mode = ctk.CTkOptionMenu(tools, values=["All", "To check", "Review", "Not detected", "Present", "Present (1–2 hits)"],
+        self.mode = ctk.CTkOptionMenu(tools, values=["All", "To check", "Review", "Not detected", "Present", "Present (1–2 hits)"] + (["Roster conflict"] if self.conflicts else []),
                                        height=38, command=self.refresh)
         self.mode.pack(side="right", padx=(10, 0))
         self.search = ctk.CTkEntry(tools, placeholder_text="Name, division or roll", height=38)
@@ -138,7 +140,10 @@ class ResultReview(ctk.CTkToplevel):
         for key, result in self.results.items():
             if mode == "To check" and result == "Present":
                 continue
-            if mode == "Present (1–2 hits)":
+            if mode == "Roster conflict":
+                if key not in self.conflicts:
+                    continue
+            elif mode == "Present (1–2 hits)":
                 if result != "Present" or not 1 <= self.counts[key] <= 2:
                     continue
             elif mode not in ("All", "To check") and result != mode:

@@ -78,19 +78,22 @@ class ExperimentPanel(ctk.CTkToplevel):
                 continue
             self.folder = directory
             self.tables = {"Decision rules": (total, values)}
-            try:
-                with (directory/"validation.csv").open(encoding="utf-8-sig", newline="") as stream:
-                    checks = list(csv.DictReader(stream))
-                validation = [(r["visitor_points"], r["rule"], int(r["false_marks"]),
-                               int(r["present_review"])+int(r["present_undetected"]),
-                               int(r["false_marks_prevented"]), int(r["extra_misses"]),
-                               f"{float(r['recall']):.1%}") for r in checks]
-                if validation:
-                    size = sum(int(checks[0][k]) for k in ("true_marks","false_marks","present_review",
-                              "present_undetected","absent_review","absent_undetected"))
-                    self.tables["Returning visitors"] = size, validation
-            except (OSError, KeyError, TypeError, ValueError, csv.Error):
-                pass
+            for title, filename, first in (("Returning visitors", "validation.csv", "visitor_points"),
+                                           ("Semester check", "visitors.csv", "gallery")):
+                try:
+                    with (directory/filename).open(encoding="utf-8-sig", newline="") as stream:
+                        checks = list(csv.DictReader(stream))
+                    validation = [(r[first], r["rule"], int(r["false_marks"]),
+                                   int(r["present_review"])+int(r["present_undetected"]),
+                                   int(r["false_marks_prevented"]), int(r["extra_misses"]),
+                                   f"{float(r['recall']):.1%}" if r["recall"] else "N/A") for r in checks]
+                    if validation:
+                        size = sum(int(checks[0][k]) for k in ("true_marks","false_marks","present_review",
+                                  "present_undetected","absent_review","absent_undetected"))
+                        self.tables[title] = size, validation
+                except (OSError, KeyError, TypeError, ValueError, csv.Error):
+                    continue
+            self.mode.configure(values=list(self.tables))
             self.mode.configure(state="normal" if len(self.tables)>1 else "disabled")
             if self.mode.get() not in self.tables:
                 self.mode.set("Decision rules")
@@ -102,7 +105,11 @@ class ExperimentPanel(ctk.CTkToplevel):
         if mode not in self.tables:
             return
         total, values = self.tables[mode]
-        if mode == "Returning visitors":
+        self.summary.column(0, width=140 if mode == "Semester check" else 65)
+        if mode == "Semester check":
+            labels = ("Visitor records", "Rule", "False marks", "Missed¹", "Prevented", "Extra misses", "Recall")
+            self.caption.configure(text="Four distinct visitors return six times. Each row compares against roster-only matching. No visitor is added to attendance.")
+        elif mode == "Returning visitors":
             labels = ("Visits", "Rule", "False marks", "Missed¹", "Prevented", "Extra misses", "Recall")
             self.caption.configure(text="Six checkpoints with adaptive references. Prevented and extra misses compare each rule with Standard at the same number of visits.")
         else:

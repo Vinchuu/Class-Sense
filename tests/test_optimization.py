@@ -32,6 +32,34 @@ class OptimizationTests(unittest.TestCase):
         face = Detection((1,2,3,4), "A", .56, "probable", np.ones(512))
         return Capture("09:10", [face], self.photo, camera, point)
 
+    def test_semester_check_requires_an_equal_or_better_qualifying_match(self):
+        db = FaceDatabase(self.root/"cross.pkl")
+        a,b = np.eye(2, dtype=np.float32)
+        db.data = {"A":[a], "B":[b], "outside":[.6*a+.8*b]}
+        faces = [Detection((), "A", value, "probable") for value in (.59, .6, .61)]
+        faces.append(Detection((), "A", .8, "probable", original_score=.45))
+        faces.append(Detection((), "A", .45, "review"))
+        def held():
+            return db.roster_conflicts([a]*len(faces), faces, ("A","B"), db.data, Policy())
+        self.assertEqual(held(), {0,1,3})
+        db.data["outside"] = [.49*a]
+        self.assertEqual(held(), set())
+        self.assertTrue(all(face.student=="A" for face in faces))
+
+    def test_semester_check_chunks_outside_references_and_keeps_roster_private(self):
+        db = FaceDatabase(self.root/"check.pkl")
+        a,b = np.eye(2, dtype=np.float32)
+        db.data = {str(i): [a] for i in range(260)}
+        db.data["other"] = [b]
+        faces = [Detection((), "0", .71, "strong") for _ in range(66)]
+        self.assertEqual(db.roster_conflicts([b]*66, faces, ["0"], db.data, Policy()), set(range(66)))
+        self.assertFalse(db.roster_conflicts([b]*66, faces, ["0"], ["0"], Policy()))
+        for face in faces:
+            face.decision = "roster conflict"
+        lecture = Lecture("T", ("0",), Policy(), "09:00", [Capture("09:01",faces,b"")])
+        self.assertEqual(lecture.results(), {"0":"Review"})
+        self.assertFalse(lecture.counts())
+
     def test_two_candidates_preserve_ranking_with_ties_and_negative_scores(self):
         rng = np.random.default_rng(318)
         db = FaceDatabase(self.root / "rank.pkl")

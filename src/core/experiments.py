@@ -142,3 +142,50 @@ def stress_images(engine, photo):
                        usable=view.metrics["embedded"], candidate_score=round(max(candidates), 4) if candidates else None,
                        proposal=lecture.results()["fixture"], retries=view.metrics["retries_covered"],
                        supported=view.metrics["supported_covered"], processing_ms=view.metrics["total_ms"])
+
+
+def distinct_visitors(engine, seed):
+    """Separate synthetic identities, with matched probes across registration conditions."""
+    db = copy(engine.db)
+    rng = np.random.default_rng(seed)
+
+    def noise():
+        return unit(rng.standard_normal(512))
+
+    def mix(base, weight):
+        return unit(weight*base + np.sqrt(1-weight**2)*noise())
+
+    roster = tuple(f"S{i:03}" for i in range(100))
+    present = roster[:80]
+    bases = {key: noise() for key in roster}
+    # Four visitors resemble absentees. Four additional similar enrollments
+    # challenge genuine students even though those other people never visit.
+    visitors = tuple(f"V{i}" for i in range(4))
+    for i in range(4):
+        bases[visitors[i]] = mix(bases[roster[-1-i]], rng.uniform(.70,.94))
+        bases[f"D{i}"] = mix(bases[roster[i]], rng.uniform(.70,.94))
+    current = {key: mix(base, rng.uniform(.68,.99)) for key, base in bases.items()}
+    db.data = {key: [mix(base, .92) for _ in range(5)] for key, base in bases.items()}
+    enrolled = [key for key in bases if key not in visitors]
+    cases = {"Roster only": (), "Unregistered": enrolled,
+             "Half enrolled": enrolled + list(visitors[:2]), "All enrolled": list(bases)}
+    trials = {label: Lecture("Distinct", roster, Policy(), "09:00", paired_timing=True)
+              for label in cases}
+    for point in range(1, 7):
+        probes = [mix(current[k], rng.uniform(.65,.96)) for k in present if rng.random() < .82]
+        probes += [mix(current[k], rng.uniform(.65,.96)) for k in visitors]
+        rankings = db.candidates(probes, roster)
+        faces = [Detection((), *trials["Roster only"].policy.decide(rank)) for rank in rankings]
+        seen = Counter(f.student for f in faces if f.student)
+        for f in faces:
+            if f.student and seen[f.student] > 1:
+                f.decision = "conflict"
+        for label, lecture in trials.items():
+            held = db.roster_conflicts(probes, faces, roster, cases[label], lecture.policy)
+            checked = [replace(f, decision="roster conflict") if i in held else f for i, f in enumerate(faces)]
+            lecture.captures.append(Capture(f"09:{(point-1)*10:02}", checked, b"", checkpoint=point,
+                                            metrics={"elapsed_s": (point-1)*600}))
+    for label, lecture in trials.items():
+        counts = Counter(("present" if k in present else "absent", status)
+                         for k, status in lecture.results().items())
+        yield dict(seed=seed, gallery=label, checkpoints=6, rule="Paired", **metrics(counts))
