@@ -32,6 +32,16 @@ class QualityTest(unittest.TestCase):
             self.assertIsNone(second_view(Policy(),initial,case,supported))
             self.assertIsNone(second_view(Policy(),initial,supported,case))
 
+    def test_masked_views_preserve_source_and_hide_lower_texture(self):
+        from core.quality import upper_face_views
+        crop = np.arange(112*112*3, dtype=np.uint8).reshape(112,112,3)
+        original = crop.copy()
+        masked, flipped = upper_face_views(crop)
+        np.testing.assert_array_equal(crop, original)
+        np.testing.assert_array_equal(masked[:67], original[:67])
+        self.assertTrue((masked[67:] == 127).all())
+        np.testing.assert_array_equal(masked[:,::-1], flipped)
+
     def test_retry_needs_repeat(self):
         score = second_view(Policy(),[("A",.47)],[("A",.86)],[("A",.73)])
         self.assertEqual(score,.73)

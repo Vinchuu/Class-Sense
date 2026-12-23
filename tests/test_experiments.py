@@ -36,6 +36,15 @@ class ExperimentTests(TestCase):
         rows = run_trial(fixture, 403, 100)
         self.assertEqual(rows, run_trial(fixture, 403, 100))
         self.assertEqual(len(rows), 4)
+        expanded = run_trial(fixture, 403, 100, expanded=True)
+        self.assertEqual(len(expanded), 9)
+        self.assertEqual(rows, [r for r in expanded if r["gallery"] != "Wrong updates"
+                                and r["rule"] == "Standard"])
+        for trial in expanded:
+            if trial["rule"] == "Separated":
+                standard = next(r for r in rows if r["checkpoints"] == 6 and r["gallery"] == "Adaptive")
+                self.assertLessEqual(trial["false_marks"], standard["false_marks"])
+                self.assertLessEqual(trial["true_marks"], standard["true_marks"])
         self.assertEqual(fixture.db.data, {"keep":[]})
         self.assertEqual(fixture.recent, {"keep":[]})
         for row in rows:

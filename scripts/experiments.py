@@ -31,18 +31,20 @@ def write_csv(path, rows):
 
 
 def pooled(rows):
-    for points in (1, 6):
-        for gallery in ("Originals", "Adaptive"):
-            subset = [r for r in rows if r["checkpoints"] == points and r["gallery"] == gallery]
-            def total(key):
-                return sum(r[key] for r in subset)
-            counts = Counter({("present","Present"): total("true_marks"),
-                              ("absent","Present"): total("false_marks"),
-                              ("present","Review"): total("present_review"),
-                              ("absent","Review"): total("absent_review"),
-                              ("present","Not detected"): total("present_undetected"),
-                              ("absent","Not detected"): total("absent_undetected")})
-            yield dict(checkpoints=points, gallery=gallery, **metrics(counts))
+    groups = {}
+    for row in rows:
+        key = row["checkpoints"], row["gallery"], row["rule"]
+        groups.setdefault(key, []).append(row)
+    for (points, gallery, rule), subset in groups.items():
+        def total(key):
+            return sum(r[key] for r in subset)
+        counts = Counter({("present","Present"): total("true_marks"),
+                          ("absent","Present"): total("false_marks"),
+                          ("present","Review"): total("present_review"),
+                          ("absent","Review"): total("absent_review"),
+                          ("present","Not detected"): total("present_undetected"),
+                          ("absent","Not detected"): total("absent_undetected")})
+        yield dict(checkpoints=points, gallery=gallery, rule=rule, **metrics(counts))
 
 
 def report(summary, images):
@@ -61,19 +63,24 @@ progress{width:100%;accent-color:#11775e}label{display:grid;grid-template-column
 @media print{body{margin:0;font-size:12px}section{grid-template-columns:1fr 1fr}article{padding:8px}}
 </style><body><small>CLASSSENSE &nbsp; / &nbsp; OFFLINE EXPERIMENTS</small>
 <h1>How much does a second look help?</h1>
-<p>Simulation only. Each comparison uses the same 500 synthetic student sessions across five trials.
-400 are scripted present and 100 absent. Each trial includes an unrelated visitor and a deliberately similar visitor.
+<p>Simulation only. Each comparison uses the same 1,200 synthetic student sessions across twelve trials.
+960 are scripted present and 240 absent. Each trial includes an unrelated visitor and a deliberately similar visitor.
 The single view is the first of six checkpoints.</p>
 <p>Originals uses five permanent vectors. Adaptive adds one separate simulated recent vector per student.
+Wrong updates rotates 20 recent vectors among the wrong students in each roster.
+Separated requires a strong match and another qualifying checkpoint at least 60 seconds away.
 These results describe the decision rules under constructed conditions. They cannot estimate classroom accuracy.</p><section>"""
-    first, _, repeated, adaptive = summary
+    lookup = {(r["checkpoints"], r["gallery"], r["rule"]): r for r in summary}
+    first = lookup[1, "Originals", "Standard"]
+    repeated = lookup[6, "Originals", "Standard"]
+    adaptive = lookup[6, "Adaptive", "Standard"]
     html += f"""<article style="grid-column:1/-1"><strong>False presence check</strong><br>
 Originals produced {first['false_marks']} false marks at one checkpoint and {repeated['false_marks']} at six.
 With adaptive references, six checkpoints produced {adaptive['false_marks']} false marks.
 A repeated lookalike can reinforce an error. Compare false marks alongside F1.</article>"""
     for row in summary:
         n = row["checkpoints"]
-        html += f"""<article><h3>{row['gallery']} · {n} checkpoint{'s' if n>1 else ''}</h3>
+        html += f"""<article><h3>{row['gallery']} · {row['rule']} · {n} checkpoint{'s' if n>1 else ''}</h3>
 <table><thead><tr><th>Scripted</th><th>Present</th><th>Review</th><th>Not detected</th></tr></thead>
 <tbody><tr><td>Present</td><td>{row['true_marks']}</td><td>{row['present_review']}</td><td>{row['present_undetected']}</td></tr>
 <tr><td>Absent</td><td>{row['false_marks']}</td><td>{row['absent_review']}</td><td>{row['absent_undetected']}</td></tr></tbody></table>"""
@@ -85,9 +92,9 @@ A repeated lookalike can reinforce an error. Compare false marks alongside F1.</
     html += """</section><p>F1 = 2TP / (2TP + FP + FN). Present students in Review or Not detected count as missed automatic marks.
 An undefined rate is shown as N/A.</p><article><h2>Image stress test</h2>
 <p>SCRFD and ArcFace on the bundled scikit-image astronaut photograph and four transformations.
-Balanced adds one fixed crop (15% from the left, 0% from the top, 65% wide and high). The reference and probes share the same source. This tests sensitivity only. Scores are cosine similarities.
+Masked retry checks a borderline candidate with the bottom 40% of the aligned face hidden in two orientations. Balanced adds one fixed crop (15% from the left, 0% from the top, 65% wide and high). The reference and probes share the same source. This tests sensitivity only. Scores are cosine similarities.
 A dash means no named candidate. Timings are single observations.</p>
-<table><thead><tr><th>Condition</th><th>Mode</th><th>Detected</th><th>Embedded</th><th>Score</th><th>Proposal</th><th>ms</th></tr></thead><tbody>"""
+<table><thead><tr><th>Condition</th><th>Mode</th><th>Detected</th><th>Embedded</th><th>Score</th><th>Proposal</th><th>Retries</th><th>Supported</th><th>ms</th></tr></thead><tbody>"""
     for row in images:
         html += "<tr>" + "".join(f"<td>{escape(str(v)) if v is not None else '—'}</td>" for v in row.values()) + "</tr>"
     return html + "</tbody></table></article></body></html>"
@@ -97,19 +104,19 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=ROOT/"experiments")
     args = parser.parse_args()
-    seeds = list(range(401, 406))
+    seeds = list(range(401, 413))
     photo = cv2.imdecode(np.fromfile(Path(skimage.__file__).parent / "data/astronaut.png",
                                     dtype=np.uint8), cv2.IMREAD_COLOR)
     with TemporaryDirectory() as folder:
         config.DATA_DIR = Path(folder)
         config.ENCODINGS_FILE = Path(folder)/"empty.pkl"
         engine = FaceRecognitionModule()
-        rows = [r for seed in seeds for r in run_trial(engine, seed, 100)]
+        rows = [r for seed in seeds for r in run_trial(engine, seed, 100, expanded=True)]
         summary = list(pooled(rows))
         images = list(stress_images(engine, photo))
     out = args.output / datetime.now().strftime("trial-%Y%m%d-%H%M%S-%f")
     out.mkdir(parents=True)
-    metadata = dict(seeds=seeds, roster=100, present=80, thresholds=asdict(Policy()),
+    metadata = dict(seeds=seeds, roster=100, present=80, wrong_updates=20, separation_seconds=60, thresholds=asdict(Policy()),
                     fixture="scikit-image astronaut.png", numpy=np.__version__, opencv=cv2.__version__,
                     skimage=skimage.__version__, model_sha256={})
     for name in ("det_10g.onnx", "w600k_r50.onnx"):

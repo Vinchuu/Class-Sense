@@ -145,3 +145,7 @@ The development build includes a revised Windows shell, direct lecture access, c
 ### Day 4 · Decision and image experiments
 
 The offline runner compares paired checkpoint and gallery conditions, then applies four image transformations to one bundled source. In the five seeded simulations, the repeated lookalike increased false marks from 2 to 5 per 100 scripted absent sessions between one and six checkpoints. Both six-checkpoint configurations produced five false marks. Preserve the existing default policy pending independent evaluation. The next experiment should vary the lookalike frequency and the quality of approved references separately.
+
+### Day 4 · Expanded paired run
+
+Twelve seeded trials (401–412) give 1,200 scripted sessions per condition. Across six checkpoints with adaptive references, the standard rule made 12 false marks and missed or deferred 42 present cases. The time-separated rule reduced false marks to 5 and missed or deferred 589. Swapping 20% of recent samples produced 12 false marks and 104 missed or deferred cases under the standard rule. Keep the stricter rule optional. The masked retry did not recover the high-cover sample. Further evaluation needs independent images and identity labels.

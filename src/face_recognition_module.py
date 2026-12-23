@@ -16,7 +16,7 @@ import cv2
 import numpy as np
 from typing import Any, Tuple, List
 from core.inference import LocalAnalysis, Regions, embed_crops, norm_crop
-from core.quality import Stability, features, second_view
+from core.quality import Stability, features, second_view, upper_face_views
 
 import config
 from core.database import FaceDatabase
@@ -303,6 +303,26 @@ class FaceRecognitionModule:
                         d.original_score, d.score, d.decision = d.score, updated, "probable"
             except Exception:
                 logger.exception("Secondary recognition unavailable. Keeping primary results.")
+        mirror_support = sum(d.original_score is not None for d in detections)
+        covered, supported = [], 0
+        if lecture.retry_covered:
+            covered = [i for i, (_, d, _) in enumerate(valid)
+                       if d.decision == "review" and occurrences[d.student] == 1]
+        if covered:
+            try:
+                for offset in range(0, len(covered), 8):
+                    batch = covered[offset:offset+8]
+                    crops = [crop for i in batch for crop in upper_face_views(aligned[i])]
+                    with self.lock:
+                        vectors_retry = embed_crops(model, crops)
+                    pairs = self.db.candidates(vectors_retry, lecture.roster)
+                    for i, a, b in zip(batch, pairs[::2], pairs[1::2], strict=True):
+                        if second_view(lecture.policy, rankings[i], a, b) is not None:
+                            d = valid[i][1]
+                            d.original_score, d.score, d.decision = d.score, min(a[0][1], b[0][1]), "probable"
+                            supported += 1
+            except Exception:
+                logger.exception("Masked retry unavailable. Retaining existing decisions.")
         del aligned
         screening = self.screen.check(image, detections) if lecture.live else "Uploaded image"
         annotated = image.copy()
@@ -323,7 +343,8 @@ class FaceRecognitionModule:
         stability = [d.stability for d in detections if d.stability is not None]
         metrics = dict(inspect_view(image, detections), screening=screening,
                        stability=round(float(np.median(stability)), 3) if stability else None,
-                       retries_mirror=len(retries), supported_mirror=sum(d.original_score is not None for d in detections),
+                       retries_mirror=len(retries), supported_mirror=mirror_support,
+                       retries_covered=len(covered), supported_covered=supported,
                        mirror_enabled=lecture.retry_mirror,
                        mode="Balanced" if lecture.balanced else "Fast",
                        detect_ms=round(1000*(detected-started), 2),

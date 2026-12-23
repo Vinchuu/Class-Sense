@@ -544,6 +544,10 @@ class Insights(ctk.CTkToplevel):
         note(self.box, "Inspect flagged photos in Timeline. A warning alone cannot establish impersonation.")
         note(self.box, "Brightness runs from 0 to 255. Detail is Laplacian variance. Low detail can reflect the scene or focus. Photo flags require a teacher check.")
         note(self.box, "Stability estimates how similar a face embedding is to a clear view (0–1). It is experimental and does not establish identity.")
+        covered = sum(v.get("retries_covered",0) for v in self.views)
+        if covered:
+            confirmed = sum(v.get("supported_covered",0) for v in self.views)
+            note(self.box, f"Masked retry   /   {covered} retries   /   {confirmed} supported candidates")
         retry_count = sum(v.get("retries_mirror",0) for v in self.views)
         if any(v.get("mirror_enabled") for v in self.views):
             supported = sum(v.get("supported_mirror",0) for v in self.views)

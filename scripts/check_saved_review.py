@@ -53,6 +53,20 @@ def sample(folder, count):
 
 
 def check(app, folder):
+    from tabs.experiment_panel import ExperimentPanel
+    root = folder.parent / "test-output"
+    trial = root / "experiments" / "trial-fixture"
+    trial.mkdir(parents=True)
+    (trial / "report.html").write_text("fixture")
+    (trial / "summary.csv").write_text(
+        "checkpoints,gallery,rule,f1,true_marks,false_marks,present_review,present_undetected,absent_review,absent_undetected\n"
+        "6,Adaptive,Standard,0.97,918,12,36,6,0,228\n")
+    with patch("tabs.experiment_panel.BASE_DIR", root):
+        panel = ExperimentPanel(app)
+        app.update()
+        assert panel.folder == trial and len(panel.summary.get_children()) == 1
+        assert "1,200" in panel.status.cget("text")
+        panel.destroy()
     from tabs.research import Calibration
     from dataclasses import asdict
     entries = {}

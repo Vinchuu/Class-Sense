@@ -54,6 +54,8 @@ class DashboardTab:
         heading(left,"Lectures").pack(anchor="w")
         ctk.CTkButton(header,text="+   New lecture",height=45,width=155,font=font(15,True),
                       command=self.app.show_live_capture).pack(side="right")
+        from tabs.experiment_panel import ExperimentPanel
+        quiet(header, "Research", lambda: ExperimentPanel(self.app), height=45, width=112).pack(side="right", padx=6)
         if rows:
             quiet(header,"Analysis",lambda: inspect(None, "All"),height=45,width=145).pack(side="right",padx=10)
         count = self.app.history.unfinished_count()

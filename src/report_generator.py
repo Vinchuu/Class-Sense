@@ -215,7 +215,7 @@ class ReportGenerator:
                                   file=output)
             with technical.open("w", newline="", encoding="utf-8-sig") as output:
                 writer = csv.writer(output)
-                writer.writerow(["checkpoint", "camera", "time", "face", "candidate", "score", "decision", "spoof_score", "before_mirror", "estimated_stability"])
+                writer.writerow(["checkpoint", "camera", "time", "face", "candidate", "score", "decision", "spoof_score", "before_retry", "estimated_stability"])
                 for i, capture in enumerate(lecture.captures, 1):
                     for j, face in enumerate(capture.detections, 1):
                         score = "" if face.decision == "poor quality" else round(face.score, 6)

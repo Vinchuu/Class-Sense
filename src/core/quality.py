@@ -46,3 +46,10 @@ def second_view(policy, initial, mirror, pooled):
         if candidate != name or status not in ("probable", "strong"):
             return None
     return float(pooled[0][1])
+
+
+def upper_face_views(aligned):
+    """Suppress lower-face texture after alignment without modifying the source image."""
+    masked = aligned.copy()
+    masked[round(len(masked)*.60):] = 127
+    return masked, cv2.flip(masked, 1)

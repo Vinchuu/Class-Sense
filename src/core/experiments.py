@@ -21,7 +21,7 @@ def metrics(counts):
                 absent_undetected=counts["absent", "Not detected"])
 
 
-def run_trial(engine, seed, size):
+def run_trial(engine, seed, size, *, expanded=False):
     """Use only a disposable engine. Make five references and a separate recent vector."""
     engine = copy(engine)
     engine.db = copy(engine.db)
@@ -37,29 +37,42 @@ def run_trial(engine, seed, size):
     current = {key: mix(base, rng.uniform(.47, 1)) for key, base in bases.items()}
     engine.db.data = {key: [mix(base, .92) for _ in range(5)] for key, base in bases.items()}
     engine.recent = {key: [mix(base, .95)] for key, base in current.items()}
-    lecture = Lecture("Synthetic", roster, Policy(), "09:00")
+    galleries = {"Adaptive": engine.recent}
+    if expanded:
+        # A separate RNG keeps all probes identical to the clean run.
+        shuffled = np.random.default_rng(seed+10000).permutation(roster)[:size//5]
+        wrong = engine.recent.copy()
+        for i, key in enumerate(shuffled):
+            wrong[key] = engine.recent[shuffled[i-1]]
+        galleries["Wrong updates"] = wrong
+    lectures = {name: Lecture("Synthetic", roster, Policy(), "09:00") for name in galleries}
     for point in range(1, 7):
         probes = [mix(current[key], rng.uniform(.60, .93)) for key in roster
                   if key in present and rng.random() < .82]
         # One unrelated visitor and a deliberately similar visitor challenge false marks.
         probes.extend([noise(), mix(current[roster[-1]], .78)])
         ranks = engine.db.candidates(probes, roster)
-        faces = [Detection((), *engine.resolve(v, lecture.policy, rank))
-                 for v, rank in zip(probes, ranks, strict=True)]
-        seen = Counter(f.student for f in faces if f.student)
-        for face in faces:
-            if face.student and seen[face.student] > 1:
-                face.decision = "conflict"
-        lecture.captures.append(Capture(f"09:{(point-1)*10:02}", faces, b"", checkpoint=point))
+        for name, lecture in lectures.items():
+            engine.recent = galleries[name]
+            faces = [Detection((), *engine.resolve(v, lecture.policy, rank))
+                     for v, rank in zip(probes, ranks, strict=True)]
+            seen = Counter(f.student for f in faces if f.student)
+            for face in faces:
+                if face.student and seen[face.student] > 1:
+                    face.decision = "conflict"
+            lecture.captures.append(Capture(f"09:{(point-1)*10:02}", faces, b"", checkpoint=point,
+                                            metrics={"elapsed_s": (point-1)*600}))
     rows = []
     for points in (1, 6):
-        subset = replace(lecture, captures=lecture.captures[:points])
-        for adaptive in (False, True):
-            result = subset.results(adaptive)
-            counts = Counter(("present" if k in present else "absent", status)
-                             for k, status in result.items())
-            rows.append(dict(seed=seed, roster=size, checkpoints=points,
-                             gallery="Adaptive" if adaptive else "Originals", **metrics(counts)))
+        for name in ("Originals", *galleries):
+            lecture = lectures.get(name, lectures["Adaptive"])
+            for strict in ([False, True] if expanded and points == 6 else [False]):
+                subset = replace(lecture, captures=lecture.captures[:points], strict_timing=strict)
+                result = subset.results(name != "Originals")
+                counts = Counter(("present" if k in present else "absent", status)
+                                 for k, status in result.items())
+                rows.append(dict(seed=seed, roster=size, checkpoints=points, gallery=name,
+                                 rule="Separated" if strict else "Standard", **metrics(counts)))
     return rows
 
 
@@ -77,17 +90,31 @@ def stress_images(engine, photo):
     left, top, right, bottom = map(int, face.bbox)
     covered = photo.copy()
     covered[(top+bottom)//2:bottom, left:right] = 100
+    patterned = photo.copy()
+    rng = np.random.default_rng(808)
+    region = patterned[(top+bottom)//2:bottom, left:right]
+    region[:] = rng.integers(0, 256, region.shape, dtype=np.uint8)
+    severe = photo.copy()
+    severe[top+round((bottom-top)*.34):bottom, left:right] = 127
+    partial = []
+    for fraction in (.35, .40, .45, .50):
+        clutter = photo.copy()
+        section = clutter[top+round((bottom-top)*fraction):bottom, left:right]
+        section[:] = rng.integers(0, 256, section.shape, dtype=np.uint8)
+        partial.append((f"Clutter below {fraction:.0%}", clutter))
     cases = [("Reference", photo), ("Dim 35%", cv2.convertScaleAbs(photo, alpha=.35)),
              ("Bright 160%", cv2.convertScaleAbs(photo, alpha=1.6)),
              ("Blur sigma 4", cv2.GaussianBlur(photo, (25,25), 4)),
-             ("Lower face covered", covered)]
+             ("Lower face covered", covered), ("Textured cover", patterned),
+             ("High cover", severe), *partial]
     for name, frame in cases:
-        for balanced in (False, True):
-            lecture = Lecture("Stress", ("fixture",), Policy(), "09:00", balanced=balanced,
+        for balanced, retry in ((False,False), (True,False), (True,True)):
+            lecture = Lecture("Stress", ("fixture",), Policy(), "09:00", balanced=balanced, retry_covered=retry,
                               zones={1: [(15, 0, 65, 65)]})
             view, _ = engine.observe(frame.copy(), lecture, "09:00", 1, 1)
             lecture.captures.append(view)
             candidates = [d.score for d in view.detections if d.student == "fixture"]
-            yield dict(condition=name, mode=view.metrics["mode"], detections=len(view.detections),
+            yield dict(condition=name, mode="Balanced + retry" if retry else view.metrics["mode"], detections=len(view.detections),
                        usable=view.metrics["embedded"], candidate_score=round(max(candidates), 4) if candidates else None,
-                       proposal=lecture.results()["fixture"], processing_ms=view.metrics["total_ms"])
+                       proposal=lecture.results()["fixture"], retries=view.metrics["retries_covered"],
+                       supported=view.metrics["supported_covered"], processing_ms=view.metrics["total_ms"])

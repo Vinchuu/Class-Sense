@@ -141,6 +141,7 @@ class Lecture:
 
     stopped_s: int | None = None
     strict_timing: bool = False
+    retry_covered: bool = False
 
     def checkpoints(self):
         groups = {}
