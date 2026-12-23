@@ -4,6 +4,7 @@ from __future__ import annotations
 from datetime import date
 from uuid import uuid4
 from collections import Counter
+from bisect import bisect_left
 from dataclasses import dataclass, field
 import csv
 from math import isfinite
@@ -50,8 +51,8 @@ def explain_decision(decision, flagged=False):
     return reason + (" Inspect the presentation flag manually." if flagged else "")
 
 
-def calibrate(path):
-    """Choose the most conservative match cutoff tied for lowest balanced error."""
+def calibration_curve(path):
+    """Return cutoff, false matches, impostors, missed matches and genuine trials."""
     groups = {"genuine": [], "impostor": []}
     with open(path, encoding="utf-8-sig", newline="") as source:
         for row in csv.DictReader(source):
@@ -65,13 +66,19 @@ def calibrate(path):
     genuine, impostor = groups.values()
     if not genuine or not impostor:
         raise ValueError("Include both genuine and impostor scores.")
-    # Use a fixed grid so the threshold can be reproduced in the settings form.
-    def error(cutoff):
-        misses = sum(s < cutoff for s in genuine)
-        false_matches = sum(s >= cutoff for s in impostor)
-        return misses * len(impostor) + false_matches * len(genuine)
+    genuine.sort()
+    impostor.sort()
+    return [(t, len(impostor)-bisect_left(impostor, t), len(impostor),
+             bisect_left(genuine, t), len(genuine))
+            for t in (i/100 for i in range(1, 100))]
 
-    return min((i / 100 for i in range(99, 0, -1)), key=error)
+
+def best_cutoff(curve):
+    return min(curve, key=lambda row: (row[1]*row[4] + row[3]*row[2], -row[0]))[0]
+
+
+def calibrate(path):
+    return best_cutoff(calibration_curve(path))
 
 
 @dataclass

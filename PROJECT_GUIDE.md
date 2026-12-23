@@ -315,3 +315,15 @@ In Overview, narrowing or widening a search keeps the selected student if they s
 The checkpoint summary counts students with zero, one or multiple counted checkpoints. **Current gallery** compares approved samples for this roster with permanent references currently loaded. The advisory drift check uses a fixed 0.50 cosine threshold independent of attendance settings. It cannot establish a change in identity or accuracy. **Coverage** suggests framing adjustments from recurring quality problems in image coordinates. Check the opposite edge after moving a camera.
 
 Run **Benchmark Light.cmd** locally to measure CPU performance with at most two inference threads and one OpenBLAS thread. It uses a temporary register, synthetic vectors for 90–200 students and a bundled image tiled twelve times. The class sizes measure ranking only. The repeated face tests processing load, not recognition of different people. Compare medians on the same computer under similar load.
+
+### Day 4 evaluation and review
+
+In Settings, choose **Estimate match threshold from labelled CSV**. Supply label and score columns with genuine and impostor pairs. Use the slider to compare false matches and missed matches. Reset returns to the highest cutoff tied for the lowest balanced error across the 0.01 to 0.99 grid. **Use in settings** changes the form only. Save separately. Keep calibration trials separate from evaluation trials.
+
+In Lecture analysis, **Compare** scores the original and adaptive proposals against an independently completed roll call. Precision divides correct present marks by all proposed present marks. Recall divides correct present marks by actual present students. N/A means the denominator is zero. Review cases remain pending.
+
+**Trends** shows up to eight lectures ending at the selected lecture with the same subject, semester label and exact roster IDs. It displays proposed results. Changes in section membership start a different comparison group.
+
+**Camera health** counts images in which multiple faces suggest the same student. The same student in two different camera views does not trigger this warning. Presentation flags are separate and require manual review. Older reports may lack duplicate counts.
+
+**Model** shows whether Light mode is active and compares recorded processing time per checkpoint with the capture interval. Two or more checkpoints using at least half the interval prompt a recommendation to try Fast mode or a longer interval. No timing recommendation changes settings automatically.

@@ -12,6 +12,7 @@ from PIL import Image, ImageDraw
 
 from core.attendance import explain_decision
 from core.analysis import compare, coverage, weak_regions, model_timings, drift_counts, camera_advice
+from tabs.research import meter
 from tabs.evidence_image import EvidenceImage
 from ui import quiet
 
@@ -123,7 +124,7 @@ def note(parent, text):
 
 
 class Insights(ctk.CTkToplevel):
-    pages = ["Overview", "Coverage", "Compare", "Timeline", "Camera health", "Model"]
+    pages = ["Overview", "Coverage", "Compare", "Timeline", "Camera health", "Model", "Trends"]
 
     def __init__(self, app, key=None, initial_status='All'):
         super().__init__(app)
@@ -227,9 +228,29 @@ class Insights(ctk.CTkToplevel):
             note(self.box, "Comparison is available for lectures processed after this update.")
             return
         {"Overview": self.overview, "Coverage": self.coverage,
-         "Compare": self.compare, "Camera health": self.health, "Model": self.model}[page]()
+         "Compare": self.compare, "Camera health": self.health, "Model": self.model, "Trends": self.trends}[page]()
+
+    def trends(self):
+        rows = self.app.history.trends(self.key)
+        note(self.box, "Proposed attendance   /   Same subject, term and roster through this lecture")
+        note(self.box, "Newest first. The college ERP holds the final record.")
+        if not rows:
+            note(self.box, "No comparable records available.")
+            return
+        panel = ctk.CTkScrollableFrame(self.box, fg_color="#F6F5EF", corner_radius=16)
+        panel.pack(fill="both", expand=True, pady=8)
+        for key, day, start, total, present, review, missing in rows:
+            row = ctk.CTkFrame(panel, fg_color="#FFFEF9", corner_radius=12)
+            row.pack(fill="x", padx=8, pady=4)
+            label = "Selected lecture" if key == self.key else "#" + key[-6:]
+            note(row, f"   {day}   {start}     ·     {label}     ·     Review {review}     ·     Not detected {missing}")
+            update = meter(row, "   Proposed present", "#16715B")
+            update(present/total, f"{present} / {total}   ({present/total:.0%})   ")
 
     def model(self):
+        from core.performance import LIGHT
+        from core.analysis import resource_advice
+        note(self.box, resource_advice(self.views, LIGHT))
         note(self.box, "SCRFD detection and ArcFace processing   /   Median milliseconds per image")
         timings = list(model_timings(self.views))
         if timings:
@@ -293,6 +314,7 @@ class Insights(ctk.CTkToplevel):
         actions = ctk.CTkFrame(self.box, fg_color="transparent")
         actions.pack(fill="x", pady=8)
         summary = note(self.box, "Enter Present or Absent in the actual column. The comparison uses the stored predictions.")
+        plots = ctk.CTkFrame(self.box, fg_color="#F6F5EF", corner_radius=14)
         def export():
             path = filedialog.asksaveasfilename(parent=self, defaultextension=".csv",
                                                 initialfile="roll_call.csv", filetypes=[("CSV","*.csv")])
@@ -304,6 +326,7 @@ class Insights(ctk.CTkToplevel):
                     writer.writerow(["session","student","actual","division_roll_name"])
                     for row in self.rows:
                         writer.writerow([row[0], row[1], "", row[4]])
+                plots.pack_forget()
                 summary.configure(text="Template saved. Fill in actual using Present or Absent. Keep the other columns unchanged.")
             except OSError as exc:
                 messagebox.showerror("Template",str(exc),parent=self)
@@ -312,11 +335,20 @@ class Insights(ctk.CTkToplevel):
             if not path:
                 return
             try:
-                results = compare(self.rows,path)
+                results = compare(self.rows,path,include_counts=True)
+                for child in plots.winfo_children():
+                    child.destroy()
+                for label, (p, r, fp, _, _, tp, positives), color in zip(("Originals", "Adaptive"), results, ("#586E83", "#16715B")):
+                    for metric, value, total in (("Precision", p, tp+fp), ("Recall", r, positives)):
+                        update = meter(plots, f"   {label}   {metric}", color)
+                        update(tp/total if total else 0, f"{tp}/{total}   {value}    ")
+                plots.pack(fill="x", before=t.master)
                 summary.configure(text="\n".join(
                     f"{name}   ·   Precision {p}   ·   Recall {r}   ·   False marks {fp}   ·   Missed or pending {miss}   ·   Review {review}"
-                    for name,(p,r,fp,miss,review) in zip(("Originals","Adaptive"), results)))
+                    for name,(p,r,fp,miss,review,*_) in zip(("Originals","Adaptive"), results)))
             except (OSError, ValueError, csv.Error) as exc:
+                plots.pack_forget()
+                summary.configure(text="Check the CSV and score it again.")
                 messagebox.showerror("Check roll call",str(exc),parent=self)
         ctk.CTkButton(actions,text="Export roll call",command=export).pack(side="left")
         ctk.CTkButton(actions,text="Score completed CSV",command=score).pack(side="left",padx=8)
@@ -499,6 +531,12 @@ class Insights(ctk.CTkToplevel):
         populate(restore=position)
 
     def health(self):
+        flagged = sum(v.get("flagged", 0) for v in self.views)
+        checked = sum(v.get("checked", 0) for v in self.views)
+        dup = sum(bool(v.get("duplicates")) for v in self.views)
+        scope = str(dup) if all("duplicates" in v for v in self.views) else "unavailable"
+        note(self.box, f"Views with duplicate candidates   {scope}     ·     Presentation flags   {flagged} of {checked} checks")
+        note(self.box, "Inspect flagged photos in Timeline. A warning alone cannot establish impersonation.")
         note(self.box, "Brightness runs from 0 to 255. Detail is Laplacian variance. Low detail can reflect the scene or focus. Photo flags require a teacher check.")
         note(self.box, "Stability estimates how similar a face embedding is to a clear view (0–1). It is experimental and does not establish identity.")
         retry_count = sum(v.get("retries_mirror",0) for v in self.views)
@@ -509,6 +547,8 @@ class Insights(ctk.CTkToplevel):
                             ("Stability",65),("Flags / tested",100),("Diagnostics",205)])
         for v in self.views:
             warnings = list(v.get("warnings",[]))
+            if v.get("duplicates"):
+                warnings.insert(0, f"Duplicate candidates {v['duplicates']}")
             if v.get("missing"):
                 warnings.append("Unavailable cameras " + v["missing"])
             if v.get("screening") != "Checked":

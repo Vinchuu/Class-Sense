@@ -53,6 +53,21 @@ def sample(folder, count):
 
 
 def check(app, folder):
+    from tabs.research import Calibration
+    from dataclasses import asdict
+    entries = {}
+    for name, value in asdict(Policy()).items():
+        entries[name] = ctk.CTkEntry(app)
+        entries[name].insert(0, str(value))
+    dialog = Calibration(app, entries, [(n/100,1,4,1,6) for n in range(1,100)], .6)
+    app.update()
+    dialog.slider.cget("command")(99)
+    assert dialog.apply_button.cget("state") == "disabled"
+    dialog.slider.cget("command")(55)
+    dialog.apply_button.invoke()
+    assert entries["match"].get() == "0.55"
+    for entry in entries.values():
+        entry.destroy()
     key = sample(folder, 200)
     second = sample(folder, 10)
     app.history = History(folder)
@@ -63,6 +78,21 @@ def check(app, folder):
         overview = win.box
         win.render("Coverage")
         win.render("Camera health")
+        win.render("Trends")
+        app.update()
+        assert any(isinstance(w, ctk.CTkProgressBar) for w in widgets(win.box))
+        win.render("Compare")
+        import csv
+        path = folder / "fixture.csv"
+        with path.open("w", newline="") as stream:
+            writer = csv.writer(stream)
+            writer.writerow(["session","student","actual"])
+            writer.writerows((r[0], r[1], "Present") for r in win.rows)
+        with patch("tabs.insights.filedialog.askopenfilename", return_value=str(path)):
+            next(w for w in widgets(win.box) if isinstance(w, ctk.CTkButton)
+                 and w.cget("text") == "Score completed CSV").invoke()
+            app.update()
+            assert sum(isinstance(w,ctk.CTkProgressBar) for w in widgets(win.box)) == 4
         win.render("Overview")
         assert win.box is overview
         app.update()

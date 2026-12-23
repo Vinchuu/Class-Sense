@@ -1,4 +1,5 @@
 """Store the proposed attendance independently of the exported documents."""
+from collections import Counter
 from contextlib import closing, contextmanager
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -224,6 +225,10 @@ class History:
             for pos, view in enumerate(lecture.captures, 1):
                 details = [[f.student, f.decision, f.box, f.flagged] for f in view.detections]
                 metrics = dict(view.metrics, missing=lecture.missing.get(view.checkpoint, ""))
+                identities = Counter(f.student for f in view.detections if f.student)
+                metrics["duplicates"] = sum(n > 1 for n in identities.values())
+                metrics["flagged"] = sum(f.flagged for f in view.detections)
+                metrics["checked"] = sum(f.spoof is not None for f in view.detections)
                 if report_photos is not None:
                     metrics["report_photo"] = report_photos.get(pos)
                 db.execute("INSERT INTO camera_views VALUES(?,?,?,?,?,?,?)",
@@ -308,6 +313,28 @@ class History:
             return db.execute("""SELECT id,day,start,subject || coalesce(' · ' || term,''),captures
                 FROM lectures LEFT JOIN lecture_terms ON session_id=id
                 ORDER BY recorded DESC""").fetchall()
+
+    def trends(self, key):
+        """Up to eight lectures through this one, matching subject, semester and student IDs."""
+        with self.connect() as db:
+            return db.execute("""
+                WITH recent AS (
+                    SELECT l.id,l.day,l.start,l.recorded FROM lectures l
+                    JOIN lectures anchor ON anchor.id=? AND anchor.subject=l.subject
+                    LEFT JOIN lecture_terms t ON t.session_id=l.id
+                    LEFT JOIN lecture_terms a ON a.session_id=anchor.id
+                    WHERE coalesce(t.term,'')=coalesce(a.term,'')
+                    AND (l.day,l.start,l.recorded,l.id) <=
+                        (anchor.day,anchor.start,anchor.recorded,anchor.id)
+                    AND NOT EXISTS (SELECT student FROM observations WHERE lecture=l.id
+                                    EXCEPT SELECT student FROM observations WHERE lecture=anchor.id)
+                    AND NOT EXISTS (SELECT student FROM observations WHERE lecture=anchor.id
+                                    EXCEPT SELECT student FROM observations WHERE lecture=l.id)
+                    ORDER BY l.day DESC,l.start DESC,l.recorded DESC,l.id DESC LIMIT 8)
+                SELECT id,day,start,count(*),sum(status='Present'),sum(status='Review'),
+                       sum(status='Not detected')
+                FROM recent JOIN observations ON lecture=id GROUP BY id
+                ORDER BY day DESC,start DESC,recorded DESC,id DESC""", (key,)).fetchall()
 
     def paired(self, key):
         with self.connect() as db:

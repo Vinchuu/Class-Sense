@@ -64,7 +64,7 @@ def weak_regions(views):
     return weak
 
 
-def compare(rows, labels):
+def compare(rows, labels, *, include_counts=False):
     """Rejoin independent labels by lecture and internal student key. Ignore any edited prediction columns."""
     truth = {}
     with open(labels, encoding="utf-8-sig", newline="") as stream:
@@ -86,8 +86,9 @@ def compare(rows, labels):
         n = sum(truth.values())
         def rate(num, den):
             return f"{num/den:.1%}" if den else "N/A"
-        results.append((rate(tp, tp+fp), rate(tp,n), fp, n-tp,
-                        counts[True,"Review"] + counts[False,"Review"]))
+        result = (rate(tp, tp+fp), rate(tp,n), fp, n-tp,
+                  counts[True,"Review"] + counts[False,"Review"])
+        results.append(result + (tp, n) if include_counts else result)
     return results
 
 
@@ -128,3 +129,23 @@ def camera_advice(weak):
     if all(i >= 8 for i in cells):
         return "Check the lower row. Try tilting down slightly and recheck the top row."
     return "Quality drops across the frame. Check focus and lighting before moving the camera."
+
+
+def resource_advice(views, light):
+    if light:
+        return "Light mode is active. Use Benchmark Light.cmd to check this PC."
+    totals = Counter()
+    intervals = {}
+    for view in views:
+        if view.get("total_ms") is not None and (view.get("interval_s") or 0) > 0:
+            point = view["point"]
+            totals[point] += view["total_ms"]
+            intervals[point] = view["interval_s"] * 1000
+    if not totals:
+        return "Run Benchmark Light.cmd for an offline CPU test. No scheduled timing data here."
+    slow = sum(ms >= intervals[point] / 2 for point, ms in totals.items())
+    if slow >= 2:
+        return "Processing used half the interval at multiple checkpoints. Try Fast mode or a longer interval."
+    if slow:
+        return "One checkpoint used at least half the interval. Check the next lecture before changing modes."
+    return "Processing fits the schedule so far. Try ClassSense Light.cmd if other apps slow down."

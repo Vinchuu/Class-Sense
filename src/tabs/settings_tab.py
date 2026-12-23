@@ -2,7 +2,8 @@ import logging
 import re
 from tkinter import messagebox, filedialog
 from dataclasses import asdict
-from core.attendance import Policy, calibrate
+from core.attendance import Policy, calibration_curve, best_cutoff
+import csv
 from core.capture_schedule import schedule_minutes, describe_schedule
 from core.cameras import parse_sources, parse_zones
 import customtkinter as ctk
@@ -314,15 +315,12 @@ class SettingsTab:
         if not path:
             return
         try:
-            cutoff = calibrate(path)
-        except (OSError, ValueError) as exc:
+            curve = calibration_curve(path)
+        except (OSError, ValueError, csv.Error) as exc:
             messagebox.showerror("Calibration", str(exc))
             return
-        entry = self.cutoffs["match"]
-        entry.delete(0, "end")
-        entry.insert(0, str(cutoff))
-        messagebox.showinfo("Calibration", f"Estimated match threshold: {cutoff}. "
-                            "Check review, strong and margin values before saving.")
+        from tabs.research import Calibration
+        Calibration(self.app, self.cutoffs, curve, best_cutoff(curve))
 
     def save_settings(self):
         try:

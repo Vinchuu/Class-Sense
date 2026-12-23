@@ -61,6 +61,40 @@ class AnalysisTests(unittest.TestCase):
         self.lecture = Lecture("Test",("P1","P2"),Policy(),"09:00",[
             self.view, Capture("09:12",[self.face],self.img,1,2)])
 
+    def test_trend_scope_and_duplicate_checks(self):
+        from dataclasses import replace
+        history = History(self.path / "reports")
+        self.view.detections.append(self.face)
+        now = datetime.now()
+        for i in range(12):
+            trial = replace(self.lecture, start=f"09:{i:02}",
+                            roster=("P1","P3") if i==7 else self.lecture.roster,
+                            term="Other" if i==6 else "", subject="Other" if i==5 else "Test")
+            history.save(str(i),trial,"10:00",now)
+        self.assertEqual([r[0] for r in history.trends("10")], ["10","9","8","4","3","2","1","0"])
+        self.assertEqual(len(history.trends("11")), 8)
+        views = history.views("10", include_faces=False)
+        self.assertEqual([v["duplicates"] for v in views], [1,0])
+        self.assertEqual(views[0]["flagged"], 2)
+        self.assertFalse(history.trends("missing"))
+
+    def test_threshold_curve_and_ties(self):
+        from core.attendance import calibration_curve, best_cutoff
+        path = self.path/"trial.csv"
+        path.write_text("label,score\ngenuine,0.6\ngenuine,0.4\nimpostor,0.4\nimpostor,0.1\n")
+        curve = calibration_curve(path)
+        self.assertEqual(curve[39], (.4,1,2,0,2))
+        self.assertEqual(curve[59], (.6,0,2,1,2))
+        self.assertEqual(best_cutoff(curve), .6)
+
+    def test_resource_advice_counts_checkpoints(self):
+        from core.analysis import resource_advice
+        v = dict(point=1, interval_s=10, total_ms=3000)
+        self.assertIn("Light mode is active", resource_advice([], True))
+        self.assertIn("offline CPU", resource_advice([{}], False))
+        self.assertIn("One checkpoint", resource_advice([v,v], False))
+        self.assertIn("longer interval", resource_advice([v,v,dict(v,point=2,total_ms=6000)], False))
+
     def test_find_lectures(self):
         history = History(self.path / "reports")
         with history.connect() as db:
