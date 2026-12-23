@@ -244,8 +244,43 @@ class RegisterTools(ctk.CTkToplevel):
         button.configure(command=lambda:self.run(lambda:check_register(
             self.registry,self.app.history,self.engine.legacy),done))
 
+    def audit_photos(self):
+        from core.attendance import Policy
+        from core.quality import reference_check, supports_update
+        settings = self.app.settings_manager.get("recognition_policy") or {}
+
+        def scan():
+            policy = Policy(**settings)
+            rows = []
+            skipped = 0
+            for key, refs in self.engine.originals.items():
+                if len(refs) < 3:
+                    skipped += 1
+                    continue
+                weak, cutoff = reference_check(refs, policy)
+                recent = sum(not supports_update(refs, v, policy)
+                             for v in self.engine.recent.get(key, ()))
+                if weak or recent:
+                    rows.append((self.engine.labels.get(key, key), ", ".join(map(str, weak)) or "—",
+                                 f"{cutoff:.3f}", recent))
+            return rows, len(self.engine.originals) - skipped, skipped
+
+        def done(result):
+            rows, checked, skipped = result
+            for child in self.body.winfo_children():
+                child.destroy()
+            quiet(self.body, "Back to quality", lambda: self.show("Quality"), height=36).pack(anchor="w", pady=(0, 10))
+            self.note(f"{checked} profiles checked   ·   {len(rows)} to review   ·   {skipped} with too few photos")
+            self.note("Photo numbers flag unusual permanent views. The cutoff applies with photo support enabled. "
+                      "Recent counts updates without majority support. No records changed.")
+            if rows:
+                table = self.table(("Student", "Photo numbers", "Cutoff", "Recent"), rows)
+                table.column("Student", width=230)
+        self.run(scan, done)
+
     def quality(self):
         rows,tips,total = self.registry.quality_summary()
+        quiet(self.body, "Check reference photos", self.audit_photos, height=36).pack(anchor="w", pady=(0, 10))
         rated = sum(row[1] for row in rows)
         self.note(f"{rated} of {total} enrolled students have saved photo ratings. Older profiles without scores are excluded. These are capture scores, not attendance confidence.")
         if not rows:

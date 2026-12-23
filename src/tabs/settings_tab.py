@@ -166,6 +166,10 @@ class SettingsTab:
         self.retry_covered.pack(anchor="w", padx=20, pady=6)
         ctk.CTkLabel(gen_card, text="Live lecture confirmation", font=ctk.CTkFont(weight="bold")).pack(
             anchor="w", padx=20, pady=(8, 4))
+        self.photo_consensus = ctk.CTkCheckBox(gen_card, text="Check support across permanent photos (experimental)")
+        if self.app.settings_manager.get("photo_consensus"):
+            self.photo_consensus.select()
+        self.photo_consensus.pack(anchor="w", padx=20, pady=6)
         self.roster_check = ctk.CTkCheckBox(gen_card, text="Check matches against other students in this semester")
         if self.app.settings_manager.get("roster_check"):
             self.roster_check.select()
@@ -356,7 +360,7 @@ class SettingsTab:
                 start_hidden=bool(self.start_hidden.get()),
                 analysis_interval=analysis, duration=duration, sources=sources, zones=zones,
                 mode=self.mode.get(), strict_timing=self.confirmation.get()=="Separated",
-                roster_check=bool(self.roster_check.get()),
+                roster_check=bool(self.roster_check.get()), photo_consensus=bool(self.photo_consensus.get()),
                 paired_timing=self.confirmation.get()=="Paired",
                 retry_covered=bool(self.retry_covered.get()), retry_mirror=bool(self.retry_mirror.get()))
             sender = self.email_entry.get().strip()

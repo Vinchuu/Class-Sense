@@ -40,6 +40,7 @@ def explain_decision(decision, flagged=False):
     reasons = {
         "review": "Similarity fell below the match threshold. Check the photo.",
         "ambiguous": "The top two candidates scored too closely to separate.",
+        "weak support": "Enrollment photos disagree or too few support this match. Verify manually.",
         "roster conflict": "Another enrollment outside this roster also matched. Verify the photo.",
         "conflict": "Multiple faces suggested the same student in this photo.",
         "adaptive": "An approved recent sample supported a weaker original match.",
@@ -145,6 +146,7 @@ class Lecture:
     retry_covered: bool = False
     paired_timing: bool = False
     roster_check: bool = False
+    photo_consensus: bool = False
 
     def checkpoints(self):
         groups = {}

@@ -78,6 +78,7 @@ def check(app, folder):
         panel.show_rows("Semester check")
         assert "2,000" in panel.status.cget("text")
         assert panel.summary.item(panel.summary.get_children()[0], "values")[0] == "Half enrolled"
+        assert "1,500 / 1,600" in panel.detail.cget("text") and "6 / 400" in panel.detail.cget("text")
         panel.destroy()
     from tabs.research import Calibration
     from dataclasses import asdict

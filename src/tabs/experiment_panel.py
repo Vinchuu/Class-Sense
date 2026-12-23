@@ -46,9 +46,14 @@ class ExperimentPanel(ctk.CTkToplevel):
         footer.pack(side="bottom",fill="x")
         self.summary = table(box, [("Points",55), ("References",110), ("Rule",85), ("F1",65),
                                    ("False marks",94), ("Missed¹",78), ("Review",74)], height=9)
+        strip = ctk.CTkFrame(footer, fg_color="#E8F1EB", corner_radius=12)
+        strip.pack(fill="x", pady=(6, 0))
+        self.detail = ctk.CTkLabel(strip, text="Select a row for counts", font=font(14, True),
+                                   text_color="#28554B", height=38)
+        self.detail.pack(fill="x")
+        self.summary.bind("<<TreeviewSelect>>", self.show_detail)
         note(footer, "¹ Missed includes scripted present students still awaiting review. Review counts all pending cases.")
         self.caption = note(footer, "Paired requires two matches a minute apart. Separated also requires a strong match.")
-        note(footer, "Open report.html in the results folder for confusion matrices and masked retry tests.")
         self.mode.configure(state="disabled")
         self.refresh()
         if getattr(parent, "experiment_job", None) is not None:
@@ -76,6 +81,7 @@ class ExperimentPanel(ctk.CTkToplevel):
                             "present_undetected","absent_review","absent_undetected"))
             except (OSError, KeyError, TypeError, ValueError, csv.Error):
                 continue
+            self.details = {"Decision rules": rows}
             self.folder = directory
             self.tables = {"Decision rules": (total, values)}
             for title, filename, first in (("Returning visitors", "validation.csv", "visitor_points"),
@@ -91,6 +97,7 @@ class ExperimentPanel(ctk.CTkToplevel):
                         size = sum(int(checks[0][k]) for k in ("true_marks","false_marks","present_review",
                                   "present_undetected","absent_review","absent_undetected"))
                         self.tables[title] = size, validation
+                        self.details[title] = checks
                 except (OSError, KeyError, TypeError, ValueError, csv.Error):
                     continue
             self.mode.configure(values=list(self.tables))
@@ -118,10 +125,31 @@ class ExperimentPanel(ctk.CTkToplevel):
         for i, label in enumerate(labels):
             self.summary.heading(i, text=label)
         self.summary.delete(*self.summary.get_children())
-        for row in values:
-            self.summary.insert("", "end", values=row)
+        self.active_rows = self.details[mode]
+        for i, row in enumerate(values):
+            self.summary.insert("", "end", iid=str(i), values=row)
+        self.summary.selection_set("0")
+        self.summary.focus("0")
+        self.show_detail()
         self.summary.yview_moveto(0)
         self.status.configure(text=f"{total:,} sessions per row   /   {self.folder.name}")
+
+    def show_detail(self, event=None):
+        selected = self.summary.selection()
+        if not selected:
+            self.detail.configure(text="Select a row for counts")
+            return
+        row = self.active_rows[int(selected[0])]
+        try:
+            hits, errors, pending, missed, flagged, clear = (
+                int(row[key]) for key in ("true_marks", "false_marks", "present_review",
+                                          "present_undetected", "absent_review", "absent_undetected"))
+        except (KeyError, ValueError, TypeError):
+            self.detail.configure(text="Counts unavailable for this row")
+            return
+        self.detail.configure(text=f"Present confirmed   {hits:,} / {hits+pending+missed:,}      ·      "
+                                   f"Absent marked present   {errors:,} / {errors+flagged+clear:,}      ·      "
+                                   f"Awaiting review   {pending+flagged:,}")
 
     def start(self):
         if getattr(self.app, "camera_active", False):

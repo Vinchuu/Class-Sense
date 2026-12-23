@@ -12,7 +12,7 @@ import skimage
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 import config
 from face_recognition_module import FaceRecognitionModule
-from core.attendance import Lecture, Policy
+from core.attendance import Detection, Lecture, Policy
 from core.registry import unit
 
 
@@ -69,6 +69,17 @@ def benchmark(root):
         print(len(capture.detections), "faces,", sum(f.student == "sample" for f in capture.detections),
               "matched sample,", [round(f.score, 3) for f in capture.detections])
         memory()
+
+    # Keep this separate from model inference and the normal roster shortlist.
+    gallery = rng.standard_normal((5000, 5, 512), dtype=np.float32)
+    gallery /= np.linalg.norm(gallery, axis=2, keepdims=True)
+    gallery[:200, 1:3] = gallery[:200, :1]
+    batch[::3] = gallery[:200:3, 0]
+    engine.db.data.update({f"outside{i}": list(row) for i, row in enumerate(gallery)})
+    faces = [Detection((), key, .7, "strong") for key in roster]
+    conflicts = measure("Semester check / 200 probes and 5,000 outside students",
+                        lambda: engine.db.roster_conflicts(batch, faces, roster, engine.db.data, Policy()), 5)
+    assert conflicts == set(range(0, 200, 3)), "Unexpected synthetic semester conflicts"
 
 
 if __name__ == "__main__":

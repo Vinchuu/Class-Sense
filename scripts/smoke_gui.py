@@ -52,11 +52,20 @@ def smoke(root):
         assert guard.results() == {"P1": "Review"} and held.metrics["roster_conflicts"] == 1
         assert held.detections[0].decision == "roster conflict" and held.detections[0].sample is None
         assert "other" not in str(held.metrics)
+    weak = unit(.34*base + np.sqrt(1-.34**2)*offset)
+    for refs, expected in (([weak]*4 + [base], "weak support"), ([base]*5, "strong")):
+        with patch.dict(app.face_recognition.db.data, {"P1": refs}), patch.object(
+                app.face_recognition, "originals", {"P1": refs}):
+            guard = Lecture("Trial", ("P1",), Policy(), "09:00", photo_consensus=True)
+            view, _ = app.face_recognition.observe(image, guard, "09:03")
+            assert view.detections[0].decision == expected
+            assert view.metrics["weak_support"] == int(expected == "weak support")
     app.face_recognition.db.data["P1"] = [base]
     app.show_settings()
     app.update()
     assert set(app.settings_tab.sections)=={"Lecture"}
     app.settings_tab.select_section("Recognition")
+    assert not app.settings_tab.photo_consensus.get()
     assert not app.settings_tab.retry_mirror.get() and not app.settings_tab.roster_check.get()
     app.show_live_capture()
     app.update()

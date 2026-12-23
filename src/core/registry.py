@@ -390,6 +390,8 @@ class Registry:
                 query = f"SELECT student_id,vector FROM {table}"
                 if student_id is not None:
                     query += " WHERE student_id=?"
+                if table == "originals":
+                    query += " ORDER BY student_id, position"
                 for key, blob in db.execute(query, () if student_id is None else (student_id,)):
                     target.setdefault(key, []).append(np.frombuffer(unprotect(blob), dtype=np.float32))
         return references, recent

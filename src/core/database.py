@@ -140,8 +140,8 @@ class FaceDatabase:
         if not outside or not eligible:
             return set()
         conflicts = set()
-        for start in range(0, len(eligible), 64):
-            batch = eligible[start:start+64]
+        for start in range(0, len(eligible), 256):
+            batch = eligible[start:start+256]
             vectors = [probes[i] for i in batch]
             # Compare original scores even after an optional image retry.
             scores = np.array([detections[i].score if detections[i].original_score is None

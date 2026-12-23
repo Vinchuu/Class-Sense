@@ -53,3 +53,47 @@ def upper_face_views(aligned):
     masked = aligned.copy()
     masked[round(len(masked)*.60):] = 127
     return masked, cv2.flip(masked, 1)
+
+
+def reference_check(references, policy):
+    """Flag photos that agree with fewer than half of the other enrollment views."""
+    vectors = np.asarray(references, dtype=np.float32)
+    if len(vectors) < 3:
+        return (), policy.match
+    scores = vectors @ vectors.T
+    np.fill_diagonal(scores, -np.inf)
+    support = (scores >= policy.match).sum(axis=1)
+    weak = tuple(int(i)+1 for i in np.flatnonzero(2*support < len(vectors)-1))
+    # An experimental safeguard, never a relaxation of the administrator's cutoff.
+    cutoff = min(policy.strong, policy.match + policy.margin * min(2, len(weak)))
+    return weak, cutoff
+
+
+def supports_update(references, vector, policy):
+    """Reject a new sample unless a majority of permanent views support it."""
+    if len(references) < 3:
+        return False
+    scores = np.asarray(references) @ vector
+    return int(np.count_nonzero(scores >= policy.match)) > len(references)//2
+
+
+def check_support(lecture, detections, probes, originals):
+    """Only demote. A borderline adaptive match must still have original evidence."""
+    held = 0
+    for face, probe in zip(detections, probes, strict=True):
+        if face.decision not in ("strong", "probable", "adaptive"):
+            continue
+        refs = originals.get(face.student, ())
+        if len(refs) < 3:
+            continue
+        weak, cutoff = reference_check(refs, lecture.policy)
+        policy = lecture.policy
+        norm = np.linalg.norm(probe)
+        scores = np.asarray(refs) @ (probe / max(norm, 1e-12))
+        floor = policy.review if face.decision == "adaptive" else policy.match
+        # An original score is required even after a masked or mirrored retry.
+        if np.count_nonzero(scores >= floor) < 2 or (weak and face.score < cutoff):
+            face.decision = "weak support"
+            face.sample = None
+            held += 1
+    return held

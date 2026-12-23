@@ -157,3 +157,7 @@ On new synthetic seeds 901–924, Paired prevented all three false marks for a o
 ### Day 4 · Distinct lookalikes
 
 The initial 20 development rosters (1401–1420) compared three outside-score cutoffs. Requiring an outside score at least equal to the roster score and above or equal to the match threshold gave the best trade-off. On 40 new seeded rosters (1801–1840), false proposals were 116 with roster-only matching, 116 without visitor enrollment, 61 with half enrolled and zero with all enrolled. Each condition left 59 scripted present sessions pending or undetected. This measures a specific synthetic scenario. Do not enable outside-roster comparisons by default.
+
+### Day 4 · Permanent photo support
+
+Added an opt-in consistency rule, enrollment audit and safeguards for appearance updates. A synthetic outlier case went from Present to Review while the genuine match stayed Present. Keep the rule experimental until broader paired tests quantify missed confirmations. In six alternating local runs per version, the median semester comparison for 200 probes and 5,000 outside profiles fell from 335 ms to 206 ms. Both versions found the same 67 planted conflicts. This excludes model inference.

@@ -532,6 +532,7 @@ class LiveCaptureTab:
             return Lecture(subject, tuple(roster), policy, datetime.now().strftime("%H:%M:%S"),
                            labels=self.app.face_recognition.labels.copy(),term=self.app.face_recognition.registry.term,
                            balanced=settings.get("mode") == "Balanced", zones=zones,
+                           photo_consensus=bool(settings.get("photo_consensus")),
                            roster_check=bool(settings.get("roster_check")),
                            retry_covered=bool(settings.get("retry_covered")),
                            retry_mirror=bool(settings.get("retry_mirror")))
@@ -1018,6 +1019,10 @@ class LiveCaptureTab:
             if approve:
                 name, face, _ = items[-1]
                 try:
+                    from core.quality import supports_update
+                    if lecture.photo_consensus and not supports_update(
+                            engine.originals.get(name, ()), face.sample, lecture.policy):
+                        raise ValueError("Too few permanent photos support this appearance update.")
                     engine.registry.approve(name, face.sample)
                     engine.refresh_student(name)
                 except Exception as exc:

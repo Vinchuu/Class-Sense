@@ -561,6 +561,8 @@ class Insights(ctk.CTkToplevel):
                             ("Stability",65),("Flags / tested",100),("Diagnostics",205)])
         for v in self.views:
             warnings = list(v.get("warnings",[]))
+            if v.get("weak_support"):
+                warnings.insert(0, f"Weak photo support {v['weak_support']}")
             if v.get("roster_conflicts"):
                 warnings.insert(0, f"Roster conflicts {v['roster_conflicts']}")
             if v.get("duplicates"):

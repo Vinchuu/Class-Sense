@@ -16,7 +16,7 @@ import cv2
 import numpy as np
 from typing import Any, Tuple, List
 from core.inference import LocalAnalysis, Regions, embed_crops, norm_crop
-from core.quality import Stability, features, second_view, upper_face_views
+from core.quality import Stability, features, second_view, upper_face_views, check_support, supports_update
 
 import config
 from core.database import FaceDatabase
@@ -201,6 +201,9 @@ class FaceRecognitionModule:
         for capture in lecture.captures:
             for face in capture.detections:
                 if face.decision == "strong" and face.sample is not None:
+                    if lecture.photo_consensus and not supports_update(
+                            self.originals.get(face.student, ()), face.sample, lecture.policy):
+                        continue
                     observations.setdefault(face.student, []).append((face, capture))
         possible = []
         for name, items in observations.items():
@@ -323,6 +326,9 @@ class FaceRecognitionModule:
                             supported += 1
             except Exception:
                 logger.exception("Masked retry unavailable. Retaining existing decisions.")
+        held = 0
+        if lecture.photo_consensus and valid:
+            held = check_support(lecture, [d for _, d, _ in valid], vectors, self.originals)
         conflicts = set()
         if lecture.roster_check and valid:
             conflicts = self.db.roster_conflicts(vectors, [d for _, d, _ in valid],
@@ -352,6 +358,7 @@ class FaceRecognitionModule:
         metrics = dict(inspect_view(image, detections), screening=screening,
                        stability=round(float(np.median(stability)), 3) if stability else None,
                        retries_mirror=len(retries), supported_mirror=mirror_support,
+                       weak_support=held, photo_consensus=lecture.photo_consensus,
                        roster_check=lecture.roster_check, roster_conflicts=len(conflicts),
                        retries_covered=len(covered), supported_covered=supported,
                        mirror_enabled=lecture.retry_mirror,

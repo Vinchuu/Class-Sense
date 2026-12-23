@@ -12,6 +12,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from core.attendance import Capture, Detection, Lecture, Policy
 from core.database import FaceDatabase
+from core.quality import check_support, reference_check, supports_update
 from core.history import History
 from core.protection import PREFIX
 from core.registry import Registry, Student, unit
@@ -32,6 +33,37 @@ class OptimizationTests(unittest.TestCase):
         face = Detection((1,2,3,4), "A", .56, "probable", np.ones(512))
         return Capture("09:10", [face], self.photo, camera, point)
 
+    def test_single_outlier_cannot_confirm_a_returning_visitor_with_photo_support(self):
+        a, b = np.eye(2, dtype=np.float32)
+        db = FaceDatabase(self.root/"photo.pkl")
+        db.data = {"A": [a]*4 + [b]}
+        visitor = .34*a + np.sqrt(1-.34**2)*b
+        self.assertFalse(self.lecture.photo_consensus)
+        self.lecture.photo_consensus = True
+        self.assertEqual(reference_check(db.data["A"], Policy()), ((5,), .55))
+        for probe, expected in ((visitor, "Review"), (a, "Present")):
+            faces = [Detection((), *Policy().decide(db.best_match(probe)), sample=probe)
+                     for _ in range(2)]
+            self.lecture.captures = [Capture("09:10", [f], None, checkpoint=i+1)
+                                     for i, f in enumerate(faces)]
+            self.assertEqual(self.lecture.results()["A"], "Present")
+            check_support(self.lecture, faces, [probe]*2, db.data)
+            self.assertEqual(self.lecture.results()["A"], expected)
+            if expected == "Review":
+                self.assertIsNone(faces[0].sample)
+
+    def test_photo_support_preserves_clean_adaptive_matches_and_caps_cutoff(self):
+        a, b = np.eye(2, dtype=np.float32)
+        refs = [a]*5
+        face = Detection((), "A", .4, "adaptive")
+        self.assertEqual(check_support(self.lecture, [face], [.4*a+.9165*b], {"A": refs}), 0)
+        self.assertTrue(supports_update(refs, a, Policy()))
+        self.assertFalse(supports_update([a,a,b,b,b], a, Policy()))
+        self.assertFalse(supports_update([a,a], a, Policy()))
+        self.assertEqual(reference_check([a,a,b,b,b], Policy(margin=.2))[1], .65)
+        face = Detection((), "A", .53, "probable")
+        self.assertEqual(check_support(self.lecture, [face], [a], {"A": [a]*4+[b]}), 1)
+
     def test_semester_check_requires_an_equal_or_better_qualifying_match(self):
         db = FaceDatabase(self.root/"cross.pkl")
         a,b = np.eye(2, dtype=np.float32)
@@ -51,9 +83,9 @@ class OptimizationTests(unittest.TestCase):
         a,b = np.eye(2, dtype=np.float32)
         db.data = {str(i): [a] for i in range(260)}
         db.data["other"] = [b]
-        faces = [Detection((), "0", .71, "strong") for _ in range(66)]
-        self.assertEqual(db.roster_conflicts([b]*66, faces, ["0"], db.data, Policy()), set(range(66)))
-        self.assertFalse(db.roster_conflicts([b]*66, faces, ["0"], ["0"], Policy()))
+        faces = [Detection((), "0", .71, "strong") for _ in range(258)]
+        self.assertEqual(db.roster_conflicts([b]*258, faces, ["0"], db.data, Policy()), set(range(258)))
+        self.assertFalse(db.roster_conflicts([b]*258, faces, ["0"], ["0"], Policy()))
         for face in faces:
             face.decision = "roster conflict"
         lecture = Lecture("T", ("0",), Policy(), "09:00", [Capture("09:01",faces,b"")])
