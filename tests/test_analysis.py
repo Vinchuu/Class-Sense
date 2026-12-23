@@ -19,6 +19,28 @@ from tabs.insights import picture
 
 
 class AnalysisTests(unittest.TestCase):
+    def test_model_groups_skip_missing_timings_and_preserve_modes(self):
+        from core.analysis import model_timings
+        view = dict(camera=1, mode="Fast", detect_ms=20, embed_ms=30, total_ms=80, embedded=2)
+        rows = list(model_timings([{}, view, dict(view, total_ms=100), dict(view, mode="Balanced")]))
+        self.assertEqual(rows[1], (1, "Fast", 2, 4, 20, 30, 90, 100))
+        self.assertEqual(rows[0][1], "Balanced")
+
+    def test_drift_uses_only_current_roster_and_best_original(self):
+        from core.analysis import drift_counts
+        a, b = np.eye(2)
+        self.assertEqual(drift_counts(["A", "B"], {"A":[b,a], "C":[b]},
+                                      {"A":[a,-a], "B":[b], "C":[a]}, .5), (2,1))
+
+    def test_camera_advice_and_selected_photo_order(self):
+        from core.analysis import camera_advice
+        from tabs.result_review import photo_index
+        self.assertIn("left", camera_advice([(4,3,4)]))
+        self.assertIn("right", camera_advice([(7,3,4)]))
+        self.assertIn("tilting up", camera_advice([(0,3,4),(3,3,4)]))
+        photos, _ = photo_index(self.lecture, [2,1])
+        self.assertIs(photos[0][1], self.lecture.captures[1])
+
     def test_weak_regions_need_recurring_observed_failures(self):
         def frame(point, good=1):
             return dict(point=point, cells=[[0, 0], [4, good], [2, 2]])

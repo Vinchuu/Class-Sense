@@ -570,7 +570,9 @@ class LiveCaptureTab:
         else:
             self.cameras = [Camera(source) for source in sources]
         self.idle.place_forget()
-        self.upload_btn.configure(state="disabled")
+        if getattr(self.upload_btn.master, "simulation", False):
+            self.upload_btn.pack(side="right", padx=6)
+        self.upload_btn.configure(text="Report preview", command=self.preview_report, state="normal")
         self.roster_btn.configure(state="disabled")
         self.privacy.pack(side="right")
         self.hidden = False
@@ -590,10 +592,32 @@ class LiveCaptureTab:
             self.toggle_privacy()
         self.update_camera_feed()
 
+    def preview_report(self):
+        from dataclasses import replace
+        from core.report_links import select_photos
+        from tabs.result_review import ResultReview
+        if not self.camera_active or not self.lecture or not self.lecture.captures:
+            self.update_status("Wait for the first completed checkpoint.", "blue")
+            return
+        snapshot = replace(self.lecture, captures=list(self.lecture.captures),
+                           missing=dict(self.lecture.missing),
+                           stopped_s=int(monotonic() - self.timing.start))
+        chosen = select_photos(snapshot)
+        status = f"Draft with {len(chosen)} selected photos. Capture continues and the final report may change."
+        self.report_preview = ResultReview(self.app, snapshot, snapshot.results(), status, None, positions=chosen)
+        return self.report_preview
+
     def stop_camera(self, send=True):
         if not self.camera_active:
             return
         self.cancel_reset()
+        preview = getattr(self, "report_preview", None)
+        if preview is not None and preview.winfo_exists():
+            preview.destroy()
+        self.report_preview = None
+        if getattr(self.upload_btn.master, "simulation", False):
+            self.upload_btn.pack_forget()
+        self.upload_btn.configure(text="Use a photo", command=self.upload_photo_attendance)
         self.lecture.stopped_s = int(monotonic() - self.timing.start)
         self.camera_active = self.app.camera_active = False
         if self.after_id:

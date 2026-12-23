@@ -89,3 +89,42 @@ def compare(rows, labels):
         results.append((rate(tp, tp+fp), rate(tp,n), fp, n-tp,
                         counts[True,"Review"] + counts[False,"Review"]))
     return results
+
+
+def model_timings(views):
+    groups = {}
+    for view in views:
+        if all(view.get(k) is not None for k in ("detect_ms", "embed_ms", "total_ms", "embedded")):
+            groups.setdefault((view["camera"], view.get("mode", "Unknown")), []).append(view)
+    for (camera, mode), group in sorted(groups.items()):
+        medians = [round(float(np.median([v[k] for v in group])), 1)
+                   for k in ("detect_ms", "embed_ms", "total_ms")]
+        yield (camera, mode, len(group), sum(v["embedded"] for v in group), *medians,
+               round(max(v["total_ms"] for v in group), 1))
+
+
+def drift_counts(roster, originals, recent, threshold):
+    """Count current approved vectors with weak support from all permanent references."""
+    checked = weak = 0
+    for key in roster:
+        if key in originals and key in recent and len(originals[key]):
+            for vector in recent[key]:
+                checked += 1
+                peak = max(float(ref @ vector) for ref in originals[key])
+                weak += int(not np.isfinite(peak) or peak < threshold)
+    return checked, weak
+
+
+def camera_advice(weak):
+    if not weak:
+        return "No recurring quality issue identified. Empty cells alone cannot confirm a blind spot."
+    cells = [cell for cell, _, _ in weak]
+    if all(i % 4 < 2 for i in cells):
+        return "Repeated issues on the image left. Try centering those seats, then check both edges."
+    if all(i % 4 >= 2 for i in cells):
+        return "Repeated issues on the image right. Try centering those seats, then check both edges."
+    if all(i < 4 for i in cells):
+        return "Check the upper row. Try tilting up slightly and recheck the bottom row."
+    if all(i >= 8 for i in cells):
+        return "Check the lower row. Try tilting down slightly and recheck the top row."
+    return "Quality drops across the frame. Check focus and lighting before moving the camera."

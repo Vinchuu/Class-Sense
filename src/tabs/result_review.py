@@ -11,10 +11,11 @@ from tabs.evidence_image import EvidenceImage
 from ui import ACCENT, INK, MUTED, RUST, SURFACE, WASH, font, quiet
 
 
-def photo_index(lecture):
+def photo_index(lecture, positions=None):
     """Match the checkpoint, camera and face numbering in the DOCX."""
     photos, by_student = [], {}
-    for i, view in enumerate(lecture.captures, 1):
+    for i in (range(1, len(lecture.captures)+1) if positions is None else positions):
+        view = lecture.captures[i-1]
         point = view.checkpoint or i
         photos.append((point, view, None))
         for number, face in enumerate(view.detections, 1):
@@ -38,21 +39,22 @@ def preview_image(view, number):
 
 
 class ResultReview(ctk.CTkToplevel):
-    def __init__(self, parent, lecture, results, status, review_updates):
+    def __init__(self, parent, lecture, results, status, review_updates, *, positions=None):
         super().__init__(parent)
-        self.title("ClassSense · Faculty review")
+        heading = "Report preview" if positions is not None else "Faculty review"
+        self.title("ClassSense · " + heading)
         self.transient(parent)
         self.geometry("760x560")
         self.minsize(650, 500)
         self.lecture = lecture
         self.results = results
-        self.photos, self.by_student = photo_index(lecture)
+        self.photos, self.by_student = photo_index(lecture, positions)
         self.counts = lecture.counts()
         self.total = len(lecture.checkpoints())
         self.review_updates = review_updates
         top = ctk.CTkFrame(self, fg_color="transparent")
         top.pack(fill="x", padx=20, pady=(14, 10))
-        ctk.CTkLabel(top, text="Faculty review", font=font(21, True)).pack(side="left")
+        ctk.CTkLabel(top, text=heading, font=font(21, True)).pack(side="left")
         ctk.CTkButton(top, text="Done", width=86, height=40, command=self.destroy).pack(side="right")
         self.conceal = quiet(top, "Hide", self.hide, width=86, height=40)
         self.cover = ctk.CTkFrame(self, fg_color=SURFACE)
@@ -109,8 +111,9 @@ class ResultReview(ctk.CTkToplevel):
         self.counter.pack(side="left")
         self.open_photo = ctk.CTkButton(footer, text="View evidence", height=40, command=self.open_evidence)
         self.open_photo.pack(side="right")
-        quiet(footer, "Review appearance updates", lambda: self.review_updates(self, self.lecture),
-              height=40).pack(side="right", padx=10)
+        if self.review_updates:
+            quiet(footer, "Review appearance updates", lambda: self.review_updates(self, self.lecture),
+                  height=40).pack(side="right", padx=10)
         body = ctk.CTkFrame(self.roster, fg_color="transparent")
         body.pack(fill="both", expand=True, padx=16)
         self.table = ttk.Treeview(body, columns=("Student", "Observations", "Status"),
@@ -224,7 +227,7 @@ class ResultReview(ctk.CTkToplevel):
             button.configure(state="normal" if self.items else "disabled")
         if not self.items:
             self.caption.configure(text="No related faces")
-            self.note.configure(text="No candidate was found. This does not establish absence.")
+            self.note.configure(text="No candidate in these photos. This does not establish absence.")
             self.image_area.load(message="Choose All photos to inspect the lecture manually.")
             return
         point, view, number = self.items[self.index]

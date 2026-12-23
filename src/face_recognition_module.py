@@ -11,6 +11,7 @@ Adopted from face-reco:
 """
 
 import logging
+from time import perf_counter
 import cv2
 import numpy as np
 from typing import Any, Tuple, List
@@ -259,12 +260,15 @@ class FaceRecognitionModule:
     def observe(self, image, lecture, timestamp, camera=1, checkpoint=0):
         if image is None or not image.size:
             raise ValueError("Image could not be read.")
+        started = perf_counter()
         with self.lock:
             faces = detect(Regions(self.app), image, lecture.balanced, lecture.zones.get(camera, []))
+            detected = perf_counter()
             detections,valid = self._quality_regions(image,faces)
             aligned = [norm_crop(image, landmark=face.kps) for face, _, _ in valid]
             model = self.app.models["recognition"]
             vectors = embed_crops(model, aligned)
+        embedded = perf_counter()
         rankings = self.db.candidates(vectors, lecture.roster)
         for (_, detection, eligible), vector, ranked in zip(valid, vectors, rankings, strict=True):
             detection.student, detection.score, detection.decision = self.resolve(vector, lecture.policy, ranked)
@@ -320,7 +324,12 @@ class FaceRecognitionModule:
         metrics = dict(inspect_view(image, detections), screening=screening,
                        stability=round(float(np.median(stability)), 3) if stability else None,
                        retries_mirror=len(retries), supported_mirror=sum(d.original_score is not None for d in detections),
-                       mirror_enabled=lecture.retry_mirror)
+                       mirror_enabled=lecture.retry_mirror,
+                       mode="Balanced" if lecture.balanced else "Fast",
+                       detect_ms=round(1000*(detected-started), 2),
+                       embed_ms=round(1000*(embedded-detected), 2),
+                       total_ms=round(1000*(perf_counter()-started), 2),
+                       embedded=len(vectors))
         if stability and metrics["stability"] < .60:
             metrics["warnings"].append("Low estimated face stability")
         return Capture(timestamp, detections, jpeg.tobytes(), camera, checkpoint, metrics), annotated

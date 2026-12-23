@@ -11,7 +11,7 @@ import customtkinter as ctk
 from PIL import Image, ImageDraw
 
 from core.attendance import explain_decision
-from core.analysis import compare, coverage, weak_regions
+from core.analysis import compare, coverage, weak_regions, model_timings, drift_counts, camera_advice
 from tabs.evidence_image import EvidenceImage
 from ui import quiet
 
@@ -123,7 +123,7 @@ def note(parent, text):
 
 
 class Insights(ctk.CTkToplevel):
-    pages = ["Overview", "Coverage", "Compare", "Timeline", "Camera health"]
+    pages = ["Overview", "Coverage", "Compare", "Timeline", "Camera health", "Model"]
 
     def __init__(self, app, key=None, initial_status='All'):
         super().__init__(app)
@@ -217,7 +217,7 @@ class Insights(ctk.CTkToplevel):
         if page == "Timeline":
             self.timeline(*(resume or (self.app.history.views(self.key), None)))
             return
-        if page in ("Coverage", "Camera health"):
+        if page in ("Coverage", "Camera health", "Model"):
             if self.views is None:
                 self.views = self.app.history.views(self.key, include_faces=False)
             if not self.views:
@@ -227,7 +227,32 @@ class Insights(ctk.CTkToplevel):
             note(self.box, "Comparison is available for lectures processed after this update.")
             return
         {"Overview": self.overview, "Coverage": self.coverage,
-         "Compare": self.compare, "Camera health": self.health}[page]()
+         "Compare": self.compare, "Camera health": self.health, "Model": self.model}[page]()
+
+    def model(self):
+        note(self.box, "SCRFD detection and ArcFace processing   /   Median milliseconds per image")
+        timings = list(model_timings(self.views))
+        if timings:
+            grid = table(self.box, [("Cam", 50), ("Mode", 90), ("Views", 60), ("Faces", 65),
+                                    ("Detect", 85), ("Prep + embed", 130), ("Total", 80), ("Peak", 80)], height=3)
+            for row in timings:
+                grid.insert("", "end", values=row)
+            note(self.box, "Faces counts embedded crops. Total includes ranking, optional checks and image encoding.")
+        else:
+            note(self.box, "No timing data for this lecture. Practice simulations skip the recognition models.")
+        repeated = sum(row[5] >= 2 for row in self.rows)
+        single = sum(row[5] == 1 for row in self.rows)
+        note(self.box, f"Checkpoint support   /   {self.points} saved checkpoints")
+        note(self.box, f"Repeated matches   {repeated}     ·     One checkpoint   {single}     ·     "
+             f"No counted match   {len(self.rows)-single-repeated}")
+        note(self.box, "Multiple cameras at one checkpoint count once. Repetition alone cannot measure accuracy.")
+        engine = getattr(self.app, "face_recognition", None)
+        checked, weak = drift_counts((r[1] for r in self.rows), getattr(engine, "originals", {}),
+                                     getattr(engine, "recent", {}), .50)
+        note(self.box, f"Current gallery   /   {weak} of {checked} approved samples below 0.50 similarity "
+             "to every permanent photo." if checked else "Current gallery   /   No comparable approved samples.")
+        if weak:
+            note(self.box, "Possible appearance drift. Review enrollment photos before approving more samples.")
 
     def coverage(self):
         cameras = sorted({v["camera"] for v in self.views})
@@ -237,10 +262,9 @@ class Insights(ctk.CTkToplevel):
             for child in grid.winfo_children():
                 child.destroy()
             views = [v for v in self.views if v["camera"] == int(value.split()[-1])]
-            weak = {cell: (poor, total) for cell, poor, total in weak_regions(views)}
-            guidance.configure(text=(
-                "Red cells repeatedly lost usable face detail. Check focus, lighting or camera angle."
-                if weak else "No recurring quality issue identified. Empty cells alone cannot confirm a blind spot."))
+            regions = weak_regions(views)
+            weak = {cell: (poor, total) for cell, poor, total in regions}
+            guidance.configure(text=camera_advice(regions))
             for i, (seen, good) in enumerate(coverage(views)):
                 r, c = divmod(i, 4)
                 color = "#F0F3EC" if not seen else "#c5eee0" if good/seen >= .75 else "#ffe4b9"

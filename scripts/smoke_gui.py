@@ -125,7 +125,15 @@ def smoke(root):
         tab.toggle_privacy()
         assert not tab.hidden and not tab.clock.winfo_manager()
         print("Camera preview, reader handoff and hidden capture passed")
+        tab.upload_btn.invoke()
+        app.update()
+        draft = tab.report_preview
+        assert draft.cover.winfo_ismapped() and len(draft.photos) == 2
+        assert draft.lecture is not tab.lecture and draft.review_updates is None
+        assert draft.results == tab.lecture.results() and tab.camera_active
+        draft.destroy()
         first = tab.lecture.captures[0]
+        assert first.metrics["total_ms"] >= first.metrics["detect_ms"]
         print("Presentation check", first.metrics, first.detections[0].spoof)
         assert first.metrics["mirror_enabled"] and first.metrics["retries_mirror"] == 0
         assert first.metrics["checked"] == 1 and 0 <= first.detections[0].spoof <= 1
@@ -213,7 +221,7 @@ def smoke(root):
             window.destroy()
             app.update()
         app.withdraw()
-        print("All five analysis pages and embedded evidence passed")
+        print("All analysis pages and embedded evidence passed")
         mail.assert_not_called()
         print("200-student result dialog and dashboard recovery passed")
         for i in range(1000):

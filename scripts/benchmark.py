@@ -7,7 +7,7 @@ import sys
 
 import cv2
 import numpy as np
-from skimage import data
+import skimage
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 import config
@@ -40,16 +40,25 @@ def benchmark(root):
               (stats["WorkingSetSize"]/2**20, stats["PeakWorkingSetSize"]/2**20))
     from core.performance import LIGHT,THREADS
     print("Light mode",LIGHT,"inference threads",THREADS)
+    print("Synthetic load test only. Timing depends on other running applications.")
     memory()
     print("Recognition input", engine.app.models["recognition"].session.get_inputs()[0].shape)
     rng = np.random.default_rng(42)
     engine.db.data = {str(i): [unit(rng.normal(size=512)) for _ in range(5)] for i in range(200)}
     probes = rng.normal(size=(100, 512)).astype(np.float32)
     roster = tuple(engine.db.data)
+    for size in (90, 100, 150, 200):
+        batch = rng.normal(size=(size, 512)).astype(np.float32)
+        measure(f"Shortlist / {size} probes and students",
+                lambda: engine.db.candidates(batch, roster[:size]), 10)
     measure("100 probes / 200 students", lambda: engine.db.rank_batch(probes, roster), 20)
     if hasattr(engine.db, "candidates"):
         measure("Decision shortlist", lambda: engine.db.candidates(probes, roster), 20)
-    photo = cv2.cvtColor(data.astronaut(), cv2.COLOR_RGB2BGR)
+    # Read the bundled fixture directly so offline runs never trigger a download.
+    photo = cv2.imdecode(np.fromfile(Path(skimage.__file__).parent / "data/astronaut.png",
+                                    dtype=np.uint8), cv2.IMREAD_COLOR)
+    if photo is None:
+        raise ValueError("Cannot read the offline benchmark fixture.")
     tile = cv2.resize(photo[:300, 75:375], (270, 270))
     frame = np.tile(tile, (3, 4, 1))
     engine.db.data["sample"] = [unit(engine.app.get(photo)[0].embedding)]
