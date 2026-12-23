@@ -1,0 +1,127 @@
+"""Offline ClassSense experiment runner. Output contains only aggregate counts."""
+import argparse
+from collections import Counter
+import csv
+from dataclasses import asdict
+import hashlib
+import json
+from datetime import datetime
+from html import escape
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+
+import cv2
+import numpy as np
+import skimage
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+import config
+from core.attendance import Policy
+from core.experiments import metrics, run_trial, stress_images
+from face_recognition_module import FaceRecognitionModule
+
+
+def write_csv(path, rows):
+    with path.open("x", encoding="utf-8-sig", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def pooled(rows):
+    for points in (1, 6):
+        for gallery in ("Originals", "Adaptive"):
+            subset = [r for r in rows if r["checkpoints"] == points and r["gallery"] == gallery]
+            def total(key):
+                return sum(r[key] for r in subset)
+            counts = Counter({("present","Present"): total("true_marks"),
+                              ("absent","Present"): total("false_marks"),
+                              ("present","Review"): total("present_review"),
+                              ("absent","Review"): total("absent_review"),
+                              ("present","Not detected"): total("present_undetected"),
+                              ("absent","Not detected"): total("absent_undetected")})
+            yield dict(checkpoints=points, gallery=gallery, **metrics(counts))
+
+
+def report(summary, images):
+    html = """<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ClassSense • Experiment results</title>
+<style>
+body{background:#f6f5ef;color:#183b33;font:16px/1.5 'Segoe UI',sans-serif;margin:4% auto;max-width:1040px;padding:16px}
+section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,390px),1fr));gap:16px}
+article{background:#fff;border-radius:18px;padding:20px;break-inside:avoid;overflow:auto}
+h1,h2,h3{line-height:1.2;margin:12px 0}small{color:#48665d}
+table{width:100%;font-size:14px;border-collapse:collapse;margin:12px 0}
+td,th{padding:7px;border-bottom:1px solid #e3e7e3;text-align:right}td:first-child,th:first-child{text-align:left}
+tr:first-child td:nth-child(2){background:#def2e8}tr:nth-child(2) td:nth-child(2){background:#fbe6cf}
+progress{width:100%;accent-color:#11775e}label{display:grid;grid-template-columns:80px 1fr 64px;align-items:center;gap:10px}
+@media print{body{margin:0;font-size:12px}section{grid-template-columns:1fr 1fr}article{padding:8px}}
+</style><body><small>CLASSSENSE &nbsp; / &nbsp; OFFLINE EXPERIMENTS</small>
+<h1>How much does a second look help?</h1>
+<p>Simulation only. Each comparison uses the same 500 synthetic student sessions across five trials.
+400 are scripted present and 100 absent. Each trial includes an unrelated visitor and a deliberately similar visitor.
+The single view is the first of six checkpoints.</p>
+<p>Originals uses five permanent vectors. Adaptive adds one separate simulated recent vector per student.
+These results describe the decision rules under constructed conditions. They cannot estimate classroom accuracy.</p><section>"""
+    first, _, repeated, adaptive = summary
+    html += f"""<article style="grid-column:1/-1"><strong>False presence check</strong><br>
+Originals produced {first['false_marks']} false marks at one checkpoint and {repeated['false_marks']} at six.
+With adaptive references, six checkpoints produced {adaptive['false_marks']} false marks.
+A repeated lookalike can reinforce an error. Compare false marks alongside F1.</article>"""
+    for row in summary:
+        n = row["checkpoints"]
+        html += f"""<article><h3>{row['gallery']} · {n} checkpoint{'s' if n>1 else ''}</h3>
+<table><thead><tr><th>Scripted</th><th>Present</th><th>Review</th><th>Not detected</th></tr></thead>
+<tbody><tr><td>Present</td><td>{row['true_marks']}</td><td>{row['present_review']}</td><td>{row['present_undetected']}</td></tr>
+<tr><td>Absent</td><td>{row['false_marks']}</td><td>{row['absent_review']}</td><td>{row['absent_undetected']}</td></tr></tbody></table>"""
+        for key in ("precision","recall","f1"):
+            value = row[key]
+            label = f"{value:.1%}" if value is not None else "N/A"
+            html += f'<label>{key.title()} <progress max="1" value="{value or 0}"></progress>{label}</label>'
+        html += "</article>"
+    html += """</section><p>F1 = 2TP / (2TP + FP + FN). Present students in Review or Not detected count as missed automatic marks.
+An undefined rate is shown as N/A.</p><article><h2>Image stress test</h2>
+<p>SCRFD and ArcFace on the bundled scikit-image astronaut photograph and four transformations.
+Balanced adds one fixed crop (15% from the left, 0% from the top, 65% wide and high). The reference and probes share the same source. This tests sensitivity only. Scores are cosine similarities.
+A dash means no named candidate. Timings are single observations.</p>
+<table><thead><tr><th>Condition</th><th>Mode</th><th>Detected</th><th>Embedded</th><th>Score</th><th>Proposal</th><th>ms</th></tr></thead><tbody>"""
+    for row in images:
+        html += "<tr>" + "".join(f"<td>{escape(str(v)) if v is not None else '—'}</td>" for v in row.values()) + "</tr>"
+    return html + "</tbody></table></article></body></html>"
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", type=Path, default=ROOT/"experiments")
+    args = parser.parse_args()
+    seeds = list(range(401, 406))
+    photo = cv2.imdecode(np.fromfile(Path(skimage.__file__).parent / "data/astronaut.png",
+                                    dtype=np.uint8), cv2.IMREAD_COLOR)
+    with TemporaryDirectory() as folder:
+        config.DATA_DIR = Path(folder)
+        config.ENCODINGS_FILE = Path(folder)/"empty.pkl"
+        engine = FaceRecognitionModule()
+        rows = [r for seed in seeds for r in run_trial(engine, seed, 100)]
+        summary = list(pooled(rows))
+        images = list(stress_images(engine, photo))
+    out = args.output / datetime.now().strftime("trial-%Y%m%d-%H%M%S-%f")
+    out.mkdir(parents=True)
+    metadata = dict(seeds=seeds, roster=100, present=80, thresholds=asdict(Policy()),
+                    fixture="scikit-image astronaut.png", numpy=np.__version__, opencv=cv2.__version__,
+                    skimage=skimage.__version__, model_sha256={})
+    for name in ("det_10g.onnx", "w600k_r50.onnx"):
+        with (ROOT/"models"/"buffalo_l"/name).open("rb") as stream:
+            metadata["model_sha256"][name] = hashlib.file_digest(stream, "sha256").hexdigest()
+    (out/"conditions.json").write_text(json.dumps(metadata, indent=2), encoding="utf8")
+    write_csv(out/"trials.csv", rows)
+    write_csv(out/"summary.csv", summary)
+    write_csv(out/"images.csv", images)
+    (out/"report.html").write_text(report(summary, images), encoding="utf8")
+    print(out.resolve())
+
+
+if __name__ == "__main__":
+    main()

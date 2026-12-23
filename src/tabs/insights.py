@@ -343,9 +343,12 @@ class Insights(ctk.CTkToplevel):
                         update = meter(plots, f"   {label}   {metric}", color)
                         update(tp/total if total else 0, f"{tp}/{total}   {value}    ")
                 plots.pack(fill="x", before=t.master)
-                summary.configure(text="\n".join(
-                    f"{name}   ·   Precision {p}   ·   Recall {r}   ·   False marks {fp}   ·   Missed or pending {miss}   ·   Review {review}"
-                    for name,(p,r,fp,miss,review,*_) in zip(("Originals","Adaptive"), results)))
+                lines = []
+                for name, (_, _, fp, miss, review, tp, _) in zip(("Originals", "Adaptive"), results):
+                    denominator = 2*tp + fp + miss
+                    f1 = f"{2*tp/denominator:.1%}" if denominator else "N/A"
+                    lines.append(f"{name}   ·   F1 {f1}   ·   False marks {fp}   ·   Missed or pending {miss}   ·   Review {review}")
+                summary.configure(text="\n".join(lines))
             except (OSError, ValueError, csv.Error) as exc:
                 plots.pack_forget()
                 summary.configure(text="Check the CSV and score it again.")

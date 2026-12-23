@@ -1,0 +1,45 @@
+"""Paired synthetic experiments must preserve the gallery and trial denominators."""
+from collections import Counter
+from pathlib import Path
+from unittest import TestCase
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from core.database import FaceDatabase
+from core.experiments import metrics, run_trial
+from face_recognition_module import FaceRecognitionModule
+
+
+class ExperimentTests(TestCase):
+    def test_review_and_missed_both_reduce_automatic_recall(self):
+        values = metrics(Counter({("present","Present"): 3, ("present","Review"): 1,
+                                  ("present","Not detected"): 2, ("absent","Present"): 1,
+                                  ("absent","Review"): 4}))
+        self.assertEqual((values["precision"],values["recall"],values["f1"]), (.75,.5,.6))
+        self.assertEqual(values["absent_review"], 4)
+
+    def test_undefined_and_zero_are_distinct(self):
+        empty = metrics(Counter())
+        self.assertIsNone(empty["f1"])
+        missed = metrics(Counter({("present","Review"): 1}))
+        self.assertEqual(missed["f1"], 0)
+        self.assertIsNone(missed["precision"])
+
+    def test_same_trials_and_isolated_gallery(self):
+        db = FaceDatabase.__new__(FaceDatabase)
+        db.data = {"keep": []}
+        # Bind via a class so copying redirects resolution to the trial gallery.
+        class Trial:
+            resolve = FaceRecognitionModule.resolve
+        fixture = Trial()
+        fixture.db, fixture.recent = db, {"keep": []}
+        rows = run_trial(fixture, 403, 100)
+        self.assertEqual(rows, run_trial(fixture, 403, 100))
+        self.assertEqual(len(rows), 4)
+        self.assertEqual(fixture.db.data, {"keep":[]})
+        self.assertEqual(fixture.recent, {"keep":[]})
+        for row in rows:
+            self.assertEqual(row["true_marks"]+row["present_review"]+row["present_undetected"],80)
+            self.assertEqual(row["false_marks"]+row["absent_review"]+row["absent_undetected"],20)
+        for key in ("true_marks","false_marks","f1"):
+            self.assertEqual(rows[0][key],rows[1][key])

@@ -141,3 +141,7 @@ Use N/A when a denominator is zero. Compare identical subjects and sessions in p
 ## Current starting point
 
 The development build includes a revised Windows shell, direct lecture access, camera preview, hidden capture, enrollment photo slots and undo, and sectioned settings. The previous recognition study used ten photos of two people. Its 200 transformed views are only a development experiment. The dates and performance goals above are planning assumptions.
+
+### Day 4 · Decision and image experiments
+
+The offline runner compares paired checkpoint and gallery conditions, then applies four image transformations to one bundled source. In the five seeded simulations, the repeated lookalike increased false marks from 2 to 5 per 100 scripted absent sessions between one and six checkpoints. Both six-checkpoint configurations produced five false marks. Preserve the existing default policy pending independent evaluation. The next experiment should vary the lookalike frequency and the quality of approved references separately.

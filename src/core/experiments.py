@@ -1,0 +1,93 @@
+"""Reproducible decision trials. No register, network or camera access."""
+from collections import Counter
+from copy import copy
+from dataclasses import replace
+import numpy as np
+
+from core.attendance import Capture, Detection, Lecture, Policy
+from core.registry import unit
+
+
+def metrics(counts):
+    tp, fp = counts["present", "Present"], counts["absent", "Present"]
+    pending = counts["present", "Review"]
+    missed = pending + counts["present", "Not detected"]
+    def ratio(a, b):
+        return round(a/b, 6) if b else None
+    return dict(precision=ratio(tp, tp+fp), recall=ratio(tp, tp+missed),
+                f1=ratio(2*tp, 2*tp+fp+missed), true_marks=tp, false_marks=fp,
+                present_review=pending, present_undetected=missed-pending,
+                absent_review=counts["absent", "Review"],
+                absent_undetected=counts["absent", "Not detected"])
+
+
+def run_trial(engine, seed, size):
+    """Use only a disposable engine. Make five references and a separate recent vector."""
+    engine = copy(engine)
+    engine.db = copy(engine.db)
+    rng = np.random.default_rng(seed)
+    roster = tuple(f"S{i:03}" for i in range(size))
+    present = set(roster[:size*4//5])
+    def noise():
+        return unit(rng.standard_normal(512))
+    def mix(base, weight):
+        return unit(weight*base + np.sqrt(1-weight**2)*noise())
+
+    bases = {key: noise() for key in roster}
+    current = {key: mix(base, rng.uniform(.47, 1)) for key, base in bases.items()}
+    engine.db.data = {key: [mix(base, .92) for _ in range(5)] for key, base in bases.items()}
+    engine.recent = {key: [mix(base, .95)] for key, base in current.items()}
+    lecture = Lecture("Synthetic", roster, Policy(), "09:00")
+    for point in range(1, 7):
+        probes = [mix(current[key], rng.uniform(.60, .93)) for key in roster
+                  if key in present and rng.random() < .82]
+        # One unrelated visitor and a deliberately similar visitor challenge false marks.
+        probes.extend([noise(), mix(current[roster[-1]], .78)])
+        ranks = engine.db.candidates(probes, roster)
+        faces = [Detection((), *engine.resolve(v, lecture.policy, rank))
+                 for v, rank in zip(probes, ranks, strict=True)]
+        seen = Counter(f.student for f in faces if f.student)
+        for face in faces:
+            if face.student and seen[face.student] > 1:
+                face.decision = "conflict"
+        lecture.captures.append(Capture(f"09:{(point-1)*10:02}", faces, b"", checkpoint=point))
+    rows = []
+    for points in (1, 6):
+        subset = replace(lecture, captures=lecture.captures[:points])
+        for adaptive in (False, True):
+            result = subset.results(adaptive)
+            counts = Counter(("present" if k in present else "absent", status)
+                             for k, status in result.items())
+            rows.append(dict(seed=seed, roster=size, checkpoints=points,
+                             gallery="Adaptive" if adaptive else "Originals", **metrics(counts)))
+    return rows
+
+
+def stress_images(engine, photo):
+    """Compare both camera modes on the same locally bundled image."""
+    import cv2
+    engine = copy(engine)
+    engine.db = copy(engine.db)
+    faces = engine.app.get(photo)
+    if not faces:
+        raise ValueError("No face detected in the bundled reference.")
+    face = max(faces, key=lambda f: f.det_score)
+    engine.db.data = {"fixture": [unit(face.embedding)]}
+    engine.recent = {}
+    left, top, right, bottom = map(int, face.bbox)
+    covered = photo.copy()
+    covered[(top+bottom)//2:bottom, left:right] = 100
+    cases = [("Reference", photo), ("Dim 35%", cv2.convertScaleAbs(photo, alpha=.35)),
+             ("Bright 160%", cv2.convertScaleAbs(photo, alpha=1.6)),
+             ("Blur sigma 4", cv2.GaussianBlur(photo, (25,25), 4)),
+             ("Lower face covered", covered)]
+    for name, frame in cases:
+        for balanced in (False, True):
+            lecture = Lecture("Stress", ("fixture",), Policy(), "09:00", balanced=balanced,
+                              zones={1: [(15, 0, 65, 65)]})
+            view, _ = engine.observe(frame.copy(), lecture, "09:00", 1, 1)
+            lecture.captures.append(view)
+            candidates = [d.score for d in view.detections if d.student == "fixture"]
+            yield dict(condition=name, mode=view.metrics["mode"], detections=len(view.detections),
+                       usable=view.metrics["embedded"], candidate_score=round(max(candidates), 4) if candidates else None,
+                       proposal=lecture.results()["fixture"], processing_ms=view.metrics["total_ms"])
