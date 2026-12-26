@@ -41,6 +41,7 @@ def check(app):
     ]
     lecture.captures[2].detections.append(Detection((1,2,10,16), keys[2], .82, "strong"))
     lecture.captures[2].detections.append(Detection((1,2,10,16), keys[3], .73, "roster conflict"))
+    lecture.captures[2].detections.append(Detection((1,2,10,16), keys[4], .53, "weak support"))
     before = lecture.results()
     panel = ResultReview(app, lecture, before, "Report saved locally.", None)
     panel.geometry("650x500")
@@ -58,6 +59,9 @@ def check(app):
         timings.append(1000*(perf_counter()-start))
     assert len(panel.table.get_children()) == len(keys)
     print(f"Six result filters, median of 20 runs {median(timings[1:]):.2f} ms")
+    panel.mode.set("Weak support")
+    panel.refresh()
+    assert panel.visible == [keys[4]]
     panel.mode.set("Roster conflict")
     panel.refresh()
     assert panel.visible == [keys[3]]
@@ -68,9 +72,19 @@ def check(app):
     panel.search.insert(0, "=001")
     panel.open_unique()
     assert len(panel.visible) == 2 and not panel.table.selection()
+    panel.table.selection_set("0")
+    panel.open_evidence()
+    app.update()
+    assert panel.advance.winfo_ismapped()
+    panel.advance.invoke()
+    assert panel.key == keys[1] and panel.image_area.photo is None
+    panel.advance.invoke()
+    assert panel.key == keys[0] and panel.index == 0
+    panel.reveal()
     panel.search.insert("end", " @a")
     panel.open_unique()
     app.update()
+    assert panel.advance.cget("state") == "disabled"
     assert panel.key == keys[0] and "Face 2" in panel.note.cget("text")
     panel.reveal()
     panel.search.delete(0,"end")

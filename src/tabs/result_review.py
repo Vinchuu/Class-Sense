@@ -52,6 +52,8 @@ class ResultReview(ctk.CTkToplevel):
         self.photos, self.by_student = photo_index(lecture, positions)
         self.conflicts = {d.student for view in lecture.captures for d in view.detections
                           if d.decision == "roster conflict"}
+        self.weak = {d.student for view in lecture.captures for d in view.detections
+                     if d.decision == "weak support"}
         self.counts = lecture.counts()
         self.total = len(lecture.checkpoints())
         self.review_updates = review_updates
@@ -102,7 +104,8 @@ class ResultReview(ctk.CTkToplevel):
     def build_roster(self):
         tools = ctk.CTkFrame(self.roster, fg_color="transparent")
         tools.pack(fill="x", padx=16, pady=12)
-        self.mode = ctk.CTkOptionMenu(tools, values=["All", "To check", "Review", "Not detected", "Present", "Present (1–2 hits)"] + (["Roster conflict"] if self.conflicts else []),
+        self.mode = ctk.CTkOptionMenu(tools, values=["All", "To check", "Review", "Not detected", "Present", "Present (1–2 hits)"] + (["Roster conflict"] if self.conflicts else [])
+                                       + (["Weak support"] if self.weak else []),
                                        height=38, command=self.refresh)
         self.mode.pack(side="right", padx=(10, 0))
         self.search = ctk.CTkEntry(tools, placeholder_text="Name, =001 or @A", height=38)
@@ -168,7 +171,10 @@ class ResultReview(ctk.CTkToplevel):
         for iid, key, result, label in self.entries:
             if mode == "To check" and result == "Present":
                 continue
-            if mode == "Roster conflict":
+            if mode == "Weak support":
+                if key not in self.weak:
+                    continue
+            elif mode == "Roster conflict":
                 if key not in self.conflicts:
                     continue
             elif mode == "Present (1–2 hits)":
@@ -179,6 +185,7 @@ class ResultReview(ctk.CTkToplevel):
             if review_match(label, query):
                 shown.append(iid)
                 self.visible.append(key)
+        self.pending_rows = [iid for iid in shown if self.results[self.row_keys[iid]] != "Present"]
         self.table.set_children("", *shown)
         self.table.yview_moveto(0)
         if len(self.visible) == 1 and self.search.get().strip():
@@ -214,6 +221,8 @@ class ResultReview(ctk.CTkToplevel):
         toolbar = ctk.CTkFrame(self.viewer, fg_color="transparent")
         toolbar.pack(fill="x", padx=14, pady=10)
         quiet(toolbar, "Back to roster", self.reveal, height=38).pack(side="left")
+        self.advance = quiet(toolbar, "Next to check", self.next_pending, width=118, height=38)
+        self.advance.pack(side="left", padx=8)
         self.scope = ctk.CTkSegmentedButton(toolbar, values=["Related faces", "All photos"],
                                             command=self.change_scope, height=38)
         self.scope.pack(side="right")
@@ -238,6 +247,15 @@ class ResultReview(ctk.CTkToplevel):
         self.image_area = EvidenceImage(self.viewer)
         self.image_area.pack(fill="both", expand=True, padx=16)
 
+    def next_pending(self):
+        """Stay within the current search and status filter, wrapping at the end."""
+        if not self.next_row:
+            return
+        self.table.selection_set(self.next_row)
+        self.table.focus(self.next_row)
+        self.table.see(self.next_row)
+        self.open_evidence()
+
     def open_evidence(self, event=None):
         selected = self.table.selection()
         if not selected or not self.photos:
@@ -245,6 +263,10 @@ class ResultReview(ctk.CTkToplevel):
         if selected[0] not in self.table.get_children():
             return
         self.key = self.row_keys[selected[0]]
+        others = [iid for iid in self.pending_rows if iid != selected[0]]
+        self.next_row = next((iid for iid in others if int(iid) > int(selected[0])),
+                             others[0] if others else None)
+        self.advance.configure(state="normal" if self.next_row else "disabled")
         self.name.configure(text=f"{self.lecture.label(self.key)}   ·   {self.results[self.key]}")
         self.show(self.viewer)
         self.viewer.focus_set()

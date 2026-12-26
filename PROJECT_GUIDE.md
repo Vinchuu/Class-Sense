@@ -399,3 +399,9 @@ Use **=001 @A** to find roll 001 in division A in the import preview, directory,
 The roster editor shows additions and removals since opening. Unavailable students appear separately. Check the counts before saving, especially after **Use only visible**.
 
 During partial outages the camera strip lists the offline camera numbers. A skipped manual capture leaves the schedule unchanged. A new camera frame clears the waiting message if no other warning has replaced it. Duplicate-image checks still run before a checkpoint can count.
+
+### Day 8 · Reviewing several students
+
+In the current lecture results, **Weak support** appears when the optional photo check has held at least one observation. It includes students who later qualified at another checkpoint. Use **Next to check** inside the photo viewer to move between unresolved students in the current filter. It wraps at the end, starts each student on their related faces and makes no changes to the proposal. Choose **All photos** for manual inspection when there are no related faces.
+
+**Benchmark Light.cmd** now measures temporary enrollment allocations for five probes and 5,200 synthetic identities. These allocations exclude the stored gallery, model and camera buffers. Enrollment compares up to 256 identities at a time and keeps track of which profile owns the closest individual photo during the same pass.

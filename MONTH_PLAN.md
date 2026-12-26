@@ -186,3 +186,15 @@ Verified checkpoint 3, camera 2, face 199, the highlighted bounds and the other 
 - Day 8. Keep result rows linked to the original student while filtering. On this machine six filter changes for 200 students took a median 8.01 ms before and 4.14 ms after, over 20 runs each. The benchmark in scripts/check_result_review.py measures filter code only and excludes display repaint and photo loading.
 
 A direct GUI rehearsal timed out while recovering a draft. The worker traceback showed Tk font cleanup during Word generation. Both export paths now collect unreachable UI objects on the main thread before submitting the job. Two consecutive direct rehearsals passed after the change. Keep the direct launch in regression testing because a different runner masked the original failure.
+
+### Day 8 · Large galleries and review navigation
+
+Compared the previous matcher with the updated matcher on seeded synthetic vectors (seed 750, 512 dimensions, five references each). Ten alternating runs per version on one BLAS thread gave the following medians.
+
+| Task | Earlier | Updated | Earlier / updated peak temporary allocations |
+|---|---:|---:|---:|
+| Five enrollment probes, 5,200 profiles | 37.75 ms | 39.17 ms | 51.82 / 2.74 MiB |
+| 200 probes, 200-student roster | 5.17 ms | 5.09 ms | 3.42 / 3.11 MiB |
+| 200 probes, 5,000 outside profiles | 143.47 ms | 130.36 ms | 4.93 / 4.12 MiB |
+
+These measurements exclude inference. Enrollment traded about 1.4 ms for lower peak memory. A prototype that split classroom matrices produced small floating-point differences and was dropped. The retained version matched the benchmark rankings, scores and conflict positions. No recognition thresholds changed. The GUI rehearsal covers weak support filtering, switching between two unresolved students with the same roll and clearing the previous photo.

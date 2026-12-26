@@ -92,26 +92,41 @@ class FaceDatabase:
         self.add_embedding(key, embedding)
         print(f"Added/Updated student sample for: {key}")
 
-    def _scores(self, probes, roster, top_k, peaks=None):
+    @staticmethod
+    def _normalize_batch(probes):
         probes = np.asarray(probes, dtype=np.float32)
-        normalized = probes / np.maximum(np.linalg.norm(probes, axis=1, keepdims=True), 1e-12)
+        return probes / np.maximum(np.linalg.norm(probes, axis=1, keepdims=True), 1e-12)
+
+    def _scores(self, probes, roster, top_k, peaks=None):
+        return self._normalized_scores(self._normalize_batch(probes), roster, top_k, peaks)
+
+    def _normalized_scores(self, normalized, roster, top_k, peaks=None):
         grouped = {}
         for key in self.data if roster is None else roster:
             samples = self.data.get(key)
             if samples:
                 grouped.setdefault(len(samples), []).append(key)
-        names = []
-        averages = []
+        names, blocks = [], []
         for size, keys in grouped.items():
-            references = np.asarray([self.data[key] for key in keys], dtype=np.float32)
-            scores = normalized @ references.reshape(-1, references.shape[-1]).T
-            scores = scores.reshape(len(probes), len(keys), size)
-            if peaks is not None:
-                peaks.append(float(scores[-1].max()))
-            scores.sort(axis=2)
-            averages.append(scores[:, :, -top_k:].mean(axis=2))
-            names.extend(keys)
-        return names, np.hstack(averages) if averages else np.empty((len(probes), 0))
+            # Slice only enrollment (one to five probes). Keep the original matrix
+            # dimensions for lecture scores and group before slicing for stable ties.
+            limit = 256 if peaks is not None and len(normalized) <= 5 else len(keys)
+            for start in range(0, len(keys), limit):
+                chunk = keys[start:start+limit] if len(keys) > limit else keys
+                references = np.asarray([self.data[key] for key in chunk], dtype=np.float32)
+                scores = normalized @ references.reshape(-1, references.shape[-1]).T
+                del references
+                scores = scores.reshape(len(normalized), len(chunk), size)
+                if peaks is not None:
+                    winner = int(scores[-1].argmax())
+                    peaks.append((float(scores[-1].flat[winner]), chunk[winner // size]))
+                scores.sort(axis=2)
+                blocks.append(scores[:, :, -top_k:].mean(axis=2))
+                names.extend(chunk)
+                del scores
+        if len(blocks) == 1:
+            return names, blocks[0]
+        return names, np.hstack(blocks) if blocks else np.empty((len(normalized), 0))
 
     def rank_batch(self, probes, roster=None, top_k=3, *, limit=None):
         """Preserve stable tie order and avoid building unused candidate tuples."""
@@ -134,33 +149,38 @@ class FaceDatabase:
     def roster_conflicts(self, probes, detections, roster, enrolled, policy):
         """Return only conflicting probe positions. Never propose outside identities."""
         selected = set(roster)
-        outside = [k for k in enrolled if k not in selected and self.data.get(k)]
         eligible = [i for i, d in enumerate(detections)
                     if d.student in selected and d.decision in ("strong", "probable", "adaptive")]
-        if not outside or not eligible:
+        if not eligible:
+            return set()
+        outside = [k for k in enrolled if k not in selected and self.data.get(k)]
+        if not outside:
             return set()
         conflicts = set()
         for start in range(0, len(eligible), 256):
             batch = eligible[start:start+256]
-            vectors = [probes[i] for i in batch]
+            vectors = self._normalize_batch([probes[i] for i in batch])
             # Compare original scores even after an optional image retry.
             scores = np.array([detections[i].score if detections[i].original_score is None
                                else detections[i].original_score for i in batch])
+            held = np.zeros(len(batch), dtype=bool)
             for offset in range(0, len(outside), 256):
-                _, matrix = self._scores(vectors, outside[offset:offset+256], 3)
-                if matrix.shape[1]:
-                    peaks = matrix.max(axis=1)
-                    close = (peaks >= policy.match) & (peaks >= scores)
-                    conflicts.update(batch[j] for j in np.flatnonzero(close))
+                _, matrix = self._normalized_scores(vectors, outside[offset:offset+256], 3)
+                peaks = matrix.max(axis=1)
+                held |= (peaks >= policy.match) & (peaks >= scores)
+                if held.all():
+                    break
+            conflicts.update(batch[j] for j in np.flatnonzero(held))
         return conflicts
 
-    def enrollment_matches(self, probes):
+    def enrollment_matches(self, probes, *, include_owner=False):
         """Share the gallery pass for exact-photo detection and identity consensus."""
         peaks = []
         names, scores = self._scores(probes, None, 3, peaks)
         order = np.argsort(-scores, axis=1, kind="stable")[:, :2]
         rankings = [[(names[i],float(row[i])) for i in indices] for row,indices in zip(scores,order)]
-        return rankings, max(peaks,default=0.)
+        peak, owner = max(peaks, key=lambda pair: pair[0], default=(0., None))
+        return (rankings, peak, owner) if include_owner else (rankings, peak)
 
     def candidates(self, probes, roster=None):
         # Policy only consumes the winner and runner-up for its margin check.

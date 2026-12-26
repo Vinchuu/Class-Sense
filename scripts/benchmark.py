@@ -76,6 +76,18 @@ def benchmark(root):
     gallery[:200, 1:3] = gallery[:200, :1]
     batch[::3] = gallery[:200:3, 0]
     engine.db.data.update({f"outside{i}": list(row) for i, row in enumerate(gallery)})
+    import tracemalloc
+    enrollment = gallery[-1]
+    measure("Enrollment / five probes and 5,200 students",
+            lambda: engine.db.enrollment_matches(enrollment), 5)
+    tracemalloc.start()
+    try:
+        _, peak, owner = engine.db.enrollment_matches(enrollment, include_owner=True)
+        temporary = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert owner == "outside4999" and peak > .9999
+    print(f"Enrollment temporary allocations, traced peak {temporary/2**20:.2f} MiB")
     faces = [Detection((), key, .7, "strong") for key in roster]
     conflicts = measure("Semester check / 200 probes and 5,000 outside students",
                         lambda: engine.db.roster_conflicts(batch, faces, roster, engine.db.data, Policy()), 5)

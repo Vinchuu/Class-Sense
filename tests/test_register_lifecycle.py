@@ -235,6 +235,31 @@ class RegisterLife(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"already enrolled"):
             validate_sample(db.data["a"][0],[],db,Policy())
 
+    def test_duplicate_in_last_chunk_returns_first_owner_without_rescanning(self):
+        from core.registry import DuplicateFace
+        db = FaceDatabase(self.root/"legacy.pkl")
+        a, b = np.eye(2,512,dtype=np.float32)
+        db.data = {str(i): [a]*5 for i in range(514)}
+        db.data["256"] = [a,a,a,a,b]
+        db.data["513"] = [b,a,a,a,a]
+        with patch.object(db, "best_match", side_effect=AssertionError("Repeated gallery scan")):
+            with self.assertRaises(DuplicateFace) as caught:
+                validate_sample(b, [], db, Policy())
+        self.assertEqual(caught.exception.key, "256")
+
+    def test_chunked_enrollment_preserves_shortlist_and_last_probe_peak(self):
+        db = FaceDatabase(self.root/"legacy.pkl")
+        rng = np.random.default_rng(18)
+        data = rng.standard_normal((523,5,512),dtype=np.float32)
+        data /= np.linalg.norm(data,axis=2,keepdims=True)
+        db.data = {str(i):list(row) for i,row in enumerate(data)}
+        db.data["legacy"] = [data[0,0]]
+        for probes in (data[1,:1],data[1]):
+            actual, peak, owner = db.enrollment_matches(probes,include_owner=True)
+            self.assertEqual(actual, db.candidates(probes))
+            self.assertAlmostEqual(peak,1.,places=5)
+            self.assertEqual(owner, "1")
+
     def test_repeated_gallery_match(self):
         db = FaceDatabase(self.root/"legacy.pkl")
         eye = np.eye(7,512,dtype=np.float32)

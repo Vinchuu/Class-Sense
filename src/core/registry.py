@@ -171,12 +171,12 @@ def validate_sample(vector, previous, database, policy):
         if scores.mean() < policy.match:
             raise ValueError("Identity differs from previous photos. Retake or reset.")
     probes = [*previous,vector] if len(previous)==4 else [vector]
-    rankings, peak = database.enrollment_matches(probes)
+    rankings, peak, owner = database.enrollment_matches(probes, include_owner=True)
     matches = rankings[-1]
     if matches and matches[0][1] >= policy.strong:
         raise DuplicateFace(matches[0][0],"Possible duplicate face. Check the student directory.")
     if peak >= .9999:
-        raise DuplicateFace(database.best_match(vector,top_k=1)[0][0],"This face photo is already enrolled. Check the directory.")
+        raise DuplicateFace(owner,"This face photo is already enrolled. Check the directory.")
     if len(probes)==5:
         votes = {}
         for ranking in rankings:
