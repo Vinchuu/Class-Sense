@@ -350,16 +350,17 @@ class History:
         cutoff = (datetime.now() - timedelta(days=15)).isoformat()
         with self.connect() as db:
             rows = db.execute("""SELECT position,point,camera,stamp,metrics,
-                CASE WHEN ? AND recorded>=? THEN faces END FROM camera_views JOIN lectures ON id=lecture
-                WHERE id=? ORDER BY position""", (include_faces, cutoff, key))
+                CASE WHEN ? AND recorded>=? THEN faces END, recorded<? FROM camera_views JOIN lectures ON id=lecture
+                WHERE id=? ORDER BY position""", (include_faces, cutoff, cutoff, key))
             result = []
-            for position,point,camera,stamp,metrics,faces in rows:
+            for position,point,camera,stamp,metrics,faces,expired in rows:
                 try:
                     details = json.loads(decode(faces)) if faces else None
                 except Exception:
                     details = None
                 result.append(dict(position=position, point=point, camera=camera, time=stamp,
                                    faces=details, **json.loads(metrics)))
+                result[-1]["evidence_expired"] = bool(expired)
             return result
 
     def dashboard(self, include_keys=False):

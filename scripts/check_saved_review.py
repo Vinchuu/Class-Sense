@@ -41,6 +41,7 @@ def wait_for(app, ready):
 def sample(folder, count):
     ids = tuple(f"Student {i:03}" for i in range(count))
     lecture = Lecture(f"Trial {count}", ids, Policy(), "09:00")
+    lecture.labels = {k: f"A / {i:03}   {k}" for i,k in enumerate(ids)}
     for i in range(12):
         buffer = BytesIO()
         Image.new("RGB", (800+i, 450), "#244136").save(buffer, "JPEG")
@@ -154,13 +155,15 @@ def check(app, folder):
     assert roster.selection() == ("198",) and len(roster.get_children()) > 1
     with patch.object(roster, "set_children", side_effect=AssertionError("Redundant refresh")):
         query("19")
+    search.event_generate("<Return>")
+    app.update()
+    assert win.nav.get() == "Overview"
     query("197")
     assert not roster.selection()
-    query("198")
-    roster.selection_set("198")
-    app.update()
-    next(w for w in widgets(overview) if isinstance(w, ctk.CTkButton)
-         and w.cget("text") == "View evidence").invoke()
+    started_lookup = monotonic()
+    query("=198 @a")
+    assert roster.selection() == ("198",)
+    search.event_generate("<Return>")
     app.update()
     assert win.nav.get() == "Timeline"
     preview = find(win.box, TimelinePreview)
@@ -168,12 +171,14 @@ def check(app, folder):
     table = find(win.box, ttk.Treeview)
     assert selector.current() == 198 and table.selection() == ("5",)
     wait_for(app, lambda: preview.photo is not None)
+    print(f"Lookup took {1000*(monotonic()-started_lookup):.0f} ms")
     assert preview.photo.width == 805 and preview.photo.getpixel((125, 90)) == (0, 234, 255)
 
     angle = next(w for w in widgets(win.box) if isinstance(w, ctk.CTkButton)
                  and w.cget("text") == "Other camera")
     def explains(fragment):
         return any(fragment in w.cget("text") for w in widgets(win.box) if isinstance(w, ctk.CTkLabel))
+    assert explains("Checkpoint 3 · Camera 2 · Face 199")
     assert explains("below the match threshold")
     assert angle.winfo_ismapped()
     angle.invoke()
@@ -237,7 +242,7 @@ def check(app, folder):
     win.render("Overview")
     app.update()
     assert not preview.winfo_exists() and preview.photo is None
-    assert roster.selection() == ("198",) and search.get() == "198"
+    assert roster.selection() == ("198",) and search.get() == "=198 @a"
     win.render("Timeline")
     win.switch()
     app.update()
@@ -285,6 +290,14 @@ def check(app, folder):
     app.update()
     assert not any(w.winfo_ismapped() and w.cget("text") == "Other camera"
                    for w in widgets(win.box) if isinstance(w, ctk.CTkButton))
+    with app.history.connect() as db:
+        db.execute("UPDATE lectures SET recorded=? WHERE id=?", ("2000-01-01T00:00:00",key))
+    with patch("tabs.insights.evidence_picture",side_effect=AssertionError("Expired photo decoded")):
+        win.render("Timeline")
+        app.update()
+        assert explains("15-day evidence period") and explains("does not establish absence")
+        assert not any(isinstance(w, TimelinePreview) for w in widgets(win.box))
+        assert app.history.paired(key) == original
     win.destroy()
 
 

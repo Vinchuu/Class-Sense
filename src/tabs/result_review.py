@@ -6,6 +6,7 @@ import customtkinter as ctk
 from PIL import Image
 
 from core.attendance import explain_decision
+from core.roster import review_match, review_query
 from core.capture_schedule import lecture_coverage
 from tabs.evidence_image import EvidenceImage
 from ui import ACCENT, INK, MUTED, RUST, SURFACE, WASH, font, quiet
@@ -104,9 +105,12 @@ class ResultReview(ctk.CTkToplevel):
         self.mode = ctk.CTkOptionMenu(tools, values=["All", "To check", "Review", "Not detected", "Present", "Present (1–2 hits)"] + (["Roster conflict"] if self.conflicts else []),
                                        height=38, command=self.refresh)
         self.mode.pack(side="right", padx=(10, 0))
-        self.search = ctk.CTkEntry(tools, placeholder_text="Name, division or roll", height=38)
+        self.search = ctk.CTkEntry(tools, placeholder_text="Name, =001 or @A", height=38)
         self.search.pack(side="left", fill="x", expand=True)
         self.search.bind("<KeyRelease>", self.refresh)
+        self.search.bind("<Return>", self.open_unique)
+        for action in ("<<Paste>>", "<<Cut>>"):
+            self.search.bind(action, lambda event: self.after_idle(self.refresh))
         footer = ctk.CTkFrame(self.roster, fg_color="transparent")
         footer.pack(side="bottom", fill="x", padx=16, pady=12)
         self.counter = ctk.CTkLabel(footer, text="", text_color=MUTED)
@@ -133,9 +137,19 @@ class ResultReview(ctk.CTkToplevel):
         self.table.bind("<Double-1>", self.open_evidence)
         self.refresh()
 
+    def open_unique(self, event=None):
+        self.refresh()
+        if len(self.visible) == 1:
+            self.table.selection_set("0")
+            self.open_evidence()
+        return "break"
+
     def refresh(self, event=None):
+        query, mode = review_query(self.search.get()), self.mode.get()
+        if getattr(self, "last_filter", None) == (query, mode):
+            return
+        self.last_filter = (query, mode)
         self.table.delete(*self.table.get_children())
-        query, mode = self.search.get().strip().casefold(), self.mode.get()
         self.visible = []
         for key, result in self.results.items():
             if mode == "To check" and result == "Present":
@@ -149,12 +163,14 @@ class ResultReview(ctk.CTkToplevel):
             elif mode not in ("All", "To check") and result != mode:
                 continue
             label = self.lecture.label(key)
-            if query not in label.casefold():
+            if not review_match(label, query):
                 continue
             self.table.insert("", "end", iid=str(len(self.visible)),
                               values=(label, f"{self.counts[key]}/{self.total}", result),
                               tags=("pending",) if result != "Present" else ())
             self.visible.append(key)
+        if len(self.visible) == 1 and self.search.get().strip():
+            self.table.selection_set("0")
         self.counter.configure(text=f"{len(self.visible)} of {len(self.results)} students")
         self.selected()
 

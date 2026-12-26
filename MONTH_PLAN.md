@@ -171,3 +171,9 @@ Added an opt-in consistency rule, enrollment audit and safeguards for appearance
 **Day 7.** The simulated two-camera run covers preview without attendance, hidden startup, partial and total outages, skipped manual capture, restored coverage, repeated frames and ending while inference is running. No physical camera or teacher session was used.
 
 **Follow-up experiment.** On seeds 2101–2140 the revised optional rule left the consistent group unchanged at 115 false marks and 3,140 true confirmations. In deliberately mixed profiles it reduced false marks from 151 to 121 and true confirmations from 3,140 to 3,127. Each group had 3,200 scripted present and 800 absent cases. Leave the rule off by default. The next scheduled task is the Day 8 dispute rehearsal.
+
+### Day 8 · Disputed attendance
+
+Rehearsed a 200-student saved lecture with 12 camera views at six checkpoints. From a focused search box, the original path used two clicks after searching (select row, view evidence) and took 311 ms in one run. With =198 @A and Enter it took zero mouse clicks and 233, 152 and 172 ms across three runs. Timings cover automated query entry through photo load, excluding human typing, reading and verification. These local measurements do not establish a general speedup.
+
+Verified checkpoint 3, camera 2, face 199, the highlighted bounds and the other camera. Two students with roll 001 required disambiguation in current results. A simulated expired lecture showed guidance without opening a photo or changing saved proposals. No physical testing was used. Day 9 covers keyboard and display scaling.

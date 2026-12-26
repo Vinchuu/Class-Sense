@@ -14,6 +14,7 @@ from core.attendance import explain_decision
 from core.analysis import compare, coverage, weak_regions, model_timings, drift_counts, camera_advice
 from tabs.research import meter
 from tabs.evidence_image import EvidenceImage
+from core.roster import review_match, review_query
 from ui import quiet
 
 
@@ -64,10 +65,15 @@ class TimelinePreview(EvidenceImage):
         identity = (view["position"], student)
         if self.selection == identity:
             return
+        initial = self.selection is None
         self.selection = identity
         self.stop_read()
         self.load(message="Loading photo…")
-        self.timer = self.after(45, self.read_photo, view, student)
+        # Start the first read during layout. Coalesce rapid changes after that.
+        if initial:
+            self.read_photo(view, student)
+        else:
+            self.timer = self.after(45, self.read_photo, view, student)
 
     def read_photo(self, view, student):
         self.job = self.worker.submit(highlighted_picture, self.history, self.key, view, student)
@@ -365,7 +371,13 @@ class Insights(ctk.CTkToplevel):
 
     def timeline(self, views, position=None):
         if not self.rows or all(v["faces"] is None for v in views):
-            note(self.box, "Individual evidence has expired or cannot be read under this Windows account.")
+            if self.rows:
+                note(self.box, self.rows[self.student_index][4])
+            if views and all(view.get("evidence_expired") for view in views):
+                note(self.box, "The 15-day evidence period has ended. Individual photos and face matches are unavailable.")
+            else:
+                note(self.box, "Individual evidence is missing or unreadable under this Windows account.")
+            note(self.box, "Missing evidence does not establish absence. Check the original faculty report if available. Confirm any correction in the college ERP.")
             return
         controls = ctk.CTkFrame(self.box, fg_color="transparent")
         controls.pack(fill="x", pady=4)
@@ -506,6 +518,10 @@ class Insights(ctk.CTkToplevel):
                 reason = "The evidence for this view is unavailable."
             else:
                 reason = "No match in this view. This does not establish absence."
+            numbers = [str(i) for i, face in enumerate(view["faces"] or [], 1) if face[0] == student]
+            if numbers:
+                heading = "Face " if len(numbers) == 1 else "Faces "
+                reason = f"Checkpoint {view['point']} · Camera {view['camera']} · {heading}{', '.join(numbers)}\n{reason}"
             explanation.configure(text=reason)
             preview.request(view, student)
 
@@ -585,7 +601,7 @@ class Insights(ctk.CTkToplevel):
             bar.set(counts[status]/max(1,len(self.rows)))
         filters = ctk.CTkFrame(self.box,fg_color="transparent")
         filters.pack(fill="x",pady=(16,2))
-        search = ctk.CTkEntry(filters,placeholder_text="Search name, division or roll")
+        search = ctk.CTkEntry(filters,placeholder_text="Name, =001 or @A")
         search.pack(side="left",fill="x",expand=True)
         t = table(self.box,[("Student",370),("Observations",110),("Proposed status",135)])
         def inspect(event=None):
@@ -604,20 +620,22 @@ class Insights(ctk.CTkToplevel):
 
         def refresh(event=None):
             nonlocal previous
-            query, status = search.get().strip().casefold(), mode.get()
+            query, status = review_query(search.get()), mode.get()
             if previous == (query, status):
                 return
             previous = query, status
-            visible = [iid for iid, name, result, hits, original in labels if query in name and
+            visible = [iid for iid, name, result, hits, original in labels if review_match(name, query) and
                        (status in ("All", result) or (status == "Needs review" and result != "Present")
                         or (status == "Present (1–2 hits)" and result == "Present" and 1 <= hits <= 2)
                         or (status == "Update changed" and original is not None and original != result))]
             selected = t.selection()
-            if selected and selected[0] not in visible:
+            if selected and (selected[0] not in visible or (any(query[1:]) and len(visible) != 1)):
                 t.selection_remove(*selected)
                 t.focus("")
                 inspect_button.configure(state="disabled")
             t.set_children("", *visible)
+            if len(visible) == 1 and any(query[1:]):
+                t.selection_set(visible[0])
             if t.selection():
                 t.see(t.selection()[0])
             elif t.yview()[0] > 0:
@@ -633,5 +651,16 @@ class Insights(ctk.CTkToplevel):
             state="normal" if t.selection() else "disabled"))
         t.bind("<Return>", inspect)
         t.bind("<Double-1>", inspect)
+        def open_unique(event):
+            refresh()
+            matches = t.get_children()
+            if len(matches) == 1:
+                t.selection_set(matches[0])
+                inspect()
+            return "break"
+
+        search.bind("<Return>", open_unique)
         search.bind("<KeyRelease>",refresh)
+        for action in ("<<Paste>>", "<<Cut>>"):
+            search.bind(action, lambda event: search.after_idle(refresh))
         refresh()

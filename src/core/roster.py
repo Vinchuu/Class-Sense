@@ -14,6 +14,29 @@ def matches_register(label, roll, query):
         word in label for word in words)
 
 
+def review_query(text):
+    """Search saved labels without consulting the current semester's register."""
+    terms = text.casefold().split()
+    return (tuple(t for t in terms if not t.startswith(("=", "@"))),
+            tuple(t[1:] for t in terms if t.startswith("=")),
+            tuple(t[1:] for t in terms if t.startswith("@")))
+
+
+def review_match(label, query):
+    words, rolls, divisions = query
+    label = label.casefold()
+    if not all(word in label for word in words):
+        return False
+    if not rolls and not divisions:
+        return True
+    # Registered labels use "division / roll   name". Never infer an exact
+    # identity from the name or from an unstructured legacy label.
+    identity, gap, _ = label.partition("   ")
+    division, sep, roll = identity.partition(" / ")
+    return bool(gap and sep and roll and division and " / " not in roll
+                and all(t == roll for t in rolls) and all(t == division for t in divisions))
+
+
 def division_summary(records, selected):
     counts = Counter(records[key].division if key in records else "Legacy" for key in selected)
     groups = sorted(counts)

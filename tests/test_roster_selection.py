@@ -63,3 +63,12 @@ class RosterTests(unittest.TestCase):
                     self.assertCountEqual([(s.roll,s.name,s.division) for s in reopened.students().values()], values)
                     model = RosterSelection(records, list(records)[::2], {}, [])
                     self.assertEqual(sum(model.pending.values()), size//2)
+
+    def test_exact_saved_review_search_never_uses_the_name_as_a_roll(self):
+        from core.roster import review_match, review_query
+        label = "SE-B / 001   Student 1001"
+        self.assertTrue(review_match(label, review_query("@se-b =001 student")))
+        for query in ("=1", "=1001", "@B", "@SE-A =001", "=", "=001 =002"):
+            self.assertFalse(review_match(label, review_query(query)))
+        self.assertFalse(review_match("Legacy 001", review_query("=001")))
+        self.assertTrue(review_match("Legacy 001", review_query("001 legacy")))

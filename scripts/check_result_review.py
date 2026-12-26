@@ -52,6 +52,15 @@ def check(app):
     panel.refresh()
     assert panel.visible == [keys[2]]
     panel.mode.set("All")
+    panel.search.insert(0, "=001")
+    panel.open_unique()
+    assert len(panel.visible) == 2 and not panel.table.selection()
+    panel.search.insert("end", " @a")
+    panel.open_unique()
+    app.update()
+    assert panel.key == keys[0] and "Face 2" in panel.note.cget("text")
+    panel.reveal()
+    panel.search.delete(0,"end")
     panel.search.insert(0, "001")
     panel.refresh()
     assert len(panel.visible) == 2
