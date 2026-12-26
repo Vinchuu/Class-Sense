@@ -141,10 +141,10 @@ def stress_images(engine, photo):
             yield dict(condition=name, mode="Balanced + retry" if retry else view.metrics["mode"], detections=len(view.detections),
                        usable=view.metrics["embedded"], candidate_score=round(max(candidates), 4) if candidates else None,
                        proposal=lecture.results()["fixture"], retries=view.metrics["retries_covered"],
-                       supported=view.metrics["supported_covered"], processing_ms=view.metrics["total_ms"])
+                       supported=view.metrics["supported_covered"], masked_embeddings=view.metrics["masked_embeddings"], processing_ms=view.metrics["total_ms"])
 
 
-def distinct_visitors(engine, seed):
+def distinct_visitors(engine, seed, *, mixed=None):
     """Separate synthetic identities, with matched probes across registration conditions."""
     db = copy(engine.db)
     rng = np.random.default_rng(seed)
@@ -169,6 +169,13 @@ def distinct_visitors(engine, seed):
     enrolled = [key for key in bases if key not in visitors]
     cases = {"Roster only": (), "Unregistered": enrolled,
              "Half enrolled": enrolled + list(visitors[:2]), "All enrolled": list(bases)}
+    if mixed is not None:
+        from core.quality import check_support
+        if mixed:
+            for i, visitor in enumerate(visitors):
+                for target in (roster[i], roster[-1-i]):
+                    db.data[target][4] = bases[visitor]
+        cases = {"Roster only": (), "Support": ()}
     trials = {label: Lecture("Distinct", roster, Policy(), "09:00", paired_timing=True)
               for label in cases}
     for point in range(1, 7):
@@ -181,11 +188,16 @@ def distinct_visitors(engine, seed):
             if f.student and seen[f.student] > 1:
                 f.decision = "conflict"
         for label, lecture in trials.items():
-            held = db.roster_conflicts(probes, faces, roster, cases[label], lecture.policy)
+            held = db.roster_conflicts(probes, faces, roster, cases[label], lecture.policy) if cases[label] else set()
             checked = [replace(f, decision="roster conflict") if i in held else f for i, f in enumerate(faces)]
+            if label == "Support":
+                checked = [replace(f) for f in faces]
+                check_support(lecture, checked, probes, db.data)
             lecture.captures.append(Capture(f"09:{(point-1)*10:02}", checked, b"", checkpoint=point,
                                             metrics={"elapsed_s": (point-1)*600}))
     for label, lecture in trials.items():
         counts = Counter(("present" if k in present else "absent", status)
                          for k, status in lecture.results().items())
-        yield dict(seed=seed, gallery=label, checkpoints=6, rule="Paired", **metrics(counts))
+        gallery = label if mixed is None else ("Mixed" if mixed else "Consistent")
+        rule = "Paired" if mixed is None else ("On" if label == "Support" else "Off")
+        yield dict(seed=seed, gallery=gallery, checkpoints=6, rule=rule, **metrics(counts))

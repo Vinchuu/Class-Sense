@@ -79,6 +79,14 @@ def best_cutoff(curve):
     return min(curve, key=lambda row: (row[1]*row[4] + row[3]*row[2], -row[0]))[0]
 
 
+def cautious_cutoff(curve, review, strong):
+    """Minimize observed false accepts, then misses, inside the permitted range."""
+    valid = [row for row in curve if review < row[0] < strong]
+    if not valid:
+        raise ValueError("No tested threshold fits between Review and Strong.")
+    return min(valid, key=lambda row: (row[1], row[3], -row[0]))[0]
+
+
 def calibrate(path):
     return best_cutoff(calibration_curve(path))
 

@@ -67,6 +67,7 @@ def check(app, folder):
     (trial/"visitors.csv").write_text(
         "gallery,rule,true_marks,false_marks,present_review,present_undetected,absent_review,absent_undetected,false_marks_prevented,extra_misses,recall\n"
         "Half enrolled,Paired,1500,6,80,20,14,380,6,2,0.9375\n")
+    (trial/"support.csv").write_text((trial/"visitors.csv").read_text().replace("Half enrolled,Paired","Mixed,On"))
     with patch("tabs.experiment_panel.BASE_DIR", root):
         panel = ExperimentPanel(app)
         app.update()
@@ -79,6 +80,8 @@ def check(app, folder):
         assert "2,000" in panel.status.cget("text")
         assert panel.summary.item(panel.summary.get_children()[0], "values")[0] == "Half enrolled"
         assert "1,500 / 1,600" in panel.detail.cget("text") and "6 / 400" in panel.detail.cget("text")
+        panel.show_rows("Photos")
+        assert panel.summary.item("0", "values")[:2] == ("Mixed","On")
         panel.destroy()
     from tabs.research import Calibration
     from dataclasses import asdict
@@ -88,6 +91,9 @@ def check(app, folder):
         entries[name].insert(0, str(value))
     dialog = Calibration(app, entries, [(n/100,1,4,1,6) for n in range(1,100)], .6)
     app.update()
+    next(w for w in widgets(dialog) if isinstance(w, ctk.CTkButton)
+         and w.cget("text") == "Fewest false matches").invoke()
+    assert round(dialog.slider.get()) == 64
     dialog.slider.cget("command")(99)
     assert dialog.apply_button.cget("state") == "disabled"
     dialog.slider.cget("command")(55)

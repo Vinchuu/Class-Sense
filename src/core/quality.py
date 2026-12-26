@@ -92,7 +92,13 @@ def check_support(lecture, detections, probes, originals):
         scores = np.asarray(refs) @ (probe / max(norm, 1e-12))
         floor = policy.review if face.decision == "adaptive" else policy.match
         # An original score is required even after a masked or mirrored retry.
-        if np.count_nonzero(scores >= floor) < 2 or (weak and face.score < cutoff):
+        supported = np.count_nonzero(scores >= floor) >= 2
+        # Recover only direct matches with three consistent views near the cutoff.
+        if not supported and not weak and face.original_score is None and face.decision == "probable":
+            lower = max(policy.review, policy.match - min(.05, policy.margin))
+            third = np.partition(scores, -3)[-3]
+            supported = third >= lower and scores.max() - third <= .10
+        if not supported or (weak and face.score < cutoff):
             face.decision = "weak support"
             face.sample = None
             held += 1

@@ -10,6 +10,23 @@ from core.attendance import Policy, Detection, Capture, Lecture
 
 
 class QualityTest(unittest.TestCase):
+    def test_recovery_requires_three_close_scores_and_direct_match(self):
+        from core.attendance import Detection, Lecture
+        from core.quality import check_support
+        lecture = Lecture("Class", ("A",), Policy(), "09:00", photo_consensus=True)
+        probe = np.array([1., 0.])
+        for best, retry, held in ((.55, None, 0), (.72, None, 1), (.55, .45, 1)):
+            refs = [np.array([s, np.sqrt(1-s*s)]) for s in [best, .49, .48, .46, .46]]
+            face = Detection((), "A", (best+.49+.48)/3, "probable", original_score=retry)
+            self.assertEqual(check_support(lecture, [face], [probe], {"A": refs}), held)
+
+    def test_cautious_calibration_respects_limits_and_minimizes_misses_on_ties(self):
+        from core.attendance import cautious_cutoff
+        curve = [(.45, 2, 20, 0, 20), (.5, 1, 20, 1, 20), (.6, 1, 20, 4, 20), (.65, 0, 20, 6, 20)]
+        self.assertEqual(cautious_cutoff(curve, .35, .65), .5)
+        with self.assertRaises(ValueError):
+            cautious_cutoff(curve, .5, .6)
+
     def test_weights_and_batch(self):
         model = Stability()
         row = features(np.zeros((112,112,3),np.uint8),np.ones(512))

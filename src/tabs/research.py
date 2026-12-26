@@ -1,6 +1,6 @@
 """Small read-only plots for labelled trials and lecture history."""
 import customtkinter as ctk
-from core.attendance import Policy
+from core.attendance import Policy, cautious_cutoff
 from ui import ACCENT, RUST, MUTED, font, quiet
 
 
@@ -42,6 +42,14 @@ class Calibration(ctk.CTkToplevel):
         self.apply_button = ctk.CTkButton(body, text="Use in settings", height=40)
         self.apply_button.pack(side="right")
         quiet(body, "Reset to estimate", lambda: show(suggested*100), height=40).pack(side="left")
+        def cautious():
+            try:
+                value = cautious_cutoff(curve, float(entries["review"].get()), float(entries["strong"].get()))
+            except ValueError:
+                hint.configure(text="Check the Review and Strong bounds. No tested cutoff fits.", text_color=RUST)
+                return
+            show(value*100)
+        quiet(body, "Fewest false matches", cautious, height=40).pack(side="left", padx=8)
         def show(value):
             index = round(value)
             self.slider.set(index)

@@ -161,3 +161,13 @@ The initial 20 development rosters (1401–1420) compared three outside-score cu
 ### Day 4 · Permanent photo support
 
 Added an opt-in consistency rule, enrollment audit and safeguards for appearance updates. A synthetic outlier case went from Present to Review while the genuine match stayed Present. Keep the rule experimental until broader paired tests quantify missed confirmations. In six alternating local runs per version, the median semester comparison for 200 probes and 5,000 outside profiles fell from 335 ms to 206 ms. Both versions found the same 67 planted conflicts. This excludes model inference.
+
+### Days 5–7 · Software rehearsal
+
+**Day 5.** Imported 90, 100, 150 and 200 synthetic rows in each of CSV and XLSX. Reopening and repeating each import preserved the exact rolls, names and divisions. Tested exact roll search with leading zeros and a repeated roll.
+
+**Day 6.** Tested moving a student to B, replacing a mixed roster with only B and opening the saved lecture. Only the selected student appeared in the lecture roster and label map. The board shows saved counts by division.
+
+**Day 7.** The simulated two-camera run covers preview without attendance, hidden startup, partial and total outages, skipped manual capture, restored coverage, repeated frames and ending while inference is running. No physical camera or teacher session was used.
+
+**Follow-up experiment.** On seeds 2101–2140 the revised optional rule left the consistent group unchanged at 115 false marks and 3,140 true confirmations. In deliberately mixed profiles it reduced false marks from 151 to 121 and true confirmations from 3,140 to 3,127. Each group had 3,200 scripted present and 800 absent cases. Leave the rule off by default. The next scheduled task is the Day 8 dispute rehearsal.

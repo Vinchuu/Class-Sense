@@ -85,7 +85,8 @@ class ExperimentPanel(ctk.CTkToplevel):
             self.folder = directory
             self.tables = {"Decision rules": (total, values)}
             for title, filename, first in (("Returning visitors", "validation.csv", "visitor_points"),
-                                           ("Semester check", "visitors.csv", "gallery")):
+                                           ("Semester check", "visitors.csv", "gallery"),
+                                           ("Photos", "support.csv", "gallery")):
                 try:
                     with (directory/filename).open(encoding="utf-8-sig", newline="") as stream:
                         checks = list(csv.DictReader(stream))
@@ -112,8 +113,11 @@ class ExperimentPanel(ctk.CTkToplevel):
         if mode not in self.tables:
             return
         total, values = self.tables[mode]
-        self.summary.column(0, width=140 if mode == "Semester check" else 65)
-        if mode == "Semester check":
+        self.summary.column(0, width=135 if mode in ("Semester check", "Photos") else 65)
+        if mode == "Photos":
+            labels = ("Profiles", "Support", "False marks", "Missed¹", "Prevented", "Extra misses", "Recall")
+            self.caption.configure(text="Compare On with Off in each group. Mixed replaces one photo in eight profiles per roster. Both use paired captures.")
+        elif mode == "Semester check":
             labels = ("Visitor records", "Rule", "False marks", "Missed¹", "Prevented", "Extra misses", "Recall")
             self.caption.configure(text="Four distinct visitors return six times. Each row compares against roster-only matching. No visitor is added to attendance.")
         elif mode == "Returning visitors":

@@ -2,7 +2,7 @@ import json
 import sqlite3
 from ui import font, heading, line, quiet, ACCENT, INK, RUST, MUTED, WASH, CAMERA, HOVER
 from core.attendance import Lecture, Policy
-from core.roster import RosterSelection
+from core.roster import RosterSelection, division_summary
 from core.frame_history import FrameHistory
 from core.capture_schedule import CaptureSchedule
 from tabs.lecture_clock import LectureClock, clock_text
@@ -410,7 +410,7 @@ class LiveCaptureTab:
         original = chosen.copy()
         controls = ctk.CTkFrame(dialog, fg_color="transparent")
         controls.pack(fill="x", padx=12, pady=10)
-        search = ctk.CTkEntry(controls, placeholder_text="Search name, division or roll",height=40)
+        search = ctk.CTkEntry(controls, placeholder_text="Name, division or =001",height=40)
         search.pack(side="left", fill="x", expand=True, padx=(0, 8))
         division = ctk.CTkOptionMenu(controls, values=["All divisions", *model.divisions],height=40,
                                     command=lambda _: refresh())
@@ -446,7 +446,9 @@ class LiveCaptureTab:
             if table.focus() not in shown:
                 table.focus("")
             count.configure(text=f"{len(chosen)} selected")
-            details.configure(text=model.summary(shown,group),
+            replace_button.configure(state="normal" if shown and set(shown) != chosen else "disabled")
+            summary = division_summary(records, chosen)
+            details.configure(text=model.summary(shown,group) + ("\n" + summary if summary else ""),
                               text_color=RUST if model.unavailable else MUTED)
 
         def apply_selection(keys,include):
@@ -469,6 +471,15 @@ class LiveCaptureTab:
                 apply_selection([key],key not in chosen)
             return "break"
 
+        def replace_visible():
+            visible = set(table.get_children())
+            if not visible:
+                return
+            for key in chosen - visible:
+                table.set(key, "selected", "")
+            chosen.clear()
+            apply_selection(visible, True)
+
         def undo_changes():
             changed = chosen ^ original
             chosen.clear()
@@ -485,7 +496,6 @@ class LiveCaptureTab:
         for label, value in (("Add visible", True), ("Clear visible", False)):
             quiet(toolbar,label,lambda v=value:apply_selection(table.get_children(),v),width=105,height=40).pack(
                 side="left", padx=(0, 8))
-        refresh()
 
         def save():
             selected = model.selected()
@@ -515,6 +525,9 @@ class LiveCaptureTab:
         actions = ctk.CTkFrame(dialog,fg_color="transparent")
         actions.pack(side="bottom",before=panel,fill="x",padx=12,pady=(0,12))
         quiet(actions,"Reset selection",undo_changes,height=42).pack(side="left")
+        replace_button = quiet(actions,"Use only visible",replace_visible,height=42)
+        replace_button.pack(side="left", padx=8)
+        refresh()
         ctk.CTkButton(actions,text="Save roster",height=42,command=save).pack(side="right")
 
     def new_lecture(self):
@@ -530,7 +543,8 @@ class LiveCaptureTab:
             sources = parse_sources(settings.get("sources") or "0")
             zones = parse_zones(settings.get("zones") or "", len(sources))
             return Lecture(subject, tuple(roster), policy, datetime.now().strftime("%H:%M:%S"),
-                           labels=self.app.face_recognition.labels.copy(),term=self.app.face_recognition.registry.term,
+                           labels={k: self.app.face_recognition.labels[k] for k in roster
+                                   if k in self.app.face_recognition.labels},term=self.app.face_recognition.registry.term,
                            balanced=settings.get("mode") == "Balanced", zones=zones,
                            photo_consensus=bool(settings.get("photo_consensus")),
                            roster_check=bool(settings.get("roster_check")),
@@ -667,8 +681,12 @@ class LiveCaptureTab:
         stamp,detail = clock_text(self.duration,now-self.session_start_time,self.timing.due-now,self.busy)
         if self.hidden:
             self.clock.display(stamp,detail,connected,len(self.cameras))
-            summary = ("Camera view hidden   ·   Lecture running" if connected
-                       else "Camera view hidden   ·   Check camera connections")
+            if not connected:
+                summary = "View hidden   ·   No cameras online   ·   Waiting for video"
+            elif connected < len(self.cameras):
+                summary = f"View hidden   ·   {connected}/{len(self.cameras)} online   ·   Partial coverage"
+            else:
+                summary = "View hidden   ·   Lecture running   ·   All cameras online"
         else:
             summary = f"Live   ·   {stamp} left    |    {connected}/{len(self.cameras)} cameras    |    {detail}"
         if summary != self.session_label.cget("text"):
@@ -679,7 +697,7 @@ class LiveCaptureTab:
             return
         frames = self.current_frames()
         if self.previewing:
-            summary = f"Preview only    /    Cameras connected   {len(frames)} of {len(self.cameras)}"
+            summary = f"Preview only   ·   No attendance   ·   {len(frames)}/{len(self.cameras)} cameras online"
             if self.session_label.cget("text")!=summary:
                 self.session_label.configure(text=summary)
             self.draw_preview(frames)
@@ -716,7 +734,11 @@ class LiveCaptureTab:
     def capture_and_process(self):
         if not self.camera_active or self.busy:
             return
-        frames = self.fresh_views(self.current_frames())
+        available = self.current_frames()
+        if not available:
+            self.update_status("No cameras online. Capture skipped. Check connections.", "red")
+            return
+        frames = self.fresh_views(available)
         if not frames:
             self.update_status("Waiting for a fresh frame. Try again in a moment.", "red")
             return
@@ -909,12 +931,7 @@ class LiveCaptureTab:
             stale = bool(selected) and (engine.registry.needs_review(selected_value) or
                                         bool(set(selected) - set(engine.get_all_students())))
             records = engine.registry.students() if selected else {}
-            divisions = sorted({records[key].division for key in selected if key in records})
-            summary = "Ready to start."
-            if divisions:
-                summary = "Selected divisions   " + ", ".join(divisions[:4])
-                if len(divisions)>4:
-                    summary += f" and {len(divisions)-4} more"
+            summary = division_summary(records, selected) or "Ready to start."
             if stale:
                 summary = "Roster changed. Edit the roster before starting."
             self.roster_btn.configure(text=f"Edit roster   ·   {count} selected" if count else "Select lecture roster")

@@ -2,6 +2,27 @@
 from collections import Counter
 
 
+def register_query(query):
+    """Use =001 for an exact roll while keeping ordinary multi-word search."""
+    terms = query.casefold().split()
+    return tuple(t for t in terms if not t.startswith("=")), tuple(t[1:] for t in terms if t.startswith("="))
+
+
+def matches_register(label, roll, query):
+    words, exact = query
+    return (not exact or (roll is not None and all(t == roll.casefold() for t in exact))) and all(
+        word in label for word in words)
+
+
+def division_summary(records, selected):
+    counts = Counter(records[key].division if key in records else "Legacy" for key in selected)
+    groups = sorted(counts)
+    parts = [f"{name} ({counts[name]})" for name in groups[:4]]
+    if len(groups) > 4:
+        parts.append(f"+{len(groups)-4} more divisions")
+    return "   ·   ".join(parts)
+
+
 class RosterSelection:
     def __init__(self, records, available, labels, saved):
         available = set(available)
@@ -9,6 +30,7 @@ class RosterSelection:
         self.original = set(saved)
         self.unavailable = self.original - available
         self.chosen = self.original & available
+        self.rolls = {k: s.roll for k, s in records.items()}
         self.groups = {k: student.division for k,student in records.items()}
         self.divisions = sorted(set(self.groups.values()))
         self.pending = Counter(self.groups[k] for k in records if k not in available)
@@ -16,11 +38,11 @@ class RosterSelection:
         self.searchable = {k: label.casefold() for k,label in self.labels.items()}
 
     def visible(self, query="", division=None, only_selected=False):
-        words = query.casefold().split()
+        terms = register_query(query)
         return [key for key in self.keys
                 if (division is None or self.groups.get(key)==division)
                 and (not only_selected or key in self.chosen)
-                and all(word in self.searchable[key] for word in words)]
+                and matches_register(self.searchable[key], self.rolls.get(key), terms)]
 
     def summary(self, visible, division=None):
         hidden = len(self.chosen.difference(visible))

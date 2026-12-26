@@ -1,5 +1,6 @@
 """Directory for registered students and protected biometric references."""
 import re
+from core.roster import register_query, matches_register
 from tkinter import messagebox, ttk
 import customtkinter as ctk
 from ui import heading, quiet, ACCENT, MUTED, font
@@ -32,7 +33,7 @@ class StudentsTab:
             quiet(head,"Select all",lambda:select_all(None),width=92,height=42).pack(side="right")
         toolbar = ctk.CTkFrame(layout,fg_color="transparent")
         toolbar.pack(fill="x",pady=(0,12))
-        search = ctk.CTkEntry(toolbar, placeholder_text="Name, roll or division", height=40)
+        search = ctk.CTkEntry(toolbar, placeholder_text="Name, division or =001", height=40)
         search.pack(side="left",fill="x",expand=True,padx=(0,10))
         def clear_filters():
             search.delete(0,"end")
@@ -107,6 +108,7 @@ class StudentsTab:
 
         rows = {}
         last_filter = None
+        visible_count = ""
 
         def rebuild():
             nonlocal last_filter
@@ -126,8 +128,8 @@ class StudentsTab:
             refresh()
 
         def refresh(event=None):
-            nonlocal last_filter
-            words = tuple(search.get().casefold().split())
+            nonlocal last_filter, visible_count
+            words = register_query(search.get())
             group,status = division.get(),mode.get()
             if last_filter == (words,group,status):
                 return
@@ -135,7 +137,7 @@ class StudentsTab:
             visible = [key for key,(section,enrolled,label) in rows.items()
                        if (group=="All divisions" or section==group)
                        and (status=="All" or enrolled==(status=="Enrolled"))
-                       and all(word in label for word in words)]
+                       and matches_register(label, students[key].roll if key in students else None, words)]
             if table.selection():
                 table.selection_set([])
             table.focus("")
@@ -143,6 +145,8 @@ class StudentsTab:
             table.yview_moveto(0)
             sort_rows()
             total = len(visible)
+            pending_count = sum(not rows[key][1] for key in visible)
+            visible_count = f"{total} records" + (f" · {pending_count} pending" if pending_count else "")
             empty.place_forget()
             if not total:
                 empty.configure(text="No matching students." if students or engine.legacy else
@@ -163,7 +167,7 @@ class StudentsTab:
             checked = current
             valid = len(selection)==1 and selection[0] in students
             many = len(selection)>1 and all(k in students for k in selection)
-            count.configure(text=f"{len(selection)} selected" if selection else f"{len(table.get_children())} records")
+            count.configure(text=f"{len(selection)} selected" if selection else visible_count)
             pending = (valid or many) and all(key not in engine.db.data for key in selection)
             actions = valid,many,pending
             if last_actions==actions:

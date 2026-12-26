@@ -140,6 +140,20 @@ def smoke(root):
         assert tab.lecture.counts()["P1"] == 1 and len(tab.lecture.captures) == 2
         assert app.history.unfinished()[0][2] == 1
         assert tab.camera_label.cget("image") is tab.blank_image
+        planned = tab.timing.due
+        readers[1].current = None
+        tab.refresh_clock(time.monotonic(), len(tab.current_frames()))
+        assert "Partial coverage" in tab.session_label.cget("text")
+        Source.current = None
+        tab.refresh_clock(time.monotonic(), len(tab.current_frames()))
+        tab.capture_and_process()
+        assert "No cameras online" in tab.session_label.cget("text")
+        assert "Capture skipped" in tab.status_label.cget("text")
+        assert not tab.busy and len(tab.lecture.captures) == 2 and tab.timing.due == planned
+        Source.current = readers[1].current = image
+        tab.refresh_clock(time.monotonic(), len(tab.current_frames()))
+        assert "All cameras online" in tab.session_label.cget("text")
+        assert tab.camera_label.cget("image") is tab.blank_image
         tab.toggle_privacy()
         assert not tab.hidden and not tab.clock.winfo_manager()
         print("Camera preview, reader handoff and hidden capture passed")

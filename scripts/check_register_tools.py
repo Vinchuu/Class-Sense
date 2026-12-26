@@ -211,6 +211,21 @@ with tempfile.TemporaryDirectory() as work:
     with patch("tabs.live_capture_tab.messagebox.askyesno",return_value=True):
         click(dialog,"Save roster")
     assert live.read_rosters()["Practice"]==[s.student_id for s in students[:3]]
+    eng.registry.transfer([eng.registry.students()[students[2].student_id]], "B")
+    eng.refresh_gallery()
+    with patch("tabs.live_capture_tab.get_all_subjects",return_value=["Practice"]):
+        live.edit_roster()
+    app.update()
+    dialog=app.grab_current()
+    group=next(w for w in widgets(dialog) if isinstance(w,ctk.CTkOptionMenu))
+    group.set("B")
+    group.cget("command")("B")
+    click(dialog,"Use only visible")
+    click(dialog,"Save roster")
+    assert live.read_rosters()["Practice"] == [students[2].student_id]
+    lecture = live.new_lecture()
+    assert lecture.roster == (students[2].student_id,) and set(lecture.labels) == set(lecture.roster)
+    assert "B (1)" in live.status_label.cget("text")
     app.close_window()
     assert not errors,errors
     print("Edit, backup, restore, recovery, diagnostics, semester and quality controls passed")

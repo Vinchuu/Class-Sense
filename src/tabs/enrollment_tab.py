@@ -409,6 +409,10 @@ class EnrollmentTab:
                     if not ok:
                         raise ValueError("Could not prepare the preview.")
                     samples.append((image.tobytes(),vector))
+                    if len(samples) > 1:
+                        similar = np.asarray([v for _, v in samples[:-1]]) @ vector
+                        if similar.max() >= .985:
+                            quality = (quality[0], f"Close to photo {int(similar.argmax())+1}. Try another angle.")
                     ratings.append(quality)
                     crops.append(preview.tobytes())
                     accepted = crop

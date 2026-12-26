@@ -67,7 +67,7 @@ def validation_summary(trials):
                        extra_misses=base["true_marks"]-row["true_marks"])
 
 
-def report(summary, images, validation, visitors):
+def report(summary, images, validation, visitors, support):
     html = """<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ClassSense • Experiment results</title>
@@ -119,6 +119,15 @@ The check holds a match for review when an outside reference reaches the match c
         html += f"""<tr><td>{row['gallery']}</td><td>{row['false_marks']}</td>
 <td>{3200-row['true_marks']}</td><td>{row['false_marks_prevented']}</td><td>{row['extra_misses']}</td></tr>"""
     html += "</tbody></table></article>"
+    html += """<article><h2>Permanent photo support</h2>
+<p>Compare On and Off within each profile group. Mixed replaces one photo for eight students
+per roster with a visitor reference. All rows use paired checkpoints and roster-only matching.</p>
+<table><thead><tr><th>Profiles</th><th>Support</th><th>False marks / 800</th>
+<th>Missed or pending / 3,200</th><th>Prevented</th><th>Extra misses</th></tr></thead><tbody>"""
+    for row in support:
+        html += f"""<tr><td>{row['gallery']}</td><td>{row['rule']}</td><td>{row['false_marks']}</td>
+<td>{3200-row['true_marks']}</td><td>{row['false_marks_prevented']}</td><td>{row['extra_misses']}</td></tr>"""
+    html += "</tbody></table></article>"
     for row in summary:
         n = row["checkpoints"]
         html += f"""<article><h3>{row['gallery']} · {row['rule']} · {n} checkpoint{'s' if n>1 else ''}</h3>
@@ -135,7 +144,7 @@ An undefined rate is shown as N/A.</p><article><h2>Image stress test</h2>
 <p>SCRFD and ArcFace on the bundled scikit-image astronaut photograph and ten transformations.
 Masked retry checks a borderline candidate with the bottom 40% of the aligned face hidden in two orientations. Balanced adds one fixed crop (15% from the left, 0% from the top, 65% wide and high). The reference and probes share the same source. This tests sensitivity only. Scores are cosine similarities.
 A dash means no named candidate. Timings are single observations.</p>
-<table><thead><tr><th>Condition</th><th>Mode</th><th>Detected</th><th>Embedded</th><th>Score</th><th>Proposal</th><th>Retries</th><th>Supported</th><th>ms</th></tr></thead><tbody>"""
+<table><thead><tr><th>Condition</th><th>Mode</th><th>Detected</th><th>Embedded</th><th>Score</th><th>Proposal</th><th>Retries</th><th>Supported</th><th>Masked embeddings</th><th>ms</th></tr></thead><tbody>"""
     for row in images:
         html += "<tr>" + "".join(f"<td>{escape(str(v)) if v is not None else '—'}</td>" for v in row.values()) + "</tr>"
     return html + "</tbody></table></article></body></html>"
@@ -163,10 +172,19 @@ def main():
         for row in visitors:
             row["false_marks_prevented"] = visitors[0]["false_marks"]-row["false_marks"]
             row["extra_misses"] = visitors[0]["true_marks"]-row["true_marks"]
+        support_seeds = list(range(2101, 2141))
+        photo_trials = [r for mixed in (False, True) for seed in support_seeds
+                        for r in distinct_visitors(engine, seed, mixed=mixed)]
+        support = list(pooled(photo_trials))
+        baseline = {r["gallery"]: r for r in support if r["rule"] == "Off"}
+        for row in support:
+            control = baseline[row["gallery"]]
+            row["false_marks_prevented"] = control["false_marks"] - row["false_marks"]
+            row["extra_misses"] = control["true_marks"] - row["true_marks"]
         images = list(stress_images(engine, photo))
     out = args.output / datetime.now().strftime("trial-%Y%m%d-%H%M%S-%f")
     out.mkdir(parents=True)
-    metadata = dict(seeds=seeds, visitor_seeds=visitor_seeds, validation_seeds=validation_seeds, roster=100, present=80, wrong_updates=20, separation_seconds=60, thresholds=asdict(Policy()),
+    metadata = dict(support_seeds=support_seeds, seeds=seeds, visitor_seeds=visitor_seeds, validation_seeds=validation_seeds, roster=100, present=80, wrong_updates=20, separation_seconds=60, thresholds=asdict(Policy()),
                     fixture="scikit-image astronaut.png", numpy=np.__version__, opencv=cv2.__version__,
                     skimage=skimage.__version__, model_sha256={})
     for name in ("det_10g.onnx", "w600k_r50.onnx"):
@@ -178,9 +196,11 @@ def main():
     write_csv(out/"images.csv", images)
     write_csv(out/"validation_trials.csv", trials)
     write_csv(out/"validation.csv", validation)
+    write_csv(out/"support.csv", support)
+    write_csv(out/"support_trials.csv", photo_trials)
     write_csv(out/"visitors.csv", visitors)
     write_csv(out/"visitor_trials.csv", distinct)
-    (out/"report.html").write_text(report(summary, images, validation, visitors), encoding="utf8")
+    (out/"report.html").write_text(report(summary, images, validation, visitors, support), encoding="utf8")
     print(out.resolve())
 
 

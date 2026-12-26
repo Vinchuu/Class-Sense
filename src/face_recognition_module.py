@@ -307,7 +307,7 @@ class FaceRecognitionModule:
             except Exception:
                 logger.exception("Secondary recognition unavailable. Keeping primary results.")
         mirror_support = sum(d.original_score is not None for d in detections)
-        covered, supported = [], 0
+        covered, supported, masked_runs = [], 0, 0
         if lecture.retry_covered:
             covered = [i for i, (_, d, _) in enumerate(valid)
                        if d.decision == "review" and occurrences[d.student] == 1]
@@ -315,11 +315,24 @@ class FaceRecognitionModule:
             try:
                 for offset in range(0, len(covered), 8):
                     batch = covered[offset:offset+8]
-                    crops = [crop for i in batch for crop in upper_face_views(aligned[i])]
+                    views = [upper_face_views(aligned[i]) for i in batch]
                     with self.lock:
-                        vectors_retry = embed_crops(model, crops)
-                    pairs = self.db.candidates(vectors_retry, lecture.roster)
-                    for i, a, b in zip(batch, pairs[::2], pairs[1::2], strict=True):
+                        first_vectors = embed_crops(model, [pair[0] for pair in views])
+                    masked_runs += len(batch)
+                    first = self.db.candidates(first_vectors, lecture.roster)
+                    # Both retries must pass independently. Skip the mirror when the first fails.
+                    retry = []
+                    for i, pair, rank in zip(batch, views, first, strict=True):
+                        key, _, status = lecture.policy.decide(rank)
+                        if key == valid[i][1].student and status in ("strong", "probable"):
+                            retry.append((i, rank, pair[1]))
+                    if not retry:
+                        continue
+                    with self.lock:
+                        second_vectors = embed_crops(model, [item[2] for item in retry])
+                    masked_runs += len(retry)
+                    second = self.db.candidates(second_vectors, lecture.roster)
+                    for (i, a, _), b in zip(retry, second, strict=True):
                         if second_view(lecture.policy, rankings[i], a, b) is not None:
                             d = valid[i][1]
                             d.original_score, d.score, d.decision = d.score, min(a[0][1], b[0][1]), "probable"
@@ -360,7 +373,7 @@ class FaceRecognitionModule:
                        retries_mirror=len(retries), supported_mirror=mirror_support,
                        weak_support=held, photo_consensus=lecture.photo_consensus,
                        roster_check=lecture.roster_check, roster_conflicts=len(conflicts),
-                       retries_covered=len(covered), supported_covered=supported,
+                       masked_embeddings=masked_runs, retries_covered=len(covered), supported_covered=supported,
                        mirror_enabled=lecture.retry_mirror,
                        mode="Balanced" if lecture.balanced else "Fast",
                        detect_ms=round(1000*(detected-started), 2),

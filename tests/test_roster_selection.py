@@ -29,3 +29,37 @@ class RosterTests(unittest.TestCase):
         self.assertEqual(self.model.visible("old id"),["old_id"])
         self.assertEqual(self.model.visible("old id","A"),[])
         self.assertEqual(self.model.selected(),["a","b"])
+
+    def test_exact_roll_respects_leading_zeroes_and_division(self):
+        self.assertEqual(self.model.visible("=01 Lee"), ["a", "b"])
+        self.assertEqual(self.model.visible("=01", "B"), ["b"])
+        self.assertEqual(self.model.visible("=1"), [])
+        self.assertEqual(self.model.visible("="), [])
+
+    def test_import_both_formats_and_reopen(self):
+        from tempfile import TemporaryDirectory
+        from core.registry import Registry, review_register
+        from openpyxl import Workbook
+        with TemporaryDirectory() as folder:
+            for size in (90, 100, 150, 200):
+                values = [(f"{i//2+1:03}", f"Student {i}", "AB"[i%2]) for i in range(size)]
+                for suffix in ("xlsx", "csv"):
+                    path = Path(folder)/f"class-{size}.{suffix}"
+                    rows = [("Roll", "Name", "Division"), *values]
+                    if suffix == "xlsx":
+                        book = Workbook()
+                        for row in rows:
+                            book.active.append(row)
+                        book.save(path)
+                        book.close()
+                    else:
+                        path.write_text("\n".join(",".join(row) for row in rows))
+                    database = Path(str(path)+".sqlite")
+                    registry = Registry(database)
+                    self.assertEqual(registry.import_review(review_register(path)), size)
+                    reopened = Registry(database)
+                    records = reopened.students()
+                    self.assertEqual(reopened.import_review(review_register(path, records.values())), 0)
+                    self.assertCountEqual([(s.roll,s.name,s.division) for s in reopened.students().values()], values)
+                    model = RosterSelection(records, list(records)[::2], {}, [])
+                    self.assertEqual(sum(model.pending.values()), size//2)
