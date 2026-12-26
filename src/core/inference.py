@@ -45,10 +45,18 @@ def embeddings(model, frame, regions):
     return embed_crops(model, [norm_crop(frame, landmark=face.kps) for face in regions])
 
 
+def embedding_limit(batch, light, threads):
+    if isinstance(batch, int):
+        return 1
+    if light:
+        return 2
+    return 6 if threads >= 8 else 4
+
+
 def embed_crops(model, aligned):
     """Run the same ArcFace preprocessing for training and classroom inference."""
     batch = model.session.get_inputs()[0].shape[0]
-    limit = 1 if isinstance(batch, int) else (2 if LIGHT else 4)
+    limit = embedding_limit(batch, LIGHT, THREADS)
     vectors = []
     for offset in range(0, len(aligned), limit):
         crops = aligned[offset:offset+limit]

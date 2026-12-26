@@ -125,7 +125,8 @@ def smoke(root):
         assert tab.frozen
         second=tab.feed_container.winfo_children()[1]
         assert "Offline at check" in second.winfo_children()[1].cget("text")
-        readers[1].current = image
+        other_view = cv2.flip(image, 1)
+        readers[1].current = other_view
         app.settings_manager.update({"start_hidden": True})
         with patch.object(tab, "draw_preview", side_effect=AssertionError("Visible frame at startup")):
             tab.start_automated_session()
@@ -151,7 +152,8 @@ def smoke(root):
         assert "No cameras online" in tab.session_label.cget("text")
         assert "Capture skipped" in tab.status_label.cget("text")
         assert not tab.busy and len(tab.lecture.captures) == 2 and tab.timing.due == planned
-        Source.current = readers[1].current = image
+        Source.current = image
+        readers[1].current = other_view
         tab.refresh_clock(time.monotonic(), tab.current_frames())
         assert "All cameras online" in tab.session_label.cget("text")
         assert "Capture skipped" in tab.status_label.cget("text")
@@ -187,6 +189,7 @@ def smoke(root):
             recognize.assert_not_called()
         assert len(tab.lecture.captures) == 2 and app.history.unfinished()[0][2] == 1
         assert "Repeated images" in tab.status_label.cget("text")
+        assert "Camera 2 repeated camera 1" in tab.status_label.cget("text")
         Source.current = image.copy()
         Source.current[0, 0, 0] ^= 1
         readers[1].current = image.copy()
@@ -203,6 +206,7 @@ def smoke(root):
         body = "\n".join(p.text for p in faculty.paragraphs)
         assert "1/1 scheduled checkpoints recorded" in body and "1 extra" in body
         assert "Repeated images skipped for cameras 2" in body
+        assert "Camera 2 repeated camera 1 at checkpoint 1" in body
         assert "Extra capture" in body and "Scheduled minute 0" in body
         print("Two-camera lecture, schedule coverage, stop during inference and report saved")
         lecture = Lecture("Trial", tuple(f"P{i}" for i in range(200)), Policy(), "09:00")

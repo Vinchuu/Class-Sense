@@ -39,7 +39,10 @@ def benchmark(root):
         print("Process working set %.1f MiB, peak %.1f MiB" %
               (stats["WorkingSetSize"]/2**20, stats["PeakWorkingSetSize"]/2**20))
     from core.performance import LIGHT,THREADS
-    print("Light mode",LIGHT,"inference threads",THREADS)
+    from core.inference import embedding_limit
+    batch_dim = engine.app.models["recognition"].session.get_inputs()[0].shape[0]
+    print("Light mode", LIGHT, "inference threads", THREADS,
+          "ArcFace batch limit", embedding_limit(batch_dim, LIGHT, THREADS))
     print("Synthetic load test only. Timing depends on other running applications.")
     memory()
     print("Recognition input", engine.app.models["recognition"].session.get_inputs()[0].shape)

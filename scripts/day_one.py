@@ -172,6 +172,13 @@ def rehearse(check, day_two=False):
             assert active.missing == {2: "2", 4: "2"}
             assert active.captures[2].metrics["repeated_cameras"] == [2]
             assert lecture_coverage(active).missing == (1200,)
+            room.select("Duplicate feed")
+            tab.capture_btn.invoke()
+            wait()
+            assert len(active.captures) == 9 and active.captures[-1].camera == 1
+            assert active.captures[-1].metrics["duplicate_feeds"] == [
+                "Camera 2 repeated camera 1 at checkpoint 6"]
+            assert active.missing[6] == "2"
             room.advance_button.invoke()
             wait()
             app.update()
@@ -182,9 +189,10 @@ def rehearse(check, day_two=False):
             document = Document(report)
             assert len(document.inline_shapes) == 2
             text = " ".join(p.text for p in document.paragraphs)
-            assert "2 of 8 photos included" in text
+            assert "2 of 9 photos included" in text
             assert "5/6 scheduled" in text and "scheduled minute 20" in text
-            print("Day 2 passed with a frozen feed, full outage, partial outage and recovery")
+            assert "Camera 2 repeated camera 1 at checkpoint 6" in text
+            print("Practice passed with frozen, offline, recovered and duplicate feeds")
         else:
             tab.stop_camera(send=False)
             wait()

@@ -22,6 +22,8 @@ Run [Practice-Day-2.cmd](Practice-Day-2.cmd) in the development folder or instal
 
 3. The report should show five of six scheduled checkpoints and two selected photos from eight saved views. **Show roster** opens the evidence viewer through **View evidence**. Check the Review and Not detected cases. Press Esc to hide student details.
 
+To test a duplicate source, choose **Duplicate feed** after minute 50 and press **Capture now** once before ending. Both cameras supply the same image. Only the first contributes to this extra checkpoint. The report identifies the copy and shows two selected photos from nine saved views.
+
 This demonstrates the workflow with scripted inputs. It cannot measure face recognition accuracy. Use the normal launcher for the real recognition pipeline.
 
 ## Day 2 · Lecture display
@@ -258,9 +260,9 @@ Press **Esc** or **Hide** to cover the roster and release the displayed photo. T
 
 ### Repeated camera frames
 
-During a live lecture the recognition worker checks each camera against its own earlier usable images. Identical decoded pixels are skipped, even when the reader supplies a different array. Only fingerprints are kept for this comparison, in memory for that lecture. If another camera has a new image, its evidence is kept and the report identifies the skipped camera. If every image repeats, no observation is added. A scheduled attempt retries within the remaining lecture.
+During a live lecture the recognition worker checks for identical decoded pixels across all camera feeds before inference. A delayed copy of a recorded view cannot supply another checkpoint. Within the same checkpoint, Balanced mode can process distinct camera zones on the same image. Each student still receives at most one observation per checkpoint. Only fingerprints are kept for this comparison, in memory for that lecture. If another camera has a new image, its evidence is kept and the report identifies the skipped camera. If every image repeats, no observation is added. A scheduled attempt retries within the remaining lecture.
 
-This check handles exact frozen frames and exact loops. Compression changes and near-duplicates can pass it. It does not establish liveness or prevent all replays.
+Open **Camera health** and select a row to read its full diagnostics, including any duplicate feed and source checkpoint. This check handles exact frozen frames and exact loops. Compression changes and near-duplicates can pass it. It does not establish liveness or prevent all replays.
 
 ### Finding a student in a saved report
 
@@ -313,6 +315,8 @@ In Overview, narrowing or widening a search keeps the selected student if they s
 **Lecture analysis → Model** groups measured processing times by camera and Fast or Balanced mode. Detection includes any wait for the inference lock. Preparation includes quality checks, alignment and primary embedding. Total covers processing through JPEG encoding. The peak is the slowest image. Older and simulated lectures may have no timings.
 
 The checkpoint summary counts students with zero, one or multiple counted checkpoints. **Current gallery** compares approved samples for this roster with permanent references currently loaded. The advisory drift check uses a fixed 0.50 cosine threshold independent of attendance settings. It cannot establish a change in identity or accuracy. **Coverage** suggests framing adjustments from recurring quality problems in image coordinates. Check the opposite edge after moving a camera.
+
+On a dynamic ArcFace model, Light mode processes up to two faces in one batch. Standard mode uses four, increasing to six on machines assigned eight inference threads. Fixed single-image models remain at one.
 
 Run **Benchmark Light.cmd** locally to measure CPU performance with at most two inference threads and one OpenBLAS thread. It uses a temporary register, synthetic vectors for 90–200 students and a bundled image tiled twelve times. The class sizes measure ranking only. The repeated face tests processing load, not recognition of different people. Compare medians on the same computer under similar load.
 

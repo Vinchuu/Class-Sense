@@ -7,7 +7,7 @@ import customtkinter as ctk
 
 
 class Classroom:
-    modes = ("Both live", "Camera 2 frozen", "Camera 2 offline", "Both offline")
+    modes = ("Both live", "Camera 2 frozen", "Camera 2 offline", "Both offline", "Duplicate feed")
 
     # Two overlapping angles. Numbers on the images are local face numbers.
     angles = ((0, 1, 2, 5, 6, 7), (2, 3, 4, 7, 8, 9))
@@ -113,11 +113,11 @@ class PracticeReader:
                 return None
             if room.mode == "Camera 2 frozen" and self.frame is not None:
                 return self.frame.copy()
-        key = room.seconds, room.generation
+        key = room.seconds, room.generation, room.mode == "Duplicate feed"
         if key != self.key:
             self.key = key
             self.frame = room.board.copy()
-            angle = "LEFT" if self.source == 0 else "RIGHT"
+            angle = "LEFT" if self.source == 0 or room.mode == "Duplicate feed" else "RIGHT"
             caption = f"{angle}     {room.now():%H:%M:%S}     SAMPLE {room.generation+1}"
             cv2.putText(self.frame, caption, (46, 386), 0, .86, (176, 218, 200), 2)
         return self.frame

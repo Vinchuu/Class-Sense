@@ -8,7 +8,7 @@ from core.frame_history import FrameHistory
 from core.capture_schedule import CaptureSchedule
 from tabs.lecture_clock import LectureClock, clock_text
 from core.preview import PreviewGrid, framing_rows
-from core.cameras import Camera, parse_sources, parse_zones
+from core.cameras import Camera, parse_sources, parse_zones, zone_rectangles
 from time import monotonic
 from weakref import ref
 import numpy as np
@@ -785,13 +785,17 @@ class LiveCaptureTab:
         def process():
             captures = []
             repeated = []
+            duplicate_feeds = []
             image = None
             for number, frame in frames.items():
                 try:
                     if history is not None:
-                        key = history.identify(number, frame)
-                        if key is None:
+                        zones = zone_rectangles(frame.shape, lecture.zones.get(number, [])) if lecture.balanced else ()
+                        key, prior = history.inspect(number, frame, checkpoint, zones)
+                        if prior is not None:
                             repeated.append(number)
+                            if prior[0] != number:
+                                duplicate_feeds.append(f"Camera {number} repeated camera {prior[0]} at checkpoint {prior[1]}")
                             continue
                     capture, image = self.app.face_recognition.observe(
                         frame, lecture, timestamp, number, checkpoint)
@@ -808,13 +812,15 @@ class LiveCaptureTab:
             saved = True
             if repeated and captures:
                 captures[0].metrics["repeated_cameras"] = repeated
+                if duplicate_feeds:
+                    captures[0].metrics["duplicate_feeds"] = duplicate_feeds
             if captures and save_draft:
                 try:
                     self.app.history.checkpoint(lecture, captures, missing, release_images=True)
                 except Exception:
                     logger.exception("Recovery checkpoint failed")
                     saved = False
-            return captures, None if save_draft else image, missing, saved, repeated
+            return captures, None if save_draft else image, missing, saved, repeated, duplicate_feeds
 
         def complete(*args):
             self.capture_complete(*args, scheduled=timing is not None and timing["scheduled_s"] is not None)
@@ -838,11 +844,12 @@ class LiveCaptureTab:
                 complete(*result)
         poll()
 
-    def capture_complete(self, captures, image, missing, saved, repeated, scheduled):
+    def capture_complete(self, captures, image, missing, saved, repeated, duplicate_feeds=(), *, scheduled):
         self.busy = False
         if not captures:
             if repeated:
-                self.update_status(f"No new evidence. Repeated images from cameras {repeated}. Check the feed.", "red")
+                detail = duplicate_feeds[0] if duplicate_feeds else "Check the feed"
+                self.update_status(f"No new evidence. Repeated images from cameras {repeated}. {detail}.", "red")
             else:
                 self.update_status("Recognition failed. Check the image or retry.", "red")
             if scheduled and self.camera_active:
@@ -860,7 +867,7 @@ class LiveCaptureTab:
             issues = [f"Cam {v.camera} " + ", ".join(v.metrics["warnings"]) for v in captures
                       if v.metrics.get("warnings")]
             if repeated:
-                issues.insert(0, f"Repeated images skipped for cameras {repeated}")
+                issues.insert(0, duplicate_feeds[0] if duplicate_feeds else f"Repeated images skipped for cameras {repeated}")
             if flagged:
                 issues.insert(0, f"Check {flagged} photo flags in report")
             if any(v.metrics.get("screening")=="Unavailable" for v in captures):

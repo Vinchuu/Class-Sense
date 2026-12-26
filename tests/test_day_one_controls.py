@@ -17,6 +17,33 @@ class DayOneControls(unittest.TestCase):
         self.assertEqual(limits(16),(False,8))
         self.assertEqual(limits(16,True),(True,2))
 
+    def test_embedding_batches(self):
+        from core.inference import embedding_limit
+        self.assertEqual(embedding_limit(1, False, 8), 1)
+        self.assertEqual(embedding_limit("None", True, 8), 2)
+        self.assertEqual(embedding_limit(None, False, 4), 4)
+        self.assertEqual(embedding_limit(None, False, 8), 6)
+
+    def test_partial_embedding_batch_keeps_face_order(self):
+        import numpy as np
+        from unittest.mock import patch
+        from core.inference import embed_crops
+        model = Mock(input_std=1., input_mean=0., input_size=(8, 8), input_name="image")
+        model.session.get_inputs.return_value = [Mock(shape=[None,3,8,8])]
+        sizes = []
+
+        def infer(names, inputs):
+            pixels = inputs["image"]
+            sizes.append(len(pixels))
+            return [np.repeat(pixels[:,0,0,0,None],512,axis=1)]
+
+        model.session.run.side_effect = infer
+        crops = [np.full((8,8,3), i, np.uint8) for i in range(13)]
+        with patch("core.inference.LIGHT", False), patch("core.inference.THREADS", 8):
+            vectors = embed_crops(model, crops)
+        self.assertEqual(sizes, [6,6,1])
+        self.assertEqual([v[0] for v in vectors], list(range(13)))
+
     def test_roll_sort(self):
         self.assertEqual(sorted(["A10","a2","A1","A20"],key=natural_key),["A1","a2","A10","A20"])
 

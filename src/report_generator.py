@@ -106,6 +106,9 @@ class ReportGenerator:
             note = f"Checkpoint {checkpoint} | Missing cameras: {missing}"
             if repeated:
                 note += " | Repeated images skipped for cameras " + ", ".join(map(str, repeated))
+                for capture in checkpoints.get(checkpoint, ()):
+                    for warning in capture.metrics.get("duplicate_feeds", ()):
+                        note += " | " + warning
             notes.append(note)
         if len(notes) <= 3:
             for note in notes:

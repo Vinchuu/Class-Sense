@@ -41,3 +41,29 @@ class FrameHistoryTests(unittest.TestCase):
         reference = weakref.ref(self.frame)
         del self.frame
         self.assertIsNone(reference())
+
+    def test_camera_copy_is_not_a_second_observation(self):
+        first, _ = self.history.inspect(1, self.frame, 1)
+        self.history.recorded(first)
+        for point in (1, 2, 6):
+            self.assertEqual(self.history.inspect(2, self.frame.copy(), point), (None, (1, 1)))
+        changed = self.frame.copy()
+        changed[0,0,0] ^= 1
+        self.assertIsNotNone(self.history.inspect(2, changed, 2)[0])
+
+    def test_distinct_zones_only_allowed_at_same_checkpoint(self):
+        left, right = (0,0,4,5), (4,0,8,5)
+        key, _ = self.history.inspect(1, self.frame, 1, [left])
+        self.history.recorded(key)
+        second, _ = self.history.inspect(2, self.frame, 1, [right, left])
+        self.assertIsNotNone(second)
+        self.history.recorded(second)
+        self.assertEqual(self.history.inspect(3, self.frame, 1, [left, right]), (None,(2,1)))
+        self.assertIsNone(self.history.inspect(4, self.frame, 2, [right])[0])
+        self.assertIsNotNone(FrameHistory().inspect(1, self.frame, 2)[0])
+
+    def test_failed_camera_does_not_consume_other_view(self):
+        self.history.inspect(1, self.frame, 1)
+        key, previous = self.history.inspect(2, self.frame, 1)
+        self.assertIsNotNone(key)
+        self.assertIsNone(previous)

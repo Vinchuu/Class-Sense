@@ -559,7 +559,10 @@ class Insights(ctk.CTkToplevel):
         dup = sum(bool(v.get("duplicates")) for v in self.views)
         scope = str(dup) if all("duplicates" in v for v in self.views) else "unavailable"
         note(self.box, f"Views with duplicate candidates   {scope}     ·     Presentation flags   {flagged} of {checked} checks")
-        note(self.box, "Inspect flagged photos in Timeline. A warning alone cannot establish impersonation.")
+        repeated = sum(len(v.get("duplicate_feeds", ())) for v in self.views)
+        if repeated:
+            note(self.box, f"Repeated views across cameras skipped   {repeated}   ·   Check the camera source settings.")
+        detail = note(self.box, "Select a camera row for the full diagnostics. Check flagged photos in Timeline.")
         note(self.box, "Brightness runs from 0 to 255. Detail is Laplacian variance. Low detail can reflect the scene or focus. Photo flags require a teacher check.")
         note(self.box, "Stability estimates how similar a face embedding is to a clear view (0–1). It is experimental and does not establish identity.")
         if any(v.get("roster_check") for v in self.views):
@@ -575,8 +578,13 @@ class Insights(ctk.CTkToplevel):
             note(self.box, f"Mirrored ArcFace   /   {retry_count} retries   /   {supported} supported candidates")
         t = table(self.box,[("Point",46),("Cam",40),("Resolution",96),("FPS",48),("Retries",54),("Light",52),("Detail",57),
                             ("Stability",65),("Flags / tested",100),("Diagnostics",205)])
+        def show_diagnostics(event):
+            if t.selection():
+                row = t.item(t.selection()[0], "values")
+                detail.configure(text=f"Checkpoint {row[0]}   ·   Camera {row[1]}   ·   {row[-1]}")
+        t.bind("<<TreeviewSelect>>", show_diagnostics)
         for v in self.views:
-            warnings = list(v.get("warnings",[]))
+            warnings = list(v.get("duplicate_feeds", ())) + list(v.get("warnings",[]))
             if v.get("weak_support"):
                 warnings.insert(0, f"Weak photo support {v['weak_support']}")
             if v.get("roster_conflicts"):

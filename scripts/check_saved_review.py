@@ -49,6 +49,7 @@ def sample(folder, count):
         if i in (5, 7):
             faces.append(Detection((125, 90, 180, 144), ids[-2], .45, "review"))
         lecture.captures.append(Capture(f"09:{i//2*10:02}", faces, buffer.getvalue(), 1+i%2, 1+i//2))
+    lecture.captures[0].metrics["duplicate_feeds"] = ["Camera 3 repeated camera 1 at checkpoint 1"]
     with patch("report_generator.REPORTS_DIR", folder):
         return Path(ReportGenerator().lecture_report(lecture, "10:00")[0]).stem
 
@@ -112,6 +113,11 @@ def check(app, folder):
         overview = win.box
         win.render("Coverage")
         win.render("Camera health")
+        health = find(win.box, ttk.Treeview)
+        health.selection_set(health.get_children()[0])
+        app.update()
+        assert any(isinstance(w, ctk.CTkLabel) and "Camera 3 repeated camera 1" in w.cget("text")
+                   for w in widgets(win.box))
         win.render("Trends")
         app.update()
         assert any(isinstance(w, ctk.CTkProgressBar) for w in widgets(win.box))

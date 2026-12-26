@@ -198,3 +198,9 @@ Compared the previous matcher with the updated matcher on seeded synthetic vecto
 | 200 probes, 5,000 outside profiles | 143.47 ms | 130.36 ms | 4.93 / 4.12 MiB |
 
 These measurements exclude inference. Enrollment traded about 1.4 ms for lower peak memory. A prototype that split classroom matrices produced small floating-point differences and was dropped. The retained version matched the benchmark rankings, scores and conflict positions. No recognition thresholds changed. The GUI rehearsal covers weak support filtering, switching between two unresolved students with the same roll and clearing the previous photo.
+
+### Day 8 · ArcFace batches and repeated camera sources
+
+For 12 aligned crops made by shifting a bundled sample, the median recognition-only time over three local runs with eight inference threads was 918 ms at batch four, 860 ms at six and 842 ms at twelve. A separate memory check showed working sets of 447, 467 and 548 MiB respectively. Chose six for this CPU tier. All three outputs were identical on the fixture. The trial does not establish performance on other hardware or accuracy on a classroom.
+
+A two-camera rehearsal reproduced a copied image under a different camera number. The live worker now checks exact frame fingerprints across sources and skips redundant model work. The practice exercise checks duplicate feeds at one checkpoint and the model rehearsal checks a delayed copy. Recompressed frames or timestamps overlaid on video can still defeat this check. Recognition thresholds and attendance rules are unchanged.
