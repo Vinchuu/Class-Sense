@@ -1,3 +1,4 @@
+import gc
 from datetime import datetime
 from ui import font, heading, line, quiet, ACCENT, INK, RUST, WASH, LINE, MUTED
 import customtkinter as ctk
@@ -39,6 +40,9 @@ class DashboardTab:
                 button.configure(state="normal")
             messagebox.showerror("Recovery failed", error, parent=dialog or self.app)
 
+        # Release cycles from closed Tk dialogs on the UI thread before the
+        # allocation-heavy Word export can trigger font finalizers on its worker.
+        gc.collect()
         tab.run_job(export, complete, failed)
 
     def render(self, container):

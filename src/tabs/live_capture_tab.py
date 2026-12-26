@@ -1,3 +1,4 @@
+import gc
 import json
 import sqlite3
 from ui import font, heading, line, quiet, ACCENT, INK, RUST, MUTED, WASH, CAMERA, HOVER
@@ -354,7 +355,7 @@ class LiveCaptureTab:
             self.clock.tk.call("raise",self.clock)
         else:
             self.clock.place_forget()
-        self.refresh_clock(monotonic(),len(self.current_frames()))
+        self.refresh_clock(monotonic(), self.current_frames())
 
     def record_checkpoint(self, captures, missing):
         row = ctk.CTkFrame(self.feed_container,fg_color="transparent")
@@ -410,7 +411,7 @@ class LiveCaptureTab:
         original = chosen.copy()
         controls = ctk.CTkFrame(dialog, fg_color="transparent")
         controls.pack(fill="x", padx=12, pady=10)
-        search = ctk.CTkEntry(controls, placeholder_text="Name, division or =001",height=40)
+        search = ctk.CTkEntry(controls, placeholder_text="Name, =001 or @A",height=40)
         search.pack(side="left", fill="x", expand=True, padx=(0, 8))
         division = ctk.CTkOptionMenu(controls, values=["All divisions", *model.divisions],height=40,
                                     command=lambda _: refresh())
@@ -448,6 +449,9 @@ class LiveCaptureTab:
             count.configure(text=f"{len(chosen)} selected")
             replace_button.configure(state="normal" if shown and set(shown) != chosen else "disabled")
             summary = division_summary(records, chosen)
+            added, removed = model.changes()
+            if added or removed:
+                summary = f"{added} added · {removed} removed" + (f"    |    {summary}" if summary else "")
             details.configure(text=model.summary(shown,group) + ("\n" + summary if summary else ""),
                               text_color=RUST if model.unavailable else MUTED)
 
@@ -646,6 +650,7 @@ class LiveCaptureTab:
             camera.stop.set()
         self.cameras.clear()
         self.last_submitted.clear()
+        self.waiting_message = None
         self.frame_history = None
         self.preview_grid.clear()
         self.reset_expressions()
@@ -677,7 +682,18 @@ class LiveCaptureTab:
         return {index: frame for index, frame in frames.items()
                 if index not in self.last_submitted or self.last_submitted[index]() is not frame}
 
-    def refresh_clock(self,now,connected):
+    def offline_note(self, frames):
+        if not frames or len(frames) == len(self.cameras):
+            return ""
+        missing = [str(i) for i in range(1, len(self.cameras)+1) if i not in frames]
+        return "   ·   Offline " + ", ".join(missing)
+
+    def refresh_clock(self, now, frames):
+        connected = len(frames)
+        if getattr(self, "waiting_message", None) and frames and self.fresh_views(frames):
+            if self.status_label.cget("text") == self.waiting_message:
+                self.update_status("Video available again. The capture schedule is unchanged.", "blue")
+            self.waiting_message = None
         stamp,detail = clock_text(self.duration,now-self.session_start_time,self.timing.due-now,self.busy)
         if self.hidden:
             self.clock.display(stamp,detail,connected,len(self.cameras))
@@ -689,6 +705,7 @@ class LiveCaptureTab:
                 summary = "View hidden   ·   Lecture running   ·   All cameras online"
         else:
             summary = f"Live   ·   {stamp} left    |    {connected}/{len(self.cameras)} cameras    |    {detail}"
+        summary += self.offline_note(frames)
         if summary != self.session_label.cget("text"):
             self.session_label.configure(text=summary)
 
@@ -698,12 +715,13 @@ class LiveCaptureTab:
         frames = self.current_frames()
         if self.previewing:
             summary = f"Preview only   ·   No attendance   ·   {len(frames)}/{len(self.cameras)} cameras online"
+            summary += self.offline_note(frames)
             if self.session_label.cget("text")!=summary:
                 self.session_label.configure(text=summary)
             self.draw_preview(frames)
             return
         now = monotonic()
-        self.refresh_clock(now,len(frames))
+        self.refresh_clock(now, frames)
         if now >= self.timing.end:
             self.cancel_reset()
             self.reset_subject_selection()
@@ -713,7 +731,7 @@ class LiveCaptureTab:
             if fresh and (len(fresh) == len(self.cameras) or now - self.timing.due >= 6):
                 self.submit_frames(fresh, self.timing.record_attempt(now))
             elif not fresh and now - self.timing.due > 6:
-                self.update_status("Waiting for a fresh camera frame. Check connections.", "red")
+                self.wait_for_video("Waiting for a fresh camera frame. Check connections.")
         if not self.busy and self._expressions is not None:
             self._expressions.update_live(frames)
         if self.hidden:
@@ -731,16 +749,20 @@ class LiveCaptureTab:
         if not self.frozen:
             self.after_id = self.app.after(200 if LIGHT else 120, self.update_camera_feed)
 
+    def wait_for_video(self, message):
+        self.waiting_message = message
+        self.update_status(message, "red")
+
     def capture_and_process(self):
         if not self.camera_active or self.busy:
             return
         available = self.current_frames()
         if not available:
-            self.update_status("No cameras online. Capture skipped. Check connections.", "red")
+            self.wait_for_video("No cameras online. Capture skipped. Check connections.")
             return
         frames = self.fresh_views(available)
         if not frames:
-            self.update_status("Waiting for a fresh frame. Try again in a moment.", "red")
+            self.wait_for_video("Waiting for a fresh frame. Try again in a moment.")
             return
         now = monotonic()
         if now >= self.timing.end:
@@ -897,6 +919,9 @@ class LiveCaptureTab:
                 status += " Email sent." if delivered else " Email delivery failed."
             return lecture.results(), status, send
 
+        # Release cycles from closed Tk dialogs on the UI thread before the
+        # allocation-heavy Word export can trigger font finalizers on its worker.
+        gc.collect()
         self.run_job(export, self.report_complete, lambda error: self.report_failed(error, send))
 
     def report_failed(self, error, send):

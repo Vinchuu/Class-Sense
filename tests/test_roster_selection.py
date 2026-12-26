@@ -72,3 +72,13 @@ class RosterTests(unittest.TestCase):
             self.assertFalse(review_match(label, review_query(query)))
         self.assertFalse(review_match("Legacy 001", review_query("=001")))
         self.assertTrue(review_match("Legacy 001", review_query("001 legacy")))
+
+    def test_combined_roster_search_and_unsaved_changes(self):
+        self.assertEqual(self.model.visible("@B =01 lee"), ["b"])
+        self.assertEqual(self.model.visible("@B =01", "A"), [])
+        self.assertEqual(self.model.visible("@A =1"), [])
+        self.assertEqual(self.model.changes(), (0,0))
+        self.model.chosen.remove("a")
+        self.model.chosen.add("old_id")
+        self.assertEqual(self.model.changes(), (1,1))
+        self.assertEqual(self.model.unavailable, {"gone"})

@@ -2,24 +2,24 @@
 from collections import Counter
 
 
-def register_query(query):
-    """Use =001 for an exact roll while keeping ordinary multi-word search."""
-    terms = query.casefold().split()
-    return tuple(t for t in terms if not t.startswith("=")), tuple(t[1:] for t in terms if t.startswith("="))
-
-
-def matches_register(label, roll, query):
-    words, exact = query
-    return (not exact or (roll is not None and all(t == roll.casefold() for t in exact))) and all(
-        word in label for word in words)
-
-
-def review_query(text):
-    """Search saved labels without consulting the current semester's register."""
+def register_query(text):
+    """Split free text, exact rolls and exact divisions across all roster screens."""
     terms = text.casefold().split()
     return (tuple(t for t in terms if not t.startswith(("=", "@"))),
             tuple(t[1:] for t in terms if t.startswith("=")),
             tuple(t[1:] for t in terms if t.startswith("@")))
+
+
+review_query = register_query
+
+
+def matches_register(label, roll, query, division=None):
+    words, rolls, divisions = query
+    if rolls and (not roll or any(t != roll.casefold() for t in rolls)):
+        return False
+    if divisions and (not division or any(t != division.casefold() for t in divisions)):
+        return False
+    return all(word in label for word in words)
 
 
 def review_match(label, query):
@@ -65,7 +65,7 @@ class RosterSelection:
         return [key for key in self.keys
                 if (division is None or self.groups.get(key)==division)
                 and (not only_selected or key in self.chosen)
-                and matches_register(self.searchable[key], self.rolls.get(key), terms)]
+                and matches_register(self.searchable[key], self.rolls.get(key), terms, self.groups.get(key))]
 
     def summary(self, visible, division=None):
         hidden = len(self.chosen.difference(visible))
@@ -76,6 +76,10 @@ class RosterSelection:
         if self.unavailable:
             parts.append(f"{len(self.unavailable)} unavailable")
         return "   ·   ".join(parts)
+
+    def changes(self):
+        # Only count available removals here. Unavailable records have a separate warning.
+        return len(self.chosen - self.original), len(self.original - self.unavailable - self.chosen)
 
     def selected(self):
         return [k for k in self.keys if k in self.chosen]

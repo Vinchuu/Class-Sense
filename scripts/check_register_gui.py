@@ -59,6 +59,9 @@ with tempfile.TemporaryDirectory() as work:
     dialog = RegisterReview(app,file,form.imported)
     wait_for_review(dialog)
     assert dialog.blocked and len(dialog.table.get_children())==3
+    dialog.filter_text.set("=absent")
+    assert not dialog.table.get_children() and dialog.submit.cget("state") == "disabled"
+    dialog.filter_text.set("")
     dialog.mode.set("All rows")
     dialog.render_rows("All rows")
     assert len(dialog.table.get_children())==7
@@ -72,6 +75,8 @@ with tempfile.TemporaryDirectory() as work:
     assert len(eng.registry.students())==1
     dialog = RegisterReview(app,file,form.imported)
     wait_for_review(dialog)
+    dialog.filter_text.set("=01 @B")
+    assert len(dialog.table.get_children()) == 1 and dialog.additions == 3
     with patch('tabs.enrollment_tab.messagebox.showinfo'):
         dialog.submit.invoke()
         dialog.cancel()
@@ -100,6 +105,13 @@ with tempfile.TemporaryDirectory() as work:
     assert len(dialog.table.get_children())==5
     dialog.previous.invoke()
     assert dialog.offset==100 and len(dialog.rows)==205
+    dialog.filter_text.set("=204 @c")
+    assert dialog.offset == 0 and dialog.table.get_children() == ("204",)
+    assert dialog.additions == 205 and dialog.submit.cget("text") == "Import 205 new"
+    dialog.filter_text.set("=204 @B")
+    assert not dialog.table.get_children() and "No matching" in dialog.detail.cget("text")
+    dialog.filter_text.set("")
+    assert len(dialog.table.get_children()) == 100
     dialog.cancel()
     assert len(eng.registry.students())==4
     app.close_window()

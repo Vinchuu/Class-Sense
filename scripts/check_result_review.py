@@ -2,6 +2,8 @@
 from io import BytesIO
 from pathlib import Path
 import sys
+from statistics import median
+from time import perf_counter
 from types import SimpleNamespace
 from PIL import Image
 import customtkinter as ctk
@@ -45,6 +47,17 @@ def check(app):
     app.update()
     assert panel.cover.winfo_ismapped() and not panel.table.winfo_ismapped()
     panel.reveal()
+    # Measure filter work only. Exclude the first pass and avoid a timing gate.
+    timings = []
+    for _ in range(21):
+        start = perf_counter()
+        for query in ("item-1", "item-12", "item-123", "item-12", "item-1", ""):
+            panel.search.delete(0, "end")
+            panel.search.insert(0, query)
+            panel.refresh()
+        timings.append(1000*(perf_counter()-start))
+    assert len(panel.table.get_children()) == len(keys)
+    print(f"Six result filters, median of 20 runs {median(timings[1:]):.2f} ms")
     panel.mode.set("Roster conflict")
     panel.refresh()
     assert panel.visible == [keys[3]]
@@ -67,7 +80,7 @@ def check(app):
     panel.mode.set("Review")
     panel.refresh()
     assert panel.visible == [keys[0]]
-    panel.table.selection_set("0")
+    panel.table.selection_set(panel.table.get_children()[0])
     panel.open_evidence()
     app.update()
     assert "Face 2" in panel.note.cget("text")
@@ -77,7 +90,8 @@ def check(app):
     panel.mode.set("Not detected")
     panel.refresh()
     assert panel.visible == [keys[1]]
-    panel.table.selection_set("0")
+    assert panel.table.get_children() == ("1",)
+    panel.table.selection_set(panel.table.get_children()[0])
     panel.open_evidence()
     app.update()
     canvas = panel.image_area

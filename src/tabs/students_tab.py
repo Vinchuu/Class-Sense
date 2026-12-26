@@ -33,7 +33,7 @@ class StudentsTab:
             quiet(head,"Select all",lambda:select_all(None),width=92,height=42).pack(side="right")
         toolbar = ctk.CTkFrame(layout,fg_color="transparent")
         toolbar.pack(fill="x",pady=(0,12))
-        search = ctk.CTkEntry(toolbar, placeholder_text="Name, division or =001", height=40)
+        search = ctk.CTkEntry(toolbar, placeholder_text="Name, =001 or @A", height=40)
         search.pack(side="left",fill="x",expand=True,padx=(0,10))
         def clear_filters():
             search.delete(0,"end")
@@ -137,7 +137,7 @@ class StudentsTab:
             visible = [key for key,(section,enrolled,label) in rows.items()
                        if (group=="All divisions" or section==group)
                        and (status=="All" or enrolled==(status=="Enrolled"))
-                       and matches_register(label, students[key].roll if key in students else None, words)]
+                       and matches_register(label, students[key].roll if key in students else None, words, section)]
             if table.selection():
                 table.selection_set([])
             table.focus("")

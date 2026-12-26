@@ -132,6 +132,18 @@ class ResultReview(ctk.CTkToplevel):
         scroll.pack(side="right", fill="y")
         self.table.pack(fill="both", expand=True)
         self.table.tag_configure("pending", foreground=RUST)
+        # The lecture snapshot is immutable. Keep each row linked to its original
+        # student while filtering, even when several divisions reuse a roll.
+        self.row_keys = {}
+        self.entries = []
+        for index, (key, result) in enumerate(self.results.items()):
+            iid = str(index)
+            label = self.lecture.label(key)
+            self.row_keys[iid] = key
+            self.entries.append((iid, key, result, label))
+            self.table.insert("", "end", iid=iid,
+                              values=(label, f"{self.counts[key]}/{self.total}", result),
+                              tags=("pending",) if result != "Present" else ())
         self.table.bind("<<TreeviewSelect>>", self.selected)
         self.table.bind("<Return>", self.open_evidence)
         self.table.bind("<Double-1>", self.open_evidence)
@@ -140,7 +152,7 @@ class ResultReview(ctk.CTkToplevel):
     def open_unique(self, event=None):
         self.refresh()
         if len(self.visible) == 1:
-            self.table.selection_set("0")
+            self.table.selection_set(self.table.get_children()[0])
             self.open_evidence()
         return "break"
 
@@ -149,9 +161,11 @@ class ResultReview(ctk.CTkToplevel):
         if getattr(self, "last_filter", None) == (query, mode):
             return
         self.last_filter = (query, mode)
-        self.table.delete(*self.table.get_children())
+        self.table.selection_set([])
+        self.table.focus("")
+        shown = []
         self.visible = []
-        for key, result in self.results.items():
+        for iid, key, result, label in self.entries:
             if mode == "To check" and result == "Present":
                 continue
             if mode == "Roster conflict":
@@ -162,15 +176,13 @@ class ResultReview(ctk.CTkToplevel):
                     continue
             elif mode not in ("All", "To check") and result != mode:
                 continue
-            label = self.lecture.label(key)
-            if not review_match(label, query):
-                continue
-            self.table.insert("", "end", iid=str(len(self.visible)),
-                              values=(label, f"{self.counts[key]}/{self.total}", result),
-                              tags=("pending",) if result != "Present" else ())
-            self.visible.append(key)
+            if review_match(label, query):
+                shown.append(iid)
+                self.visible.append(key)
+        self.table.set_children("", *shown)
+        self.table.yview_moveto(0)
         if len(self.visible) == 1 and self.search.get().strip():
-            self.table.selection_set("0")
+            self.table.selection_set(self.table.get_children()[0])
         self.counter.configure(text=f"{len(self.visible)} of {len(self.results)} students")
         self.selected()
 
@@ -230,7 +242,9 @@ class ResultReview(ctk.CTkToplevel):
         selected = self.table.selection()
         if not selected or not self.photos:
             return
-        self.key = self.visible[int(selected[0])]
+        if selected[0] not in self.table.get_children():
+            return
+        self.key = self.row_keys[selected[0]]
         self.name.configure(text=f"{self.lecture.label(self.key)}   ·   {self.results[self.key]}")
         self.show(self.viewer)
         self.viewer.focus_set()

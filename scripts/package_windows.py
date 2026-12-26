@@ -70,7 +70,7 @@ def build():
     shutil.copyfile(cache,payload)
     with zipfile.ZipFile(payload,"a",zipfile.ZIP_DEFLATED,compresslevel=2) as z:
         for name in ["src","assets/expressions","Class register.xlsx","MONTH_PLAN.md","README.md","PROJECT_GUIDE.md","PROJECT_EXPLANATION.md","scripts/smoke_gui.py",
-                     "scripts/check_register_tools.py","scripts/check_navigation.py","scripts/check_board.py","scripts/check_display.py","scripts/check_result_review.py","scripts/check_saved_review.py","scripts/check_draft_review.py",
+                     "scripts/check_register_tools.py","scripts/check_register_gui.py","scripts/check_navigation.py","scripts/check_board.py","scripts/check_display.py","scripts/check_result_review.py","scripts/check_saved_review.py","scripts/check_draft_review.py",
                      "scripts/day_one.py","scripts/practice_camera.py","Practice-Day-2.cmd","Recover register.cmd","scripts/recover_register.py","scripts/check_class_backup.py","scripts/benchmark.py","Benchmark Light.cmd","scripts/evaluate.py","scripts/experiments.py","Run Experiments.cmd","DEPLOYMENT.md","Launch ClassSense.cmd","ClassSense Light.cmd",
                      "models/quality/stability.npz","models/quality/experiment.json",
                      "models/buffalo_l/det_10g.onnx","models/buffalo_l/w600k_r50.onnx",

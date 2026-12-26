@@ -133,7 +133,7 @@ def smoke(root):
         assert not tab.previewing and tuple(tab.cameras)==readers
         assert tab.hidden and tab.preview_grid.canvas is None
         assert tab.clock.state_key[2:]==(2,2)
-        tab.refresh_clock(time.monotonic(),0)
+        tab.refresh_clock(time.monotonic(), {})
         assert tab.clock.state_key[2:]==(0,2)
         assert tab.hidden and tab.camera_label.cget("image") is tab.blank_image
         idle()
@@ -142,17 +142,24 @@ def smoke(root):
         assert tab.camera_label.cget("image") is tab.blank_image
         planned = tab.timing.due
         readers[1].current = None
-        tab.refresh_clock(time.monotonic(), len(tab.current_frames()))
+        tab.refresh_clock(time.monotonic(), tab.current_frames())
         assert "Partial coverage" in tab.session_label.cget("text")
+        assert "Offline 2" in tab.session_label.cget("text")
         Source.current = None
-        tab.refresh_clock(time.monotonic(), len(tab.current_frames()))
+        tab.refresh_clock(time.monotonic(), tab.current_frames())
         tab.capture_and_process()
         assert "No cameras online" in tab.session_label.cget("text")
         assert "Capture skipped" in tab.status_label.cget("text")
         assert not tab.busy and len(tab.lecture.captures) == 2 and tab.timing.due == planned
         Source.current = readers[1].current = image
-        tab.refresh_clock(time.monotonic(), len(tab.current_frames()))
+        tab.refresh_clock(time.monotonic(), tab.current_frames())
         assert "All cameras online" in tab.session_label.cget("text")
+        assert "Capture skipped" in tab.status_label.cget("text")
+        Source.current = image.copy()
+        tab.refresh_clock(time.monotonic(), tab.current_frames())
+        assert "Video available again" in tab.status_label.cget("text")
+        assert tab.timing.due == planned and len(tab.lecture.captures) == 2
+        Source.current = image
         assert tab.camera_label.cget("image") is tab.blank_image
         tab.toggle_privacy()
         assert not tab.hidden and not tab.clock.winfo_manager()

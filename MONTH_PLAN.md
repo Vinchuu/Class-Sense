@@ -177,3 +177,12 @@ Added an opt-in consistency rule, enrollment audit and safeguards for appearance
 Rehearsed a 200-student saved lecture with 12 camera views at six checkpoints. From a focused search box, the original path used two clicks after searching (select row, view evidence) and took 311 ms in one run. With =198 @A and Enter it took zero mouse clicks and 233, 152 and 172 ms across three runs. Timings cover automated query entry through photo load, excluding human typing, reading and verification. These local measurements do not establish a general speedup.
 
 Verified checkpoint 3, camera 2, face 199, the highlighted bounds and the other camera. Two students with roll 001 required disambiguation in current results. A simulated expired lecture showed guidance without opening a photo or changing saved proposals. No physical testing was used. Day 9 covers keyboard and display scaling.
+
+### Days 5–8 · Optimization pass
+
+- Day 5. Search across preview pages, including exact division and roll. Test a 205-row file, a filter with no matches and a filtered import of all new students.
+- Day 6. Show additions and removals before saving a lecture roster. Treat unavailable students separately.
+- Day 7. Show which camera is offline and clear stale waiting messages after video returns. Rehearse with a two-camera simulation.
+- Day 8. Keep result rows linked to the original student while filtering. On this machine six filter changes for 200 students took a median 8.01 ms before and 4.14 ms after, over 20 runs each. The benchmark in scripts/check_result_review.py measures filter code only and excludes display repaint and photo loading.
+
+A direct GUI rehearsal timed out while recovering a draft. The worker traceback showed Tk font cleanup during Word generation. Both export paths now collect unreachable UI objects on the main thread before submitting the job. Two consecutive direct rehearsals passed after the change. Keep the direct launch in regression testing because a different runner masked the original failure.

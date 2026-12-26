@@ -7,6 +7,7 @@ import customtkinter as ctk
 
 from ui import ACCENT, INK, MUTED, RUST, SOFT, font, heading, quiet
 from core.registry import review_register
+from core.roster import register_query, matches_register
 
 
 class RegisterReview(ctk.CTkToplevel):
@@ -34,13 +35,20 @@ class RegisterReview(ctk.CTkToplevel):
         if not self.writing:
             self.destroy()
 
+    def detach_search(self):
+        if getattr(self, "search_trace", None):
+            self.filter_text.trace_remove("write", self.search_trace)
+            self.search_trace = None
+
     def destroy(self):
+        self.detach_search()
         self.worker.shutdown(wait=False,cancel_futures=True)
         super().destroy()
 
     def reload(self):
         if self.pending is not None:
             return
+        self.detach_search()
         for child in self.page.winfo_children():
             child.destroy()
         self.rows = ()
@@ -92,6 +100,17 @@ class RegisterReview(ctk.CTkToplevel):
                                                 command=self.render_rows,height=36)
             self.mode.pack(side="right")
             self.mode.set("To fix")
+        self.filter_text = ctk.StringVar(value="")
+        filters = ctk.CTkFrame(page, fg_color="transparent")
+        filters.pack(fill="x", pady=(0, 6))
+        ctk.CTkLabel(filters, text="Find name, =001 or @A", text_color=MUTED).pack(side="left", padx=(0,8))
+        self.search = ctk.CTkEntry(filters, textvariable=self.filter_text, height=34)
+        self.search.pack(side="left", fill="x", expand=True)
+        quiet(filters, "Clear", lambda: self.filter_text.set(""), width=68, height=34).pack(side="left",padx=(6,0))
+        self.search.bind("<Escape>", self.clear_search)
+        self.search_rows = [(" ".join(row.values).casefold(),row.values[0],row.values[2])
+                            for row in self.rows]
+        self.last_filter = None
         actions = ctk.CTkFrame(page,fg_color="transparent")
         actions.pack(side="bottom",fill="x",pady=(12,0))
         self.recheck = quiet(actions,"Recheck file",self.reload,width=125,height=42)
@@ -105,7 +124,7 @@ class RegisterReview(ctk.CTkToplevel):
         self.close_button = quiet(actions,"Cancel" if enabled else "Close",self.cancel,width=95,height=42)
         self.close_button.pack(side="right",padx=10)
         note = ("Correct the source file, save it and select Recheck file. Nothing has been imported." if self.blocked
-                else "Existing records and photos will stay unchanged." if enabled
+                else "Search filters the preview only. Import adds all new rows and preserves existing photos." if enabled
                 else "Everyone in this file is already registered.")
         ctk.CTkLabel(page, text=note, text_color=RUST if self.blocked else MUTED,
                      anchor="w", wraplength=610, justify="left").pack(side="bottom",fill="x",pady=(8,0))
@@ -134,9 +153,22 @@ class RegisterReview(ctk.CTkToplevel):
         self.table.pack(fill="both",expand=True,padx=(12,0),pady=(10,0))
         self.table.bind("<<TreeviewSelect>>",self.describe)
         self.render_rows("To fix" if self.blocked else "All rows")
+        self.search_trace = self.filter_text.trace_add("write",lambda *_:self.render_rows(self.current_mode))
+
+    def clear_search(self, event):
+        if self.filter_text.get():
+            self.filter_text.set("")
+            return "break"
 
     def render_rows(self, mode):
-        self.visible = [i for i,row in enumerate(self.rows) if mode!="To fix" or row.status=="Fix"]
+        self.current_mode = mode
+        query = register_query(self.filter_text.get())
+        if self.last_filter == (mode, query):
+            return
+        self.last_filter = (mode, query)
+        self.visible = [i for i,(label,roll,division) in enumerate(self.search_rows)
+                        if (mode!="To fix" or self.rows[i].status=="Fix")
+                        and matches_register(label, roll, query, division)]
         self.show_page(0)
 
     def show_page(self, offset):
@@ -155,6 +187,9 @@ class RegisterReview(ctk.CTkToplevel):
             roll,name,division = row.values
             self.table.insert("","end",iid=str(i),tags=(row.status,),
                               values=(row.number,division,roll,name,row.detail or row.status))
+        if not self.visible:
+            self.detail.configure(text="No matching rows. Clear the search or change the filter.")
+            return
         first = self.table.get_children()[0]
         self.table.selection_set(first)
         self.table.focus(first)

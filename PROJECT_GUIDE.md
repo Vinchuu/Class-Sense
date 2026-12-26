@@ -391,3 +391,11 @@ Select a row in **Research** to see correct confirmations among scripted present
 From a saved lecture, open **Overview**, enter **=001 @A** and press Enter. This means exact roll 001 in division A. Pressing Enter opens the evidence only when one visible student matches. For a shared roll, add the division or select a row and choose **View evidence**. The same search works after **Show roster** in current results. Ordinary name fragments work for older records without structured rolls. Exact filters use the saved label, so later register transfers do not change the lookup. For identifiers containing spaces, use plain search and verify the full row.
 
 Compare the checkpoint, camera and numbered face with the highlighted area. Use **Other camera** for the same checkpoint or **Next match** for another candidate. The highlight is a suggestion for a teacher to check. Missing evidence cannot establish absence. After the 15-day period, the timeline explains why individual evidence is unavailable. Consult the faculty copy if retained and record any correction in the college ERP.
+
+### Days 5–8 · Search and camera updates
+
+Use **=001 @A** to find roll 001 in division A in the import preview, directory, lecture roster and evidence review. Add words to narrow the results. In the import preview, search spans all pages of the selected filter. **Clear** restores the list. Import still adds every new row in the file, and any unresolved error blocks the whole import.
+
+The roster editor shows additions and removals since opening. Unavailable students appear separately. Check the counts before saving, especially after **Use only visible**.
+
+During partial outages the camera strip lists the offline camera numbers. A skipped manual capture leaves the schedule unchanged. A new camera frame clears the waiting message if no other warning has replaced it. Duplicate-image checks still run before a checkpoint can count.
