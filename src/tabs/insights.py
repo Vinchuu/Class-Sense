@@ -2,6 +2,7 @@
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 import csv
+import gc
 from io import BytesIO
 from tkinter import ttk, filedialog, messagebox
 from zipfile import ZipFile
@@ -57,6 +58,9 @@ class TimelinePreview(EvidenceImage):
     def __init__(self, parent, history, key):
         super().__init__(parent)
         self.history, self.key = history, key
+        # Dispose cycles left by closed Tk panels on the UI thread. Otherwise
+        # Word XML parsing may trigger Tk font finalizers in the photo worker.
+        gc.collect()
         self.worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="timeline")
         self.job = self.timer = self.selection = None
         self.bind("<Destroy>", self.close_preview, add="+")
