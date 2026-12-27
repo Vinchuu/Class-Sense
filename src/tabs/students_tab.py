@@ -3,7 +3,7 @@ import re
 from core.roster import register_query, matches_register
 from tkinter import messagebox, ttk
 import customtkinter as ctk
-from ui import heading, quiet, ACCENT, MUTED, font
+from ui import keyboard_target, heading, quiet, ACCENT, MUTED, font
 
 
 def natural_key(value):
@@ -14,6 +14,15 @@ def natural_key(value):
 class StudentsTab:
     def __init__(self, app):
         self.app = app
+        self.search = None
+        app.bind("<Control-f>", self.find_student, add="+")
+
+    def find_student(self, event):
+        search = self.search
+        if search and search.winfo_exists() and search.winfo_ismapped() and not self.app.grab_current():
+            search.focus_set()
+            search.select_range(0, "end")
+            return "break"
 
     def render(self, container):
         engine = self.app.face_recognition
@@ -23,17 +32,18 @@ class StudentsTab:
         head.pack(fill="x",pady=(0,18))
         heading(head,"Students").pack(side="left")
         ctk.CTkButton(head,text="Open enrollment",command=self.app.show_enrollment,
-                      font=font(14,True),height=42).pack(side="right")
+                      font=font(14,True),height=44).pack(side="right")
         if hasattr(engine,"terms"):
             from tabs.register_tools import RegisterTools
-            quiet(head,"Register tools",lambda:RegisterTools(self.app),height=42).pack(side="right",padx=10)
+            quiet(head,"Register tools",lambda:RegisterTools(self.app),height=44).pack(side="right",padx=10)
             if engine.registry.term:
                 ctk.CTkLabel(head,text=engine.registry.term,text_color=MUTED).pack(side="left",padx=12)
         if hasattr(engine,"terms"):
-            quiet(head,"Select all",lambda:select_all(None),width=92,height=42).pack(side="right")
+            quiet(head,"Select all",lambda:select_all(None),width=92,height=44).pack(side="right")
         toolbar = ctk.CTkFrame(layout,fg_color="transparent")
         toolbar.pack(fill="x",pady=(0,12))
-        search = ctk.CTkEntry(toolbar, placeholder_text="Name, =001 or @A", height=40)
+        search = ctk.CTkEntry(toolbar, placeholder_text="Name, =001 or @A", height=44)
+        self.search = search
         search.pack(side="left",fill="x",expand=True,padx=(0,10))
         def clear_filters():
             search.delete(0,"end")
@@ -41,8 +51,8 @@ class StudentsTab:
             mode.set("All")
             refresh()
 
-        quiet(toolbar,"Clear",clear_filters,width=65,height=40).pack(side="right",padx=(8,0))
-        mode = ctk.CTkSegmentedButton(toolbar,values=["All","Pending","Enrolled"],height=40,
+        quiet(toolbar,"Clear",clear_filters,width=65,height=44).pack(side="right",padx=(8,0))
+        mode = ctk.CTkSegmentedButton(toolbar,values=["All","Pending","Enrolled"],height=44,
                                       command=lambda _:refresh())
         mode.set("All")
         mode.pack(side="right")
@@ -50,6 +60,8 @@ class StudentsTab:
         body.pack(fill="both", expand=True)
         columns = ("Pick", "Division", "Roll", "Name", "Photos", "Updates")
         table = ttk.Treeview(body, columns=columns, show="headings", selectmode="extended", height=3)
+        ttk.Style(table).configure("Directory.Treeview", rowheight=round(44*body._get_widget_scaling()))
+        table.configure(style="Directory.Treeview")
         scroll = ctk.CTkScrollbar(body, width=20, command=table.yview)
         table.configure(yscrollcommand=scroll.set)
         scroll.pack(side="right", fill="y", pady=9)
@@ -103,7 +115,7 @@ class StudentsTab:
         students = engine.registry.students()
         divisions = sorted({s.division for s in students.values()})
         division = ctk.CTkOptionMenu(toolbar, values=["All divisions", *divisions],
-                                    width=135, height=40, dynamic_resizing=False, command=lambda _:refresh())
+                                    width=135, height=44, dynamic_resizing=False, command=lambda _:refresh())
         division.pack(side="right",padx=(0,10))
 
         rows = {}
@@ -181,8 +193,13 @@ class StudentsTab:
                            state="normal" if (many or valid) and hasattr(engine,"terms") else "disabled")
             delete.configure(state="normal" if valid else "disabled")
 
+        def selected_rows():
+            # Paste and cut can queue a filter event behind the next action.
+            refresh()
+            return table.selection()
+
         def complete(event=None):
-            selected=table.selection()
+            selected=selected_rows()
             if len(selected)>1 and all(k in students and k not in engine.db.data for k in selected):
                 picks = set(selected)
                 ordered = [k for k in table.get_children() if k in picks]
@@ -200,7 +217,7 @@ class StudentsTab:
                 form.select(label)
 
         def edit_profile(event=None):
-            selection = table.selection()
+            selection = selected_rows()
             if not hasattr(engine,"terms") or not selection or selection[0] not in students:
                 return
             if len(selection)>1:
@@ -210,12 +227,30 @@ class StudentsTab:
                 target = askstring("Transfer students",f"Destination division for {len(selection)} students",parent=self.app)
                 if not target:
                     return
-                if not messagebox.askyesno("Confirm transfer",
-                        f"Move {len(selection)} selected students to {target.strip().upper()}? Rolls stay the same. Review affected lecture rosters afterwards.",
-                        default="no",parent=self.app):
-                    return
+                selected = [students[k] for k in selection]
                 try:
-                    moved = engine.registry.transfer([students[k] for k in selection],target)
+                    destination, moving, conflicts = engine.registry.preview_transfer(selected, target)
+                    if conflicts:
+                        rolls = ", ".join(conflicts[:8])
+                        if len(conflicts) > 8:
+                            rolls += f" and {len(conflicts)-8} more"
+                        messagebox.showwarning("Duplicate rolls",
+                            f"These rolls would appear more than once in {destination}\n{rolls}\n"
+                            "Change the selection or destination. No students were moved.", parent=self.app)
+                        return
+                    if not moving:
+                        messagebox.showinfo("Transfer", f"All selected students are already in {destination}.",
+                                            parent=self.app)
+                        return
+                    staying = len(selected) - moving
+                    summary = f"Move {moving} of {len(selected)} selected to {destination}?"
+                    if staying:
+                        summary += f"\n{staying} already in {destination} will stay there."
+                    if not messagebox.askyesno("Confirm transfer",
+                            summary + "\nRoll numbers stay the same. Review affected lecture rosters afterwards.",
+                            default="no", parent=self.app):
+                        return
+                    moved = engine.registry.transfer(selected, destination)
                 except Exception as exc:
                     messagebox.showerror("Transfer failed",str(exc))
                     return
@@ -226,7 +261,8 @@ class StudentsTab:
             student = students[selection[0]]
             dialog = ctk.CTkToplevel(self.app)
             dialog.title("Edit student")
-            dialog.geometry("440x455")
+            dialog.geometry("440x500")
+            dialog.minsize(440, 500)
             dialog.transient(self.app)
             dialog.grab_set()
             body = ctk.CTkFrame(dialog)
@@ -235,7 +271,7 @@ class StudentsTab:
             fields = []
             for label,value in (("Roll number",student.roll),("Full name",student.name),("Division",student.division)):
                 ctk.CTkLabel(body,text=label).pack(anchor="w",padx=22)
-                field = ctk.CTkEntry(body,height=38)
+                field = ctk.CTkEntry(body,height=44)
                 field.insert(0,value)
                 field.pack(fill="x",padx=22,pady=(0,6))
                 fields.append(field)
@@ -254,17 +290,23 @@ class StudentsTab:
 
             actions = ctk.CTkFrame(body,fg_color="transparent")
             actions.pack(fill="x",padx=22,pady=6)
-            quiet(actions,"Cancel",dialog.destroy,height=40).pack(side="left")
-            ctk.CTkButton(actions,text="Save changes",command=save,height=40).pack(side="right")
+            cancel = quiet(actions, "Cancel", dialog.destroy, height=44)
+            submit = ctk.CTkButton(actions, text="Save changes", command=save, height=44)
+            keyboard_target(cancel).pack(side="left")
+            keyboard_target(submit).pack(side="right")
+            dialog.bind("<Escape>", lambda event: dialog.destroy())
+            dialog.bind("<Map>", lambda event: dialog.after_idle(fields[0].focus_set)
+                        if event.widget is dialog else None, add="+")
 
         def change(remove):
-            selected = table.selection()
+            selected = selected_rows()
             if len(selected)!=1 or selected[0] not in students:
                 messagebox.showinfo("Directory", "Select a registered student first.")
                 return
             student_id = selected[0]
             action = "Move this profile and its photos to Recently deleted for 7 days" if remove else "Reset approved appearance updates"
-            if not messagebox.askyesno("Confirm", f"{action} for {students[student_id].label}?"):
+            if not messagebox.askyesno("Confirm", f"{action} for {students[student_id].label}?",
+                                       default="no", parent=self.app):
                 return
             try:
                 if remove:
@@ -282,17 +324,66 @@ class StudentsTab:
             except Exception as exc:
                 messagebox.showerror("Directory", str(exc))
 
-        enroll = ctk.CTkButton(footer, text="Complete enrollment", command=complete, height=40,
+        enroll = ctk.CTkButton(footer, text="Complete enrollment", command=complete, height=44,
                                font=font(14,True), text_color_disabled=MUTED)
         enroll.pack(side="right")
-        reset = quiet(footer,"Reset updates",lambda:change(False),height=40,width=116)
+        reset = quiet(footer,"Reset updates",lambda:change(False),height=44,width=116)
         reset.pack(side="right",padx=10)
         delete = ctk.CTkButton(footer,text="Delete",width=80,fg_color="transparent",text_color="#A7372F",
-                               hover_color="#FCE6DF",command=lambda:change(True),height=40)
+                               hover_color="#FCE6DF",command=lambda:change(True),height=44)
         delete.pack(side="right")
-        edit = quiet(footer,"Edit profile",edit_profile,width=106,height=40)
+        edit = quiet(footer,"Edit profile",edit_profile,width=106,height=44)
         edit.pack(side="right",padx=5)
+        for bar in (head, toolbar, footer):
+            for button in bar.winfo_children():
+                if isinstance(button, ctk.CTkButton):
+                    keyboard_target(button)
+
+        def focus_row(event):
+            refresh()
+            visible = table.get_children()
+            if visible:
+                row = table.focus() or (table.selection() or visible)[0]
+                table.focus(row)
+                table.see(row)
+                table.focus_set()
+            return "break"
+
+        def cycle(control, step):
+            values = control.cget("values")
+            control.set(values[(values.index(control.get()) + step) % len(values)])
+            refresh()
+            search.focus_set()
+            return "break"
+
+        def move_focus(step):
+            visible = table.get_children()
+            if visible:
+                current = table.focus()
+                index = visible.index(current) if current in visible else -1
+                row = visible[max(0, min(index + step, len(visible)-1))]
+                table.focus(row)
+                table.see(row)
+            return "break"
+
+        def toggle(event):
+            row = table.focus()
+            if row in students and row in table.get_children():
+                table.selection_toggle(row)
+            return "break"
+
+        for widget in (search, table):
+            widget.bind("<Alt-Down>", lambda event: cycle(division, 1))
+            widget.bind("<Alt-Up>", lambda event: cycle(division, -1))
+            widget.bind("<Alt-Right>", lambda event: cycle(mode, 1))
+            widget.bind("<Alt-Left>", lambda event: cycle(mode, -1))
+        search.bind("<Down>", focus_row)
+        table.bind("<space>", toggle)
+        table.bind("<Control-Down>", lambda event: move_focus(1))
+        table.bind("<Control-Up>", lambda event: move_focus(-1))
+
         def select_all(event):
+            refresh()
             table.selection_set([k for k in table.get_children() if k in students])
             return "break"
         table.bind("<Control-a>",select_all)

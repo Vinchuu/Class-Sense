@@ -443,3 +443,9 @@ Use Backspace or **Back to roster** to return to Overview. Your filters stay in 
 Search by name or use `=001 @B` for roll 001 in division B. Ctrl+F selects the search text. Alt+Up and Alt+Down cycle divisions from the search box or list. Press Down to enter the list and Space to change the focused student's inclusion.
 
 **Add visible** and **Clear visible** affect the rows shown. **Use only visible** replaces the selection and asks before dropping selected students outside the results. **Reset selection** restores the available students from the saved roster. Use Undo and Redo for up to 100 edits in the open dialog, including bulk changes and resets. Ctrl+Z and Ctrl+Y work with the list focused. Escape discards pending edits. Only **Save roster** writes the selection.
+
+### Day 9 · Selecting and transferring students
+
+On Students, Ctrl+F selects the search text. In search or the list, Alt+Up and Alt+Down cycle divisions. Alt+Left and Alt+Right cycle enrollment status. Changing a filter clears the selection. Press Down from search to focus the list. Use Ctrl+Up or Ctrl+Down to move without changing the selection and Space to toggle a row. Ctrl+A in the list selects visible registered students.
+
+Press Enter to edit one selected profile or transfer multiple selected students. Escape cancels a profile edit. The transfer preview counts students who will actually move and reports duplicate rolls before confirmation. Rolls keep leading zeros. Review affected lecture rosters after a transfer.

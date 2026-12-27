@@ -170,5 +170,64 @@ with tempfile.TemporaryDirectory() as work:
         check_target(tab.check_btn)
         tab.stop_preview()
     assert not errors, errors
+    with patch.object(eng.registry, "students", return_value=records):
+        app.show_student_database()
+        app.update()
+        directory = app.students_tab.search
+        grid = next(w for w in children(app.main_frame) if isinstance(w, ttk.Treeview))
+        actions = {w.cget("text"): w for w in children(app.main_frame)
+                   if isinstance(w, ctk.CTkButton) and w.winfo_ismapped()}
+        for label in ("Select all", "Register tools", "Open enrollment", "Clear", "Edit profile",
+                      "Complete enrollment", "Reset updates", "Delete"):
+            check_target(actions[label])
+        app.focus_force()
+        app.update()
+        key(app, "<Control-f>")
+        assert app.focus_get() == directory._entry
+        directory.insert(0, "=001")
+        key(directory, "<KeyRelease-1>")
+        assert len(grid.get_children()) == 2
+        key(directory, "<Down>")
+        assert app.focus_get() == grid and not grid.selection()
+        assert grid.bbox(grid.focus())[3]+2 >= 44*scale
+        key(grid, "<space>")
+        assert len(grid.selection()) == 1
+        key(grid, "<Return>")
+        editor = app.grab_current()
+        fields = [w for w in children(editor) if isinstance(w, ctk.CTkEntry)]
+        assert len(fields) == 3 and app.focus_get() == fields[0]._entry
+        for control in children(editor):
+            if isinstance(control, (ctk.CTkButton, ctk.CTkEntry)):
+                check_target(control)
+        key(fields[0], "<Escape>")
+        assert app.grab_current() is None
+        grid.focus_force()
+        app.update()
+        key(grid, "<Control-Down>")
+        assert len(grid.selection()) == 1 and grid.focus() == sample[3].student_id
+        key(grid, "<space>")
+        assert len(grid.selection()) == 2
+        key(grid, "<Control-a>")
+        assert len(grid.selection()) == 2
+        with patch("tkinter.simpledialog.askstring", return_value="C"), \
+             patch("tabs.students_tab.messagebox.showwarning") as warning, \
+             patch("tabs.students_tab.messagebox.askyesno") as confirm:
+            actions["Edit profile"].invoke()
+            assert warning.called and "001" in warning.call_args.args[1] and not confirm.called
+        directory.insert("end", " @A")
+        with patch("tkinter.simpledialog.askstring") as destination:
+            actions["Edit profile"].invoke()
+            assert not destination.called and not grid.selection()
+        assert grid.get_children() == (sample[2].student_id,)
+        key(grid, "<Control-f>")
+        key(directory, "<Alt-Right>")
+        assert len(grid.get_children()) == 1
+        key(directory, "<Alt-Right>")
+        assert not grid.get_children()
+        actions["Clear"].invoke()
+        app.update()
+        key(directory, "<Alt-Down>")
+        assert len(grid.get_children()) == 100 and not grid.selection()
+        assert not errors, errors
     print(f"Keyboard, long titles and touch sizes passed at {scale:.0%}", app.winfo_width(), app.winfo_height())
     app.close_window()

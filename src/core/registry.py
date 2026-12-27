@@ -358,6 +358,24 @@ class Registry:
             total = db.execute("SELECT count(DISTINCT student_id) FROM originals").fetchone()[0]
             return rows,tips,total
 
+    def preview_transfer(self, selected, division):
+        """Read-only preview. Transfer still checks the database under a write lock."""
+        destination = Student.create("1", "Example", division).division
+        records = self.students()
+        occupied = {s.roll for s in records.values() if s.division == destination}
+        conflicts = set()
+        moving = set()
+        for student in selected:
+            if records.get(student.student_id) != student:
+                raise ValueError("The selection changed. Reopen Students.")
+            if student.division == destination or student.student_id in moving:
+                continue
+            if student.roll in occupied:
+                conflicts.add(student.roll)
+            occupied.add(student.roll)
+            moving.add(student.student_id)
+        return destination, len(moving), sorted(conflicts)
+
     def transfer(self, selected, division):
         destination = Student.create("1","Example",division).division
         if not selected:

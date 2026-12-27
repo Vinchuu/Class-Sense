@@ -34,6 +34,24 @@ class RegisterLife(unittest.TestCase):
         self.r.approve(self.key,self.vector)
         self.r.roster_path.write_text(json.dumps({"Math":[self.key],"Other":["outside"]}))
 
+    def test_transfer_preview_counts_only_moves(self):
+        self.r.register([Student.create("1", "Other", "B")])
+        selection = list(self.r.students().values())
+        self.assertEqual(self.r.preview_transfer(selection, " b "), ("B", 1, []))
+        self.assertEqual(self.r.preview_transfer([self.r.student(self.key)], "A"), ("A", 0, []))
+        self.assertFalse(self.r.needs_review("Math"))
+        self.assertEqual(self.r.student(self.key).division, "A")
+
+    def test_preview_detects_existing_and_incoming_roll_collisions(self):
+        self.r.register([Student.create("01", "Other", "B"), Student.create("02", "Third", "A"),
+                         Student.create("02", "Fourth", "C")])
+        selection = [s for s in self.r.students().values() if s.division != "C"]
+        self.assertEqual(self.r.preview_transfer(selection, "C"), ("C", 3, ["01", "02"]))
+        self.assertFalse(self.r.needs_review("Math"))
+        self.r.transfer([self.r.student(self.key)], "D")
+        with self.assertRaisesRegex(ValueError, "selection changed"):
+            self.r.preview_transfer(selection, "C")
+
     def test_bulk_transfer_is_atomic(self):
         second = Student.create("02","Two","A")
         self.r.register([second,Student.create("02","Three","B")])
