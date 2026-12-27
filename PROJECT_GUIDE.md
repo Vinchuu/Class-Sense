@@ -463,3 +463,11 @@ If you edit the register after opening it, use **Recheck file**. ClassSense read
 Press Ctrl+F to search pending students. Type `=001 @B` for roll 001 in division B. One match fills the profile automatically. With multiple matches, choose a name or use Up and Down. **Next pending** cycles through the current results. Check the name, roll and division before starting capture. If there are no matches or no student has been chosen from several results, photo collection is disabled.
 
 Escape in the search box clears an unlocked search. Outside a queue this returns to individual registration. In a queue, choose a queued student to continue. Saving a queued enrollment keeps the search active. When the last matching student is saved, clear the search to continue with the rest of the queue.
+
+### Day 9 · Locating saved reports
+
+In Reports, use Ctrl+F to search by words in any order or enter a modification date as YYYY-MM-DD. Combine dates with DOCX, CSV or TXT. From search or the report list, Alt+Left and Alt+Right change dates, and Alt+Up and Alt+Down change file types. The date is when the export was last modified, which can differ from the lecture date.
+
+Enter in search opens a single match. With several matches, use Down and check the full filename below the list before pressing Enter. Refresh or F5 rescans the folder and preserves filters. Clear resets all filters.
+
+**Delete all exports** is available only on the unfiltered list. A change to the export list while confirming cancels the bulk action. Deletion is permanent and leaves lecture history intact. Word lock files, folders and symbolic links are excluded.

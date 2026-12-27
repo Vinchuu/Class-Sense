@@ -1,190 +1,303 @@
-import os
+"""Browse saved exports with a stable file selection across filtered views."""
 import logging
-from ui import font, heading, quiet, ACCENT, MUTED
+import os
+from dataclasses import dataclass
 from datetime import datetime, timedelta
+from pathlib import Path
+from stat import S_ISREG
 from tkinter import messagebox, ttk
+
 import customtkinter as ctk
 
-from config import (
-    THEME_COLORS, FONT_FAMILY, REPORTS_DIR, REPORT_TIMESTAMP_FORMAT
-)
+from config import REPORTS_DIR, THEME_COLORS
+from ui import ACCENT, MUTED, font, heading, keyboard_target, quiet
 
 logger = logging.getLogger(__name__)
+RANGES = {"All dates": "all", "Last 7 days": "week", "This month": "month"}
+FORMATS = ("All files", "DOCX", "CSV", "TXT")
+
+
+@dataclass(frozen=True)
+class Export:
+    path: Path
+    modified: int
+    size: int
+    identity: int
+
+    @classmethod
+    def read(cls, path):
+        if path.name.startswith("~$") or path.suffix.upper()[1:] not in FORMATS[1:]:
+            return None
+        info = path.lstat()
+        if not S_ISREG(info.st_mode):
+            return None
+        return cls(path, info.st_mtime_ns, info.st_size, info.st_ino)
+
+    def unchanged(self):
+        try:
+            return self == Export.read(self.path)
+        except OSError:
+            return False
+
+
+def exports(folder):
+    folder.mkdir(exist_ok=True, parents=True)
+    files = []
+    for path in folder.iterdir():
+        try:
+            item = Export.read(path)
+        except OSError:
+            continue
+        if item:
+            files.append(item)
+    return sorted(files, key=lambda item: (item.modified, item.path.name), reverse=True)
 
 
 class ReportsTab:
     def __init__(self, app):
         self.app = app
         self.period = "all"
+        self.search = None
+        app.bind("<Control-f>", self.find, add="+")
+        app.bind("<F5>", self.reload, add="+")
+
+    def reload(self, event=None):
+        if not self.search or not self.search.winfo_exists() or not self.search.winfo_ismapped() or self.app.grab_current():
+            return
+        query, kind = self.search.get(), self.formats.get()
+        self.app.show_reports()
+        self.formats.set(kind)
+        self.search.insert(0, query)
+        self.refresh()
+        self.search.focus_set()
+        return "break"
+
+    def find(self, event):
+        if self.search and self.search.winfo_exists() and self.search.winfo_ismapped() and not self.app.grab_current():
+            self.search.focus_set()
+            self.search.select_range(0, "end")
+            return "break"
 
     def render(self, container):
-        container.columnconfigure(0, weight=1)
-        container.columnconfigure(1, weight=0)
-        container.columnconfigure(2, weight=0)
-        container.rowconfigure(0, weight=1)
-
         layout = ctk.CTkFrame(container, fg_color="transparent")
-        layout.pack(fill="both", expand=True, padx=30, pady=30)
-        
+        layout.pack(fill="both", expand=True, padx=22, pady=20)
         header = ctk.CTkFrame(layout, fg_color="transparent")
-        header.pack(fill="x", pady=(0, 20))
-        heading(header,"Reports").pack(side="left")
-        quiet(header,"Monthly summary",self.generate_monthly_summary,height=42,width=165).pack(side="right")
-        ranges = {"All dates":"all", "Last 7 days":"week", "This month":"month"}
-        chooser = ctk.CTkSegmentedButton(layout,values=list(ranges),height=38,
-                                         command=lambda value:self.filter_period(ranges[value]))
-        chooser.set(next(name for name,key in ranges.items() if key==self.period))
-        chooser.pack(anchor="w",pady=(0,14))
+        header.pack(fill="x", pady=(0, 12))
+        heading(header, "Reports").pack(side="left")
+        summary = quiet(header, "Monthly summary", self.generate_monthly_summary, height=44, width=165)
+        keyboard_target(summary).pack(side="right")
+        reload_button = quiet(header, "Refresh", self.reload, width=90, height=44)
+        keyboard_target(reload_button).pack(side="right", padx=8)
+        count = ctk.CTkLabel(header, text="", text_color=MUTED)
+        count.pack(side="left", padx=12)
+        tools = ctk.CTkFrame(layout, fg_color="transparent")
+        tools.pack(fill="x", pady=(0, 10))
+        self.dates = ctk.CTkSegmentedButton(tools, values=list(RANGES), height=44,
+                                             command=lambda value: self.change_range(value))
+        self.dates.set(next(name for name, key in RANGES.items() if key == self.period))
+        self.dates.pack(side="left")
+        self.formats = ctk.CTkSegmentedButton(tools, values=list(FORMATS), height=44,
+                                               command=lambda value: self.refresh())
+        self.formats.set(FORMATS[0])
+        self.formats.pack(side="right")
         filters = ctk.CTkFrame(layout, fg_color="transparent")
         filters.pack(fill="x", pady=(0, 10))
-        search = ctk.CTkEntry(filters, placeholder_text="Search subject, date or file name", height=36)
-        search.pack(side="left", fill="x", expand=True)
-        count = ctk.CTkLabel(filters, text="")
-        count.pack(side="right", padx=12)
+        ctk.CTkLabel(filters, text="Find subject, date or file", text_color=MUTED).pack(side="left", padx=(0,10))
+        query = ctk.StringVar(master=filters)
+        self.search = ctk.CTkEntry(filters, textvariable=query, height=44)
+        self.search.pack(side="left", fill="x", expand=True)
+        keyboard_target(quiet(filters, "Clear", self.clear, width=80, height=44)).pack(side="right", padx=(8,0))
         actions = ctk.CTkFrame(layout, fg_color="transparent")
-        actions.pack(side="bottom", fill="x", pady=(12, 0))
+        actions.pack(side="bottom", fill="x", pady=(8, 0))
+        self.detail = ctk.CTkLabel(layout, text="", anchor="w", justify="left", wraplength=620, text_color=MUTED)
+        self.detail.pack(side="bottom", fill="x", pady=(6,0))
         body = ctk.CTkFrame(layout, fg_color="#F1F3EB", corner_radius=15)
         body.pack(fill="both", expand=True)
-        table = ttk.Treeview(body, columns=("Report", "Type", "Generated"), show="headings",
-                             selectmode="browse", height=3)
-        for label, width in (("Report", 380), ("Type", 70), ("Generated", 175)):
+        scale = body._get_widget_scaling()
+        ttk.Style(body).configure("Reports.Treeview", rowheight=round(44*scale))
+        self.table = table = ttk.Treeview(body, columns=("Report", "Type", "Modified"), show="headings",
+                                          style="Reports.Treeview", selectmode="browse", height=3)
+        for label, width in (("Report", 340), ("Type", 68), ("Modified", 168)):
             table.heading(label, text=label, anchor="w")
-            table.column(label, width=width, stretch=label=="Report")
+            table.column(label, width=round(width*scale), stretch=label=="Report")
         scroll = ctk.CTkScrollbar(body, width=13, command=table.yview)
         table.configure(yscrollcommand=scroll.set)
         scroll.pack(side="right", fill="y", pady=9)
         table.pack(fill="both", expand=True, padx=(10,0), pady=9)
-        today = datetime.now().date()
-        start = {"week": today - timedelta(days=6), "month": today.replace(day=1)}.get(self.period)
-        REPORTS_DIR.mkdir(exist_ok=True, parents=True)
-        rows = []
-        with os.scandir(REPORTS_DIR) as entries:
-            for entry in entries:
-                if not entry.name.endswith((".txt", ".docx", ".csv")) or entry.name.startswith("~$"):
-                    continue
-                try:
-                    if not entry.is_file(follow_symlinks=False):
-                        continue
-                    stamp = datetime.fromtimestamp(entry.stat().st_mtime)
-                except OSError:
-                    continue
-                if start is None or stamp.date() >= start:
-                    rows.append((stamp, entry.name))
-        rows.sort(reverse=True)
+        self.files = exports(REPORTS_DIR)
+        index = []
+        for i, item in enumerate(self.files):
+            path = item.path
+            stamp = datetime.fromtimestamp(item.modified / 1e9)
+            date = stamp.strftime("%d %b %Y %H:%M")
+            kind = path.suffix[1:].upper()
+            table.insert("", "end", iid=str(i), values=(path.stem, kind, date))
+            index.append((str(i), stamp.date(), kind, f"{path.name} {date} {stamp.date()}".casefold()))
 
-        empty = ctk.CTkLabel(body,text="",text_color=MUTED,fg_color="#FFFEF9",font=font(15))
-        def refresh(event=None):
-            table.delete(*table.get_children())
-            query = search.get().strip().casefold()
-            for i, (stamp, name) in enumerate(rows):
-                date = stamp.strftime("%d %b %Y %H:%M")
-                if query in (name + " " + date).casefold():
-                    stem, suffix = name.rsplit(".", 1)
-                    table.insert("", "end", iid=str(i), values=(stem, suffix.upper(), date))
-            total = len(table.get_children())
-            count.configure(text=f"{total} of {len(rows)} reports")
-            update_actions()
-            empty.place_forget()
-            if not total:
-                empty.configure(text="No results. Try another date or subject." if rows or self.period!="all"
-                                else "Your first report will appear here after a lecture.")
-                empty.place(relx=.5,rely=.55,anchor="center")
+        self.open_button = keyboard_target(ctk.CTkButton(actions, text="Open report", height=44, font=font(14,True),
+                                          text_color_disabled=MUTED, command=self.open_report))
+        self.open_button.pack(side="right")
+        def danger(text, command):
+            button = ctk.CTkButton(actions, text=text, fg_color="transparent", hover_color="#FCE6DF",
+                                   text_color=THEME_COLORS["danger"], height=44, command=command)
+            keyboard_target(button).pack(side="left")
+            return button
+        self.remove_all = danger("Delete all exports", self.delete_all_reports)
+        self.remove = danger("Delete selected", self.delete_report)
+        last = None
 
-        def selected(event=None, delete=False):
-            if not table.selection():
-                messagebox.showinfo("Reports", "Select a report first.")
+        def refresh(*_):
+            nonlocal last
+            terms = tuple(query.get().casefold().split())
+            kind = self.formats.get()
+            today = datetime.now().date()
+            state = terms, kind, self.period, today
+            if last == state:
                 return
-            name = rows[int(table.selection()[0])][1]
-            if delete:
-                self.delete_report(name)
-                return
-            try:
-                os.startfile(REPORTS_DIR / name)
-            except OSError as exc:
-                messagebox.showerror("Open report", str(exc))
+            last = state
+            start = {"week": today - timedelta(days=6), "month": today.replace(day=1)}.get(self.period)
+            visible = [iid for iid, day, suffix, label in index
+                       if (start is None or start <= day <= today)
+                       and (kind == FORMATS[0] or kind == suffix)
+                       and all(term in label for term in terms)]
+            table.selection_set([])
+            table.focus("")
+            table.set_children("", *visible)
+            table.yview_moveto(0)
+            count.configure(text=f"{len(visible)} of {len(index)} reports")
+            self.remove_all.configure(state="normal" if self.unfiltered() and index else "disabled")
+            self.update_actions()
 
-        open_button = ctk.CTkButton(actions, text="Open report", height=42, font=font(14,True),
-                                   text_color_disabled=MUTED, command=selected)
-        open_button.pack(side="right")
-        if rows:
-            ctk.CTkButton(actions, text="Delete all exports", fg_color="transparent", hover_color="#FCE6DF",
-                          text_color=THEME_COLORS["danger"], height=40,command=self.delete_all_reports).pack(side="left")
-        remove_button = ctk.CTkButton(actions, text="Delete selected", fg_color="transparent", hover_color="#FCE6DF",
-                      text_color=THEME_COLORS["danger"],height=40,
-                      command=lambda: selected(delete=True))
-        remove_button.pack(side="left")
-
-        def update_actions(event=None):
-            active = bool(table.selection())
-            open_button.configure(state="normal" if active else "disabled",
-                                  fg_color=ACCENT if active else "#E4E9DF")
-            remove_button.configure(state="normal" if active else "disabled")
-
-        table.bind("<<TreeviewSelect>>", update_actions)
-        table.bind("<Double-1>", lambda event: selected() if table.identify_row(event.y) else None)
-        table.bind("<Return>", selected)
-        search.bind("<KeyRelease>", refresh)
+        self.refresh = refresh
+        trace = query.trace_add("write", refresh)
+        table.bind("<Destroy>", lambda event: query.trace_remove("write", trace))
+        table.bind("<<TreeviewSelect>>", self.update_actions)
+        table.bind("<Double-1>", self.double_click)
+        table.bind("<Return>", self.open_report)
+        self.search.bind("<Down>", self.focus_rows)
+        self.search.bind("<Return>", self.open_unique)
+        for widget in (self.search, table):
+            widget.bind("<Alt-Left>", lambda event: self.cycle(self.dates, -1))
+            widget.bind("<Alt-Right>", lambda event: self.cycle(self.dates, 1))
+            widget.bind("<Alt-Down>", lambda event: self.cycle(self.formats, 1))
+            widget.bind("<Alt-Up>", lambda event: self.cycle(self.formats, -1))
         refresh()
 
-    def delete_all_reports(self):
-        if not os.path.exists(REPORTS_DIR):
-            messagebox.showinfo("Empty", "No reports to delete.")
+    def change_range(self, value):
+        self.period = RANGES[value]
+        self.refresh()
+
+    def cycle(self, control, step):
+        values = control.cget("values")
+        control.set(values[(values.index(control.get()) + step) % len(values)])
+        self.change_range(self.dates.get())
+        self.search.focus_set()
+        return "break"
+
+    def clear(self):
+        self.dates.set("All dates")
+        self.period = "all"
+        self.formats.set(FORMATS[0])
+        self.search.delete(0, "end")
+        self.refresh()
+        self.search.focus_set()
+
+    def unfiltered(self):
+        return self.period == "all" and self.formats.get() == FORMATS[0] and not self.search.get().strip()
+
+    def focus_rows(self, event=None):
+        rows = self.table.get_children()
+        if rows:
+            iid = (self.table.selection() or rows)[0]
+            self.table.focus(iid)
+            self.table.selection_set(iid)
+            self.table.see(iid)
+            self.table.focus_set()
+        return "break"
+
+    def open_unique(self, event):
+        if len(self.table.get_children()) == 1:
+            self.focus_rows()
+            self.open_report()
+        return "break"
+
+    def double_click(self, event):
+        iid = self.table.identify_row(event.y)
+        if iid and self.table.identify_region(event.x, event.y) == "cell":
+            self.table.selection_set(iid)
+            self.open_report()
+
+    def selected(self):
+        selection = self.table.selection()
+        return self.files[int(selection[0])] if selection else None
+
+    def update_actions(self, event=None):
+        item = self.selected()
+        self.open_button.configure(state="normal" if item else "disabled", fg_color=ACCENT if item else "#E4E9DF")
+        self.remove.configure(state="normal" if item else "disabled")
+        if item:
+            text = item.path.name
+        elif not self.files:
+            text = "Your first report will appear here after a lecture."
+        elif not self.table.get_children():
+            text = "No matches. Try another date or file type."
+        else:
+            text = "Select a report to see its full filename."
+        self.detail.configure(text=text)
+
+    def changed(self):
+        messagebox.showwarning("Reports changed", "The file list changed. Check the refreshed list and try again.",
+                               parent=self.app)
+        self.reload()
+
+    def open_report(self, event=None):
+        item = self.selected()
+        if not item:
             return
-
-        files = [f for f in os.listdir(REPORTS_DIR) if f.endswith(('.txt', '.docx', '.csv'))]
-        if not files:
-            messagebox.showinfo("Empty", "No reports to delete.")
-            return
-
-        confirm = messagebox.askyesno(
-            "Confirm Delete All", 
-            f"Are you sure you want to delete all {len(files)} exported reports across all dates?\n\nLecture history and separate score files remain. This action cannot be undone!",
-            icon='warning'
-        )
-        if not confirm: return
-
-        count = 0
-        errors = 0
-        for f in files:
-            try:
-                os.remove(os.path.join(REPORTS_DIR, f))
-                count += 1
-            except Exception as e:
-                errors += 1
-                logger.error(f"Failed to delete {f}: {e}")
-        
-        msg = f"Deleted {count} reports successfully."
-        if errors > 0:
-            msg += f"\n\n⚠️ Failed to delete {errors} files (Check if they are open)."
-        
-        messagebox.showinfo("Result", msg)
-        self.app.show_reports()
-
-    def delete_report(self, filename):
-        confirm = messagebox.askyesno(
-            "Confirm Delete", 
-            f"Are you sure you want to delete this report?\n\n{filename}\n\nThis action cannot be undone."
-        )
-        
-        if not confirm:
-            return
-        
+        if not item.unchanged():
+            return self.changed()
         try:
-            filepath = os.path.join(REPORTS_DIR, filename)
-            if os.path.exists(filepath):
-                os.remove(filepath)
-                logger.info(f"Deleted report: {filename}")
-                messagebox.showinfo("Success", f"Report deleted successfully!\n\n{filename}")
-                self.app.show_reports()
-            else:
-                messagebox.showerror("Error", "Report file not found!")
-                self.app.show_reports()
-                
-        except PermissionError:
-            messagebox.showerror("Permission Denied", f"Cannot delete '{filename}'.\n\nThe file is likely OPEN in another program.\nClose it and try again.")
-        except Exception as e:
-            logger.error(f"Error deleting report: {e}")
-            messagebox.showerror("Error", f"Failed to delete report:\n{str(e)}")
+            os.startfile(item.path)
+        except OSError as exc:
+            messagebox.showerror("Open report", str(exc), parent=self.app)
+
+    def delete_all_reports(self):
+        if not self.files or not self.unfiltered():
+            return
+        if not messagebox.askyesno("Delete all exports",
+                f"Delete all {len(self.files)} listed exports across all dates?\n\n"
+                "Lecture history remains. This cannot be undone.", parent=self.app, default="no", icon="warning"):
+            return
+        try:
+            current = exports(REPORTS_DIR)
+        except OSError as exc:
+            messagebox.showerror("Cannot check reports", str(exc), parent=self.app)
+            return
+        if current != self.files:
+            return self.changed()
+        self.delete_files(self.files)
+
+    def delete_report(self):
+        item = self.selected()
+        if item and messagebox.askyesno("Delete selected", f"Delete this report?\n\n{item.path.name}\n\n"
+                                        "This cannot be undone.", default="no", parent=self.app):
+            self.delete_files([item])
+
+    def delete_files(self, items):
+        removed = 0
+        for item in items:
+            try:
+                if item.unchanged():
+                    item.path.unlink()
+                    removed += 1
+            except OSError as exc:
+                logger.warning("Cannot delete export %s: %s", item.path.name, exc)
+        skipped = len(items) - removed
+        msg = f"Deleted {removed} of {len(items)} exports."
+        if skipped:
+            msg += f"\nSkipped {skipped} changed, missing or locked files."
+        messagebox.showinfo("Reports", msg, parent=self.app)
+        self.reload()
 
     def filter_period(self, period):
         self.period = period
