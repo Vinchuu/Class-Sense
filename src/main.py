@@ -211,6 +211,8 @@ class AttendanceApp(ctk.CTk):
             return
         previous = self.main_frame
         old = self.current_page
+        if old == "settings" and not self.settings_tab.confirm_leave():
+            return
         if old=="enrollment":
             if not self.enrollment_tab.confirm_discard():
                 return
@@ -264,7 +266,7 @@ class AttendanceApp(ctk.CTk):
             cached.destroy()
         if old=="settings" and key!=old:
             settings = self.settings_tab
-            if not settings.sources_hidden and "://" in settings.sources.get("1.0","end"):
+            if settings.changes() or (not settings.sources_hidden and "://" in settings.sources.get("1.0","end")):
                 # Do not redisplay a revealed stream address on the smartboard.
                 self.pages.pop(old)[0].destroy()
             elif settings.section in ("Email","Subjects"):
@@ -341,6 +343,8 @@ class AttendanceApp(ctk.CTk):
         if tab.lecture or tab.busy:
             messagebox.showinfo("Lecture in progress", "Stop the lecture and wait for its report before closing.")
             return
+        if self.current_page == "settings" and not self.settings_tab.confirm_leave():
+            return False
         if self.current_page == "enrollment":
             if not self.enrollment_tab.confirm_discard():
                 return False

@@ -479,3 +479,9 @@ Open Retention to check the 15-day cutoff and six counts. Documents and scores a
 Refresh checks again. **Remove expired evidence** is available even when only database entries are due. Confirmation uses the displayed cutoff. If the set of expired records or file details changes before confirmation, review the new counts. Close open documents and retry any files that could not be removed.
 
 Automatic checks still run at startup and daily while running. Text summaries, attendance history, semester registers and copies already sent by email remain. Deleted profiles and register backups follow the separate seven-day schedule.
+
+### Day 9 · Editing settings on a classroom display
+
+Use Alt+Left or Alt+Right to switch sections and Ctrl+S to save. Switching sections keeps your edits. Before leaving Settings or closing the app, a prompt lists the changed sections. Choose Yes to save, No to discard or Cancel to continue editing. Cancel is the default. Camera addresses and passwords do not appear in this prompt.
+
+For a new subject, select **Add subject** before saving. Save checks all sections together. If validation fails, the form opens the section that needs attention. Review faculty email addresses before enabling delivery.

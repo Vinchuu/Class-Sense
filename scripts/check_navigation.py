@@ -101,12 +101,21 @@ with tempfile.TemporaryDirectory() as work:
     settings.analysis_interval.insert(0, "15")
     assert "15, 30, 45 min" in settings.schedule_hint.cget("text")
     settings.select_section("Email")
-    app.show_dashboard()
+    with patch("tabs.settings_tab.messagebox.askyesnocancel", return_value=None) as ask:
+        app.show_dashboard()
+        assert app.current_page == "settings" and settings.analysis_interval.get() == "15"
+        assert ask.call_args.kwargs["default"] == "cancel"
+        assert app.close_window() is False and app.winfo_exists()
+    with patch("tabs.settings_tab.messagebox.askyesnocancel", return_value=True):
+        app.show_dashboard()
+    assert app.settings_manager.get("analysis_interval") == 15
     app.show_settings()
     assert settings.section=="Lecture"
     settings.sources.delete("1.0","end")
     settings.sources.insert("1.0","rtsp://example.invalid/test")
-    app.show_dashboard()
+    with patch("tabs.settings_tab.messagebox.askyesnocancel", return_value=False) as ask:
+        app.show_dashboard()
+        assert "example.invalid" not in str(ask.call_args)
     assert "settings" not in app.pages
     app.show_settings()
     assert "example.invalid" not in settings.sources.get("1.0","end")

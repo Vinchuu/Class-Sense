@@ -1,6 +1,6 @@
 import logging
 import re
-from tkinter import messagebox, filedialog
+from tkinter import Misc, messagebox, filedialog
 from dataclasses import asdict
 from core.attendance import Policy, calibration_curve, best_cutoff
 import csv
@@ -9,7 +9,7 @@ from core.cameras import parse_sources, parse_zones
 import customtkinter as ctk
 
 import config
-from ui import font, heading, MUTED, quiet, ACCENT, RUST
+from ui import keyboard_target, font, heading, MUTED, quiet, ACCENT, RUST
 from tabs.board_check import BoardCheck
 from tabs.display_preview import DisplayPreview
 from config import (
@@ -23,6 +23,11 @@ logger = logging.getLogger(__name__)
 class SettingsTab:
     def __init__(self, app):
         self.app = app
+        self.body = None
+        app.bind("<FocusIn>", self.keep_visible, add="+")
+        app.bind("<Control-s>", self.save_shortcut, add="+")
+        app.bind("<Alt-Right>", lambda event: self.cycle_section(1), add="+")
+        app.bind("<Alt-Left>", lambda event: self.cycle_section(-1), add="+")
         self.email_checkbox = None
         self.analysis_interval = None
         self.attendance_interval = None
@@ -31,20 +36,84 @@ class SettingsTab:
         self.current_subjects = {}
         self.fac_entries = {}
 
+    def active(self):
+        return (self.app.current_page == "settings" and self.body is not None
+                and self.body.winfo_exists() and not self.app.grab_current())
+
+    def keep_visible(self, event):
+        if self.app.current_page != "settings" or not getattr(self, "section", None):
+            return
+        section = self.sections.get(self.section)
+        widget = event.widget
+        if not section or not str(widget).startswith(str(section) + "."):
+            return
+        canvas = section._parent_canvas
+        top = widget.winfo_rooty() - canvas.winfo_rooty()
+        bottom = top + widget.winfo_height()
+        height = canvas.winfo_height()
+        if top < 4 or bottom > height - 4:
+            delta = top - 12 if top < 4 else bottom - height + 12
+            canvas.yview_moveto((canvas.canvasy(0) + delta) / max(1, section.winfo_height()))
+
+    def save_shortcut(self, event):
+        if self.active():
+            self.save_settings()
+            return "break"
+
+    def cycle_section(self, direction):
+        if self.active():
+            names = list(self.builders)
+            self.select_section(names[(names.index(self.section)+direction) % len(names)])
+            Misc.focus_set(self.save_button)
+            return "break"
+
+    def snapshot(self, section):
+        if section == "Lecture":
+            sources = self.original_sources if self.sources_hidden else self.sources.get("1.0", "end-1c")
+            return (self.duration.get(), self.analysis_interval.get(), self.start_hidden.get(),
+                    sources, self.mode.get(), self.zones.get("1.0", "end-1c"))
+        if section == "Recognition":
+            return (tuple(entry.get() for entry in self.cutoffs.values()), self.confirmation.get(),
+                    self.retry_mirror.get(), self.retry_covered.get(), self.photo_consensus.get(),
+                    self.roster_check.get())
+        if section == "Subjects":
+            return (self.new_sub_entry.get(), self.new_email_entry.get(),
+                    {name: entry.get() for name, entry in self.fac_entries.items()})
+        return self.email_checkbox.get(), self.email_entry.get(), self.pass_entry.get()
+
+    def changes(self):
+        return [name for name in self.sections if self.snapshot(name) != self.saved[name]]
+
+    def confirm_leave(self):
+        changed = self.changes()
+        if not changed:
+            return True
+        decision = messagebox.askyesnocancel(
+            "Unsaved settings",
+            f"Save changes in {', '.join(changed)}?\n\nChoose No to discard edits or Cancel to keep editing.",
+            default="cancel", parent=self.app)
+        if decision is None:
+            return False
+        return self.save_settings(notify=False) if decision else True
+
     def render(self, container):
+        self.saved = {}
         page=ctk.CTkFrame(container,fg_color="transparent")
         page.pack(fill="both",expand=True,padx=28,pady=24)
         top=ctk.CTkFrame(page,fg_color="transparent")
         top.pack(fill="x",pady=(0,18))
         heading(top,"Settings").pack(side="left")
-        ctk.CTkButton(top,text="Save settings",height=42,command=self.save_settings,font=font(14,True)).pack(side="right")
-        quiet(top,"Board check",lambda:BoardCheck(self.app),height=42).pack(side="right",padx=10)
+        self.save_button = keyboard_target(ctk.CTkButton(top, text="Save settings", height=44,
+                                                       command=self.save_settings, font=font(14, True)))
+        self.save_button.pack(side="right")
+        keyboard_target(quiet(top, "Board check", lambda: BoardCheck(self.app), height=44)).pack(
+            side="right", padx=10)
         self.sections = {}
         self.builders = {"Lecture":self.lecture_controls, "Recognition":self.recognition_controls,
                          "Subjects":self.subject_controls, "Email":self.email_controls}
         self.section = None
         self.tabs = ctk.CTkSegmentedButton(page,values=list(self.builders),command=self.select_section,
-                                           height=40,font=font(14,True))
+                                           height=44,font=font(14,True))
         self.tabs.pack(fill="x",pady=(0,14))
         self.body = ctk.CTkFrame(page,fg_color="transparent")
         self.body.pack(fill="both",expand=True)
@@ -57,6 +126,7 @@ class SettingsTab:
             section = ctk.CTkScrollableFrame(self.body,fg_color="#FFFEF9",corner_radius=16)
             self.builders[name](section)
             self.sections[name] = section
+            self.saved[name] = self.snapshot(name)
         return self.sections[name]
 
     def select_section(self,name):
@@ -80,7 +150,7 @@ class SettingsTab:
             ctk.CTkLabel(col,text=label,text_color=MUTED).pack(anchor="w")
             value = ctk.StringVar(master=col, value=str(self.app.settings_manager.get(key) or default))
             inputs.append(value)
-            entry=ctk.CTkEntry(col,width=185,height=38,textvariable=value)
+            entry=ctk.CTkEntry(col,width=185,height=44,textvariable=value)
             entry.pack(anchor="w")
             return entry
         self.duration=minutes("Lecture length (min)","duration",60)
@@ -106,7 +176,7 @@ class SettingsTab:
         if self.app.settings_manager.get("start_hidden"):
             self.start_hidden.select()
         self.start_hidden.pack(side="left")
-        quiet(privacy, "Display preview", lambda: DisplayPreview(self.app), height=38).pack(side="right")
+        keyboard_target(quiet(privacy, "Display preview", lambda: DisplayPreview(self.app), height=44)).pack(side="right")
         ctk.CTkLabel(gen_card, text="Lecture cameras | One USB index or stream URL per line").pack(
             anchor="w", padx=20)
         self.sources = ctk.CTkTextbox(gen_card, height=80)
@@ -122,8 +192,8 @@ class SettingsTab:
                 self.sources.delete("1.0","end")
                 self.sources.insert("1.0",self.original_sources)
                 reveal_btn.destroy()
-            reveal_btn = ctk.CTkButton(gen_card,text="Show and edit stream addresses",command=reveal,height=36)
-            reveal_btn.pack(anchor="w",padx=20,pady=4)
+            reveal_btn = ctk.CTkButton(gen_card,text="Show and edit stream addresses",command=reveal,height=44)
+            keyboard_target(reveal_btn).pack(anchor="w",padx=20,pady=4)
         ctk.CTkLabel(gen_card, text="Fast uses the whole frame. Balanced also checks overlapping zones.").pack(
             anchor="w", padx=20)
         self.mode = ctk.CTkOptionMenu(gen_card, values=["Fast", "Balanced"])
@@ -146,12 +216,13 @@ class SettingsTab:
             line = ctk.CTkFrame(gen_card, fg_color="transparent")
             line.pack(fill="x", padx=20, pady=3)
             ctk.CTkLabel(line, text=key.title(), anchor="w", width=200).pack(side="left")
-            entry = ctk.CTkEntry(line, width=80)
+            entry = ctk.CTkEntry(line, width=90, height=44)
             entry.insert(0, str(value))
             entry.pack(side="left", padx=10)
             self.cutoffs[key] = entry
-        ctk.CTkButton(gen_card, text="Estimate match threshold from labelled CSV",
-                      command=self.estimate_match).pack(anchor="w", padx=20, pady=8)
+        estimate = ctk.CTkButton(gen_card, text="Estimate match threshold from labelled CSV",
+                                 command=self.estimate_match, height=44)
+        keyboard_target(estimate).pack(anchor="w", padx=20, pady=8)
         ctk.CTkLabel(gen_card, text="Columns: label,score   |   Labels: genuine or impostor",
                      text_color=THEME_COLORS["text_dim"]).pack(anchor="w", padx=20, pady=(0, 12))
 
@@ -201,7 +272,7 @@ class SettingsTab:
         ctk.CTkLabel(smtp_card, text="Sender email", anchor="w", 
                     font=ctk.CTkFont(family=FONT_FAMILY, weight="bold"),
                     text_color=THEME_COLORS['text_dim']).pack(fill="x", padx=20, pady=(10, 5))
-        self.email_entry = ctk.CTkEntry(smtp_card, height=35, font=ctk.CTkFont(family=FONT_FAMILY),
+        self.email_entry = ctk.CTkEntry(smtp_card, height=44, font=ctk.CTkFont(family=FONT_FAMILY),
                                        border_color=THEME_COLORS['primary'])
         self.email_entry.insert(0, self.app.email_automation.sender_email or "")
         self.email_entry.pack(fill="x", padx=20, pady=(0, 15))
@@ -209,7 +280,7 @@ class SettingsTab:
         ctk.CTkLabel(smtp_card, text="App password", anchor="w", 
                     font=ctk.CTkFont(family=FONT_FAMILY, weight="bold"),
                     text_color=THEME_COLORS['text_dim']).pack(fill="x", padx=20, pady=(0, 5))
-        self.pass_entry = ctk.CTkEntry(smtp_card, show="*", height=35, font=ctk.CTkFont(family=FONT_FAMILY),
+        self.pass_entry = ctk.CTkEntry(smtp_card, show="*", height=44, font=ctk.CTkFont(family=FONT_FAMILY),
                                       border_color=THEME_COLORS['primary'])
         self.pass_entry.insert(0, self.app.email_automation.sender_password or "")
         self.pass_entry.pack(fill="x", padx=20, pady=(0, 20))
@@ -233,11 +304,11 @@ class SettingsTab:
         add_bar.columnconfigure(1, weight=3)
         add_bar.columnconfigure(2, weight=0)
 
-        self.new_sub_entry = ctk.CTkEntry(add_bar, placeholder_text="Subject name", height=36,
+        self.new_sub_entry = ctk.CTkEntry(add_bar, placeholder_text="Subject name", height=44,
                                           font=ctk.CTkFont(family=FONT_FAMILY), border_color=THEME_COLORS['primary'])
         self.new_sub_entry.grid(row=0, column=0, padx=(0, 8), sticky="ew")
 
-        self.new_email_entry = ctk.CTkEntry(add_bar, placeholder_text="Faculty Email (optional)", height=36,
+        self.new_email_entry = ctk.CTkEntry(add_bar, placeholder_text="Faculty Email (optional)", height=44,
                                             font=ctk.CTkFont(family=FONT_FAMILY), border_color=THEME_COLORS['primary'])
         self.new_email_entry.grid(row=0, column=1, padx=(0, 8), sticky="ew")
 
@@ -250,11 +321,11 @@ class SettingsTab:
         self.subject_list_frame = ctk.CTkFrame(fac_card, fg_color="transparent")
         self.subject_list_frame.pack(fill="x", padx=20, pady=(0, 20))
 
-        add_btn = ctk.CTkButton(add_bar, text="Add subject", command=self.add_subject, height=36,
+        add_btn = ctk.CTkButton(add_bar, text="Add subject", command=self.add_subject, height=44,
                                 font=ctk.CTkFont(family=FONT_FAMILY, weight="bold"),
                                 fg_color=THEME_COLORS['primary'], hover_color=THEME_COLORS['primary_dark'],
                                 text_color="white")
-        add_btn.grid(row=0, column=2, sticky="e")
+        keyboard_target(add_btn).grid(row=0, column=2, sticky="e")
 
         self.render_subject_rows()
 
@@ -283,23 +354,23 @@ class SettingsTab:
         self.subject_list_frame.columnconfigure(2, weight=0)
 
         for i, (sub, email_val) in enumerate(sorted(self.current_subjects.items())):
-            ctk.CTkLabel(self.subject_list_frame, text=f"{sub}", anchor="w",
+            ctk.CTkLabel(self.subject_list_frame, text=sub, anchor="w", wraplength=210, justify="left",
                         font=ctk.CTkFont(family=FONT_FAMILY, weight="bold", size=13),
                         text_color=THEME_COLORS['primary']).grid(row=i, column=0, padx=(0, 10), pady=6, sticky="w")
             
-            entry = ctk.CTkEntry(self.subject_list_frame, placeholder_text="faculty@example.com", height=35,
+            entry = ctk.CTkEntry(self.subject_list_frame, placeholder_text="faculty@example.com", height=44,
                                 font=ctk.CTkFont(family=FONT_FAMILY), border_color=THEME_COLORS['primary'])
             if email_val:
                 entry.insert(0, email_val)
             entry.grid(row=i, column=1, padx=(0, 10), pady=6, sticky="ew")
             self.fac_entries[sub] = entry
 
-            rm_btn = ctk.CTkButton(self.subject_list_frame, text="Remove", width=84, height=36,
+            rm_btn = ctk.CTkButton(self.subject_list_frame, text="Remove", width=84, height=44,
                                   fg_color="#FFFEF9", hover_color="#FCE6DF",
                                   text_color=THEME_COLORS["danger"], font=ctk.CTkFont(size=13),
                                   border_width=0,
                                   command=lambda s=sub: self.remove_subject(s))
-            rm_btn.grid(row=i, column=2, pady=6, sticky="e")
+            keyboard_target(rm_btn).grid(row=i, column=2, pady=6, sticky="e")
 
     def add_subject(self):
         sub_name = self.new_sub_entry.get().strip() if self.new_sub_entry else ""
@@ -321,7 +392,7 @@ class SettingsTab:
         self.render_subject_rows()
 
     def remove_subject(self, target_sub):
-        if messagebox.askyesno("Remove Subject", f"Are you sure you want to remove '{target_sub}'?"):
+        if messagebox.askyesno("Remove Subject", f"Remove '{target_sub}' from Settings?", default="no", parent=self.app):
             for sub, entry in list(self.fac_entries.items()):
                 try:
                     if entry.winfo_exists():
@@ -344,16 +415,35 @@ class SettingsTab:
         from tabs.research import Calibration
         Calibration(self.app, self.cutoffs, curve, best_cutoff(curve))
 
-    def save_settings(self):
+    def save_settings(self, *, notify=True):
+        section = self.section
+        field = None
         try:
             for section in self.builders:
                 self.get_section(section)
-            policy = Policy(**{key: float(entry.get()) for key, entry in self.cutoffs.items()})
+            section = "Recognition"
+            numbers = {}
+            for key, field in self.cutoffs.items():
+                try:
+                    numbers[key] = float(field.get())
+                except ValueError:
+                    raise ValueError(f"Enter a number for {key}.") from None
+            field = self.cutoffs["match"]
+            policy = Policy(**numbers)
+            section = "Lecture"
+            try:
+                duration_ok = 1 <= int(self.duration.get()) <= 1440
+            except ValueError:
+                duration_ok = False
+            field = self.analysis_interval if duration_ok else self.duration
             slots = schedule_minutes(self.duration.get(), self.analysis_interval.get())
             duration, analysis = slots.stop, slots.step
             sources = self.original_sources if self.sources_hidden else self.sources.get("1.0", "end").strip()
             zones = self.zones.get("1.0", "end").strip()
-            parse_zones(zones, len(parse_sources(sources)))
+            field = self.sources
+            cameras = parse_sources(sources)
+            field = self.zones
+            parse_zones(zones, len(cameras))
             values = dict(
                 recognition_policy=asdict(policy), email_enabled=self.email_checkbox.get() == 1,
                 start_hidden=bool(self.start_hidden.get()),
@@ -362,10 +452,16 @@ class SettingsTab:
                 roster_check=bool(self.roster_check.get()), photo_consensus=bool(self.photo_consensus.get()),
                 paired_timing=self.confirmation.get()=="Paired",
                 retry_covered=bool(self.retry_covered.get()), retry_mirror=bool(self.retry_mirror.get()))
+            section = "Email"
             sender = self.email_entry.get().strip()
             password = self.pass_entry.get().strip()
+            field = self.pass_entry if sender and not password else self.email_entry
             if values["email_enabled"] and (not password or not re.fullmatch(r"[^@\s,;]+@[^@\s,;]+", sender)):
                 raise ValueError("Enter a sender email and app password before enabling email.")
+            section = "Subjects"
+            if self.new_sub_entry.get().strip() or self.new_email_entry.get().strip():
+                field = self.new_sub_entry
+                raise ValueError("Select Add subject or clear the new subject fields before saving.")
             fac_map = {}
             for sub in list(self.current_subjects.keys()):
                 entry = self.fac_entries.get(sub)
@@ -375,6 +471,7 @@ class SettingsTab:
                     fac_map[sub] = self.current_subjects.get(sub, "")
             for subject, recipient in fac_map.items():
                 if recipient and not re.fullmatch(r"[^@\s,;]+@[^@\s,;]+", recipient):
+                    field = self.fac_entries[subject]
                     raise ValueError(f"Check the faculty email for {subject}.")
             values.update(faculty_emails=fac_map, subjects_configured=True,
                           sender_email=sender, sender_password=password)
@@ -386,10 +483,18 @@ class SettingsTab:
             if hasattr(self.app, 'live_capture_tab') and hasattr(self.app.live_capture_tab, 'subject_dropdown') and self.app.live_capture_tab.subject_dropdown and self.app.live_capture_tab.subject_dropdown.winfo_exists():
                 self.app.live_capture_tab.set_subjects(fac_map)
 
-            messagebox.showinfo("Success", "Settings saved.")
+            self.saved = {name: self.snapshot(name) for name in self.sections}
+            if notify:
+                messagebox.showinfo("Success", "Settings saved.", parent=self.app)
             logger.info("Settings saved successfully")
+            return True
         except ValueError as exc:
-            messagebox.showerror("Check intervals and recognition thresholds", str(exc))
+            self.select_section(section)
+            messagebox.showerror(f"Check {section} settings", str(exc), parent=self.app)
+            if field is not None:
+                self.body.update_idletasks()
+                field.focus_set()
         except Exception as e:
             logger.error(f"Settings save error: {e}")
             messagebox.showerror("Error", f"Could not save settings. {str(e)}")
+        return False
