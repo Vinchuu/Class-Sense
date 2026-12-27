@@ -14,6 +14,32 @@ class RosterTests(unittest.TestCase):
                    "c":Student.create("02","Pending","B")}
         self.model = RosterSelection(records,["b","a","old_id"],{},["a","b","gone"])
 
+    def test_undo_filtered_replacement_and_redo(self):
+        model = self.model
+        self.assertEqual(model.replace(model.visible("=01 @B")), {"a"})
+        self.assertEqual(model.selected(), ["b"])
+        model.undo()
+        self.assertEqual(model.selected(), ["a", "b"])
+        model.replace(["a", "b", "gone", "c"])
+        model.undo(redo=True)
+        self.assertEqual(model.selected(), ["b"])
+        self.assertEqual(model.changes(), (0, 1))
+
+    def test_new_edit_discards_redo_and_history_is_bounded(self):
+        model = self.model
+        model.replace([])
+        model.undo()
+        model.replace(["old_id"])
+        self.assertFalse(model.undo(redo=True))
+        self.assertEqual(model.selected(), ["old_id"])
+        for i in range(150):
+            model.replace(["a" if i % 2 else "b"])
+        self.assertEqual(len(model.undo_stack), 100)
+        for _ in range(100):
+            model.undo()
+        self.assertFalse(model.undo())
+        self.assertEqual(model.selected(), ["a"])
+
     def test_search_keeps_hidden_picks(self):
         view = self.model.visible("Lee 01 SAM","B")
         self.assertEqual(view,["b"])

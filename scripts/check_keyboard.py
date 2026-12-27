@@ -108,6 +108,61 @@ with tempfile.TemporaryDirectory() as work:
     assert app.subject_var.get() == names[1] and app.grab_current() is None
     assert app.focus_get() == tab.subject_dropdown, app.focus_get()
     assert not errors, errors
+    from tkinter import ttk
+
+    def children(widget):
+        for child in widget.winfo_children():
+            yield child
+            yield from children(child)
+
+    sample = [Student.create(f"{i//2:03}", f"Student {i}", "AB"[i%2]) for i in range(200)]
+    records = {student.student_id: student for student in sample}
+    saved = tab.read_rosters()
+    with patch("tabs.live_capture_tab.get_all_subjects", return_value=names), \
+            patch.object(eng, "get_all_students", return_value=list(records)), \
+            patch.object(eng.registry, "students", return_value=records):
+        tab.edit_roster()
+    dialog = app.grab_current()
+    dialog.geometry("570x450")
+    app.update()
+    rows = next(w for w in children(dialog) if isinstance(w, ttk.Treeview))
+    search = next(w for w in children(dialog) if isinstance(w, ctk.CTkEntry))
+    buttons = {w.cget("text"): w for w in children(dialog) if isinstance(w, ctk.CTkButton)}
+    for button in buttons.values():
+        check_target(button)
+    assert len(rows.get_children()) == 200 and app.focus_get() == search._entry
+    search.insert(0, "=001")
+    key(search, "<KeyRelease-1>")
+    assert len(rows.get_children()) == 2
+    key(search, "<Alt-Down>")
+    assert rows.get_children() == (sample[2].student_id,)
+    key(search, "<Down>")
+    assert app.focus_get() == rows and rows.bbox(rows.focus())[3]+2 >= 44*scale
+    key(rows, "<space>")
+    assert rows.set(rows.focus(), "selected") == "Yes"
+    key(rows, "<Control-z>")
+    assert not rows.set(rows.focus(), "selected")
+    key(rows, "<Control-y>")
+    assert rows.set(rows.focus(), "selected") == "Yes"
+    key(rows, "<Alt-Down>")
+    assert rows.get_children() == (sample[3].student_id,)
+    buttons["Add visible"].invoke()
+    key(search, "<Alt-Down>")
+    assert all(rows.set(i, "selected") for i in rows.get_children())
+    only = next(w for w in children(dialog) if isinstance(w, ctk.CTkCheckBox))
+    only.toggle()
+    key(search, "<Down>")
+    key(rows, "<Up>")
+    assert rows.focus() == sample[2].student_id
+    key(rows, "<space>")
+    assert rows.focus() == sample[3].student_id and len(rows.get_children()) == 1
+    key(rows, "<space>")
+    assert not rows.get_children() and app.focus_get() == search._entry
+    buttons["Undo"].invoke()
+    assert rows.get_children() == (sample[3].student_id,)
+    key(search, "<Escape>")
+    assert app.focus_get() == tab.roster_btn
+    assert app.grab_current() is None and tab.read_rosters() == saved
     with patch("tabs.live_capture_tab.Camera"), patch.object(tab, "update_camera_feed"):
         tab.begin_preview()
         app.update()

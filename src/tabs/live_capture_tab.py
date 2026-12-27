@@ -18,7 +18,7 @@ import logging
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from PIL import Image
-from tkinter import Canvas, messagebox, filedialog, ttk
+from tkinter import Canvas, Misc, messagebox, filedialog, ttk
 import customtkinter as ctk
 from core.performance import LIGHT
 
@@ -433,26 +433,28 @@ class LiveCaptureTab:
         original = chosen.copy()
         controls = ctk.CTkFrame(dialog, fg_color="transparent")
         controls.pack(fill="x", padx=12, pady=10)
-        search = ctk.CTkEntry(controls, placeholder_text="Name, =001 or @A",height=40)
+        search = ctk.CTkEntry(controls, placeholder_text="Name, =001 or @A",height=44)
         search.pack(side="left", fill="x", expand=True, padx=(0, 8))
-        division = ctk.CTkOptionMenu(controls, values=["All divisions", *model.divisions],height=40,
+        division = ctk.CTkOptionMenu(controls, values=["All divisions", *model.divisions],height=44,
                                     command=lambda _: refresh())
         division.pack(side="right")
         toolbar = ctk.CTkFrame(dialog, fg_color="transparent")
         toolbar.pack(fill="x", padx=12)
         count = ctk.CTkLabel(toolbar, text="")
         count.pack(side="right")
-        only = ctk.CTkCheckBox(toolbar,text="Selected only",command=lambda:refresh())
+        only = ctk.CTkCheckBox(toolbar,height=44,text="Selected only",command=lambda:refresh())
         only.pack(side="right",padx=8)
         details = ctk.CTkLabel(dialog,text="",anchor="w",text_color=MUTED,wraplength=530)
         details.pack(fill="x",padx=16,pady=(6,0))
         panel = ctk.CTkFrame(dialog)
         panel.pack(fill="both", expand=True, padx=12, pady=10)
-        table = ttk.Treeview(panel, columns=("selected", "student"), show="headings",
+        scale = panel._get_widget_scaling()
+        ttk.Style(dialog).configure("Roster.Treeview", rowheight=round(44*scale))
+        table = ttk.Treeview(panel, style="Roster.Treeview", columns=("selected", "student"), show="headings",
                              selectmode="browse")
         table.heading("selected", text="Include")
         table.heading("student", text="Division / roll and name")
-        table.column("selected", width=94, stretch=False, anchor="center")
+        table.column("selected", width=round(94*scale), stretch=False, anchor="center")
         table.column("student", width=340)
         scroll = ttk.Scrollbar(panel, command=table.yview)
         table.configure(yscrollcommand=scroll.set)
@@ -465,9 +467,25 @@ class LiveCaptureTab:
         def refresh(event=None):
             group = None if division.get()=="All divisions" else division.get()
             shown = model.visible(search.get(),group,only.get())
-            table.set_children("",*shown)
-            if table.focus() not in shown:
-                table.focus("")
+            before = table.get_children()
+            if before != tuple(shown):
+                current = table.focus()
+                lost = current not in shown
+                if lost:
+                    table.focus("")
+                    table.selection_set([])
+                table.set_children("", *shown)
+                if lost and dialog.focus_get() == table:
+                    if shown:
+                        index = before.index(current) if current in before else 0
+                        target = shown[min(index, len(shown)-1)]
+                        table.focus(target)
+                        table.selection_set(target)
+                        table.see(target)
+                    else:
+                        search.focus_set()
+            undo.configure(state="normal" if model.undo_stack else "disabled")
+            redo.configure(state="normal" if model.redo_stack else "disabled")
             count.configure(text=f"{len(chosen)} selected")
             replace_button.configure(state="normal" if shown and set(shown) != chosen else "disabled")
             summary = division_summary(records, chosen)
@@ -477,14 +495,32 @@ class LiveCaptureTab:
             details.configure(text=model.summary(shown,group) + ("\n" + summary if summary else ""),
                               text_color=RUST if model.unavailable else MUTED)
 
-        def apply_selection(keys,include):
-            for key in keys:
-                if include:
-                    chosen.add(key)
-                else:
-                    chosen.discard(key)
-                table.set(key,"selected","Yes" if include else "")
+        def paint(changed):
+            for key in changed:
+                table.set(key, "selected", "Yes" if key in chosen else "")
             refresh()
+
+        def apply_selection(keys, include):
+            updated = chosen.union(keys) if include else chosen.difference(keys)
+            paint(model.replace(updated))
+
+        def focus_row(event=None):
+            refresh()
+            rows = table.get_children()
+            if rows:
+                key = table.focus() or rows[0]
+                table.focus(key)
+                table.selection_set(key)
+                table.see(key)
+                table.focus_set()
+            return "break"
+
+        def cycle_division(direction):
+            values = division.cget("values")
+            division.set(values[(values.index(division.get()) + direction) % len(values)])
+            refresh()
+            search.focus_set()
+            return "break"
 
         def toggle(event):
             if event.keysym=="space":
@@ -501,27 +537,44 @@ class LiveCaptureTab:
             visible = set(table.get_children())
             if not visible:
                 return
-            for key in chosen - visible:
-                table.set(key, "selected", "")
-            chosen.clear()
-            apply_selection(visible, True)
+            hidden = len(chosen - visible)
+            if hidden and not messagebox.askyesno(
+                    "Replace roster selection",
+                    f"This removes {hidden} from your selection outside the current view. "
+                    f"Only the {len(visible)} shown will remain selected. Continue?",
+                    default="no", parent=dialog):
+                return
+            paint(model.replace(visible))
 
-        def undo_changes():
-            changed = chosen ^ original
-            chosen.clear()
-            chosen.update(original)
-            for key in changed:
-                table.set(key,"selected","Yes" if key in chosen else "")
-            refresh()
+        def find_student(event):
+            search.focus_set()
+            search.select_range(0, "end")
+            return "break"
 
+        def close(event=None):
+            dialog.destroy()
+            Misc.focus_set(self.roster_btn)
+
+        dialog.protocol("WM_DELETE_WINDOW", close)
+        dialog.bind("<Control-f>", find_student)
+        dialog.bind("<Escape>", close)
+        dialog.bind("<Map>", lambda event: dialog.after_idle(search.focus_set)
+                    if event.widget is dialog else None, add="+")
+        for widget in (search, table):
+            widget.bind("<Alt-Down>", lambda event: cycle_division(1))
+            widget.bind("<Alt-Up>", lambda event: cycle_division(-1))
+        search.bind("<Down>", focus_row)
+        table.bind("<Control-z>", lambda event: paint(model.undo()))
+        table.bind("<Control-y>", lambda event: paint(model.undo(redo=True)))
         table.bind("<ButtonRelease-1>", toggle)
         table.bind("<space>", toggle)
         search.bind("<KeyRelease>", refresh)
         for action in ("<<Paste>>","<<Cut>>"):
             search.bind(action,lambda event:search.after_idle(refresh))
         for label, value in (("Add visible", True), ("Clear visible", False)):
-            quiet(toolbar,label,lambda v=value:apply_selection(table.get_children(),v),width=105,height=40).pack(
-                side="left", padx=(0, 8))
+            button = quiet(toolbar, label, lambda v=value: apply_selection(table.get_children(), v),
+                           width=106, height=44)
+            keyboard_target(button).pack(side="left", padx=(0, 8))
 
         def save():
             selected = model.selected()
@@ -545,16 +598,20 @@ class LiveCaptureTab:
             except (OSError,ValueError,sqlite3.Error) as exc:
                 messagebox.showerror("Roster", str(exc), parent=dialog)
                 return
-            dialog.destroy()
+            close()
             self.on_subject_selected(subject)
 
         actions = ctk.CTkFrame(dialog,fg_color="transparent")
         actions.pack(side="bottom",before=panel,fill="x",padx=12,pady=(0,12))
-        quiet(actions,"Reset selection",undo_changes,height=42).pack(side="left")
-        replace_button = quiet(actions,"Use only visible",replace_visible,height=42)
-        replace_button.pack(side="left", padx=8)
+        undo = quiet(actions, "Undo", lambda: paint(model.undo()), width=62, height=44)
+        redo = quiet(actions, "Redo", lambda: paint(model.undo(redo=True)), width=62, height=44)
+        reset = quiet(actions, "Reset selection", lambda: paint(model.replace(original)), width=118, height=44)
+        replace_button = quiet(actions, "Use only visible", replace_visible, width=124, height=44)
+        for button in (undo, redo, reset, replace_button):
+            keyboard_target(button).pack(side="left", padx=(0, 6))
+        confirm = ctk.CTkButton(actions, text="Save roster", width=112, height=44, command=save)
+        keyboard_target(confirm).pack(side="right")
         refresh()
-        ctk.CTkButton(actions,text="Save roster",height=42,command=save).pack(side="right")
 
     def new_lecture(self):
         subject = self.app.subject_var.get()

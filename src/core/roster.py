@@ -1,5 +1,5 @@
 """Selection state for a lecture roster. Pending registrations stay outside recognition."""
-from collections import Counter
+from collections import Counter, deque
 
 
 def register_query(text):
@@ -50,6 +50,9 @@ class RosterSelection:
     def __init__(self, records, available, labels, saved):
         available = set(available)
         self.keys = [k for k in records if k in available] + sorted(available - records.keys())
+        self.available = available
+        self.undo_stack = deque(maxlen=100)
+        self.redo_stack = deque(maxlen=100)
         self.original = set(saved)
         self.unavailable = self.original - available
         self.chosen = self.original & available
@@ -59,6 +62,26 @@ class RosterSelection:
         self.pending = Counter(self.groups[k] for k in records if k not in available)
         self.labels = {k: labels.get(k,records[k].label if k in records else k.replace("_"," ")) for k in self.keys}
         self.searchable = {k: label.casefold() for k,label in self.labels.items()}
+
+    def replace(self, keys):
+        # Store only changed IDs. Toggling the same set undoes or redoes a batch.
+        changed = self.chosen ^ self.available.intersection(keys)
+        if changed:
+            self.undo_stack.append(changed)
+            self.redo_stack.clear()
+            self.chosen.symmetric_difference_update(changed)
+        return changed
+
+    def undo(self, *, redo=False):
+        source, target = self.undo_stack, self.redo_stack
+        if redo:
+            source, target = target, source
+        if not source:
+            return set()
+        changed = source.pop()
+        self.chosen.symmetric_difference_update(changed)
+        target.append(changed)
+        return changed
 
     def visible(self, query="", division=None, only_selected=False):
         terms = register_query(query)

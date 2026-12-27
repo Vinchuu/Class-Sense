@@ -437,3 +437,9 @@ In Overview, Ctrl+F selects the search text. Use Alt+Up or Alt+Down from the sea
 With the checkpoint list focused, Left and Right jump between matches, A switches cameras at the same checkpoint when available, and N moves through unresolved cases in the whole lecture. The student selector keeps its normal typing behavior.
 
 Use Backspace or **Back to roster** to return to Overview. Your filters stay in place. If the current student falls outside the results, the previous visible selection remains. Ctrl+F returns directly to search.
+
+### Day 9 · Editing the lecture roster
+
+Search by name or use `=001 @B` for roll 001 in division B. Ctrl+F selects the search text. Alt+Up and Alt+Down cycle divisions from the search box or list. Press Down to enter the list and Space to change the focused student's inclusion.
+
+**Add visible** and **Clear visible** affect the rows shown. **Use only visible** replaces the selection and asks before dropping selected students outside the results. **Reset selection** restores the available students from the saved roster. Use Undo and Redo for up to 100 edits in the open dialog, including bulk changes and resets. Ctrl+Z and Ctrl+Y work with the list focused. Escape discards pending edits. Only **Save roster** writes the selection.

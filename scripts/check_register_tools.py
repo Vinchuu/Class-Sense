@@ -220,7 +220,15 @@ with tempfile.TemporaryDirectory() as work:
     group=next(w for w in widgets(dialog) if isinstance(w,ctk.CTkOptionMenu))
     group.set("B")
     group.cget("command")("B")
-    click(dialog,"Use only visible")
+    with patch("tabs.live_capture_tab.messagebox.askyesno", return_value=False) as confirm:
+        click(dialog,"Use only visible")
+        assert confirm.called and "2" in confirm.call_args.args[1]
+    assert len(live.read_rosters()["Practice"]) == 3
+    with patch("tabs.live_capture_tab.messagebox.askyesno", return_value=True) as confirm:
+        click(dialog,"Use only visible")
+        assert confirm.called
+    click(dialog,"Undo")
+    click(dialog,"Redo")
     click(dialog,"Save roster")
     assert live.read_rosters()["Practice"] == [students[2].student_id]
     lecture = live.new_lecture()
