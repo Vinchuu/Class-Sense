@@ -216,3 +216,5 @@ Check up to eight recent samples from the same camera, newest first. Ignore view
 ### Day 9 · Keyboard and display checks
 
 Ran scripts/check_keyboard.py with arguments 1, 1.25 and 1.5 on a Windows desktop at a forced 990 × 590 logical window size. Checked sidebar navigation, forward and reverse Tab, search focus, two long titles differing only by division, cancellation and focus restoration. Checked primary live and mock preview controls for 44 logical pixels of height with rounding tolerance. These are simulated app scales on one desktop. Physical touch, glare and readability from classroom seats remain untested.
+
+The current lecture review rehearsal in scripts/check_result_review.py uses 200 synthetic students, duplicate roll numbers across divisions, 4K images and an unreadable file. At 650 × 500 logical pixels and simulated scales 1, 1.25 and 1.5, it checks keyboard filtering, returning to the chosen row, navigating unresolved cases, preserving zoom at photo boundaries and keeping the privacy cover closed during shortcuts.

@@ -1,6 +1,6 @@
 """Read-only faculty review of the current lecture, using existing report photos."""
 from io import BytesIO
-from tkinter import ttk
+from tkinter import Misc, ttk
 
 import customtkinter as ctk
 from PIL import Image
@@ -9,7 +9,7 @@ from core.attendance import explain_decision
 from core.roster import review_match, review_query
 from core.capture_schedule import lecture_coverage
 from tabs.evidence_image import EvidenceImage
-from ui import ACCENT, INK, MUTED, RUST, SURFACE, WASH, font, quiet
+from ui import ACCENT, INK, MUTED, RUST, SURFACE, WASH, font, keyboard_target, quiet
 
 
 def photo_index(lecture, positions=None):
@@ -60,8 +60,12 @@ class ResultReview(ctk.CTkToplevel):
         top = ctk.CTkFrame(self, fg_color="transparent")
         top.pack(fill="x", padx=20, pady=(14, 10))
         ctk.CTkLabel(top, text=heading, font=font(21, True)).pack(side="left")
-        ctk.CTkButton(top, text="Done", width=86, height=40, command=self.destroy).pack(side="right")
-        self.conceal = quiet(top, "Hide", self.hide, width=86, height=40)
+        done = ctk.CTkButton(top, text="Done", width=86, height=44, command=self.destroy)
+        keyboard_target(done).pack(side="right")
+        self.conceal = quiet(top, "Hide", self.hide, width=86, height=44)
+        keyboard_target(self.conceal)
+        self.hint = ctk.CTkLabel(top, text="", font=font(12), text_color=MUTED)
+        self.hint.pack(side="right", padx=6)
         self.cover = ctk.CTkFrame(self, fg_color=SURFACE)
         self.roster = ctk.CTkFrame(self, fg_color=SURFACE)
         self.viewer = ctk.CTkFrame(self, fg_color=SURFACE)
@@ -71,6 +75,12 @@ class ResultReview(ctk.CTkToplevel):
         self.bind("<Escape>", lambda e: self.hide())
         self.bind("<Left>", lambda e: self.navigate(-1))
         self.bind("<Right>", lambda e: self.navigate(1))
+        self.bind("<Control-f>", self.find_student)
+        self.bind("<Alt-Down>", lambda event: self.cycle_filter(1))
+        self.bind("<Alt-Up>", lambda event: self.cycle_filter(-1))
+        self.bind("<BackSpace>", self.viewer_action(self.return_to_row))
+        self.bind("<Key-n>", self.viewer_action(self.next_pending))
+        self.bind("<Key-a>", self.viewer_action(self.toggle_scope))
         self.hide()
         self.grab_set()
         self.focus_set()
@@ -98,7 +108,8 @@ class ResultReview(ctk.CTkToplevel):
             ctk.CTkLabel(self.cover, text="Check the report for gaps in camera evidence.",
                          text_color=RUST).pack()
         ctk.CTkLabel(self.cover, text="Student names and photos are hidden.", text_color=MUTED).pack(pady=(24, 4))
-        ctk.CTkButton(self.cover, text="Show roster", height=44, command=self.reveal).pack()
+        show = ctk.CTkButton(self.cover, text="Show roster", height=44, command=self.reveal)
+        keyboard_target(show).pack()
         ctk.CTkLabel(self.cover, text="Press Esc to hide the roster or photos.", text_color=MUTED).pack(pady=6)
 
     def build_roster(self):
@@ -106,26 +117,32 @@ class ResultReview(ctk.CTkToplevel):
         tools.pack(fill="x", padx=16, pady=12)
         self.mode = ctk.CTkOptionMenu(tools, values=["All", "To check", "Review", "Not detected", "Present", "Present (1–2 hits)"] + (["Roster conflict"] if self.conflicts else [])
                                        + (["Weak support"] if self.weak else []),
-                                       height=38, command=self.refresh)
+                                       height=44, command=self.refresh)
         self.mode.pack(side="right", padx=(10, 0))
-        self.search = ctk.CTkEntry(tools, placeholder_text="Name, =001 or @A", height=38)
+        self.search = ctk.CTkEntry(tools, placeholder_text="Name, =001 or @A", height=44)
         self.search.pack(side="left", fill="x", expand=True)
         self.search.bind("<KeyRelease>", self.refresh)
         self.search.bind("<Return>", self.open_unique)
+        self.search.bind("<Down>", self.focus_row)
+        # Resolve modified arrows before the entry's plain Down handler.
+        self.search.bind("<Alt-Down>", lambda event: self.cycle_filter(1))
+        self.search.bind("<Alt-Up>", lambda event: self.cycle_filter(-1))
         for action in ("<<Paste>>", "<<Cut>>"):
             self.search.bind(action, lambda event: self.after_idle(self.refresh))
         footer = ctk.CTkFrame(self.roster, fg_color="transparent")
         footer.pack(side="bottom", fill="x", padx=16, pady=12)
         self.counter = ctk.CTkLabel(footer, text="", text_color=MUTED)
         self.counter.pack(side="left")
-        self.open_photo = ctk.CTkButton(footer, text="View evidence", height=40, command=self.open_evidence)
-        self.open_photo.pack(side="right")
+        self.open_photo = ctk.CTkButton(footer, text="View evidence", height=44, command=self.open_evidence)
+        keyboard_target(self.open_photo).pack(side="right")
         if self.review_updates:
-            quiet(footer, "Review appearance updates", lambda: self.review_updates(self, self.lecture),
-                  height=40).pack(side="right", padx=10)
+            updates = quiet(footer, "Review appearance updates",
+                            lambda: self.review_updates(self, self.lecture), height=44)
+            keyboard_target(updates).pack(side="right", padx=10)
         body = ctk.CTkFrame(self.roster, fg_color="transparent")
         body.pack(fill="both", expand=True, padx=16)
-        self.table = ttk.Treeview(body, columns=("Student", "Observations", "Status"),
+        ttk.Style(self).configure("Review.Treeview", rowheight=round(44*body._get_widget_scaling()))
+        self.table = ttk.Treeview(body, style="Review.Treeview", columns=("Student", "Observations", "Status"),
                                   show="headings", selectmode="browse")
         for name, width in (("Student", 240), ("Observations", 138), ("Status", 130)):
             self.table.heading(name, text=name, anchor="w")
@@ -151,6 +168,47 @@ class ResultReview(ctk.CTkToplevel):
         self.table.bind("<Return>", self.open_evidence)
         self.table.bind("<Double-1>", self.open_evidence)
         self.refresh()
+
+    def cycle_filter(self, direction):
+        if self.roster.winfo_ismapped():
+            values = self.mode.cget("values")
+            index = values.index(self.mode.get())
+            self.mode.set(values[(index + direction) % len(values)])
+            self.refresh()
+            self.search.focus_set()
+        return "break"
+
+    def viewer_action(self, action):
+        def run(event):
+            if self.viewer.winfo_ismapped():
+                action()
+                return "break"
+        return run
+
+    def toggle_scope(self):
+        self.change_scope("All photos" if self.scope.get() == "Related faces" else "Related faces")
+
+    def find_student(self, event):
+        if self.viewer.winfo_ismapped():
+            self.reveal()
+        if self.roster.winfo_manager():
+            self.search.focus_set()
+            self.search.select_range(0, "end")
+        return "break"
+
+    def return_to_row(self):
+        self.reveal()
+        self.focus_row()
+
+    def focus_row(self, event=None):
+        self.refresh()
+        if self.visible:
+            iid = (self.table.selection() or self.table.get_children())[0]
+            self.table.selection_set(iid)
+            self.table.focus(iid)
+            self.table.see(iid)
+            self.table.focus_set()
+        return "break"
 
     def open_unique(self, event=None):
         self.refresh()
@@ -201,6 +259,9 @@ class ResultReview(ctk.CTkToplevel):
             self.step(delta)
 
     def show(self, panel):
+        hint = {self.roster: "Ctrl+F  Search     Alt+↑ ↓  Filter",
+                self.viewer: "N  Next to check     A  Switch photos"}
+        self.hint.configure(text=hint.get(panel, ""))
         if panel is not self.viewer:
             self.image_area.load()
         for page in (self.cover, self.roster, self.viewer):
@@ -220,11 +281,12 @@ class ResultReview(ctk.CTkToplevel):
     def build_viewer(self):
         toolbar = ctk.CTkFrame(self.viewer, fg_color="transparent")
         toolbar.pack(fill="x", padx=14, pady=10)
-        quiet(toolbar, "Back to roster", self.reveal, height=38).pack(side="left")
-        self.advance = quiet(toolbar, "Next to check", self.next_pending, width=118, height=38)
-        self.advance.pack(side="left", padx=8)
+        self.back = quiet(toolbar, "Back to roster", self.return_to_row, height=44)
+        keyboard_target(self.back).pack(side="left")
+        self.advance = quiet(toolbar, "Next to check", self.next_pending, width=118, height=44)
+        keyboard_target(self.advance).pack(side="left", padx=8)
         self.scope = ctk.CTkSegmentedButton(toolbar, values=["Related faces", "All photos"],
-                                            command=self.change_scope, height=38)
+                                            command=self.change_scope, height=44)
         self.scope.pack(side="right")
         self.name = ctk.CTkLabel(self.viewer, text="", font=font(16, True), wraplength=570)
         self.name.pack()
@@ -232,10 +294,10 @@ class ResultReview(ctk.CTkToplevel):
         self.note.pack(pady=(0, 4))
         nav = ctk.CTkFrame(self.viewer, fg_color="transparent")
         nav.pack(side="bottom", fill="x", padx=16, pady=10)
-        self.previous = quiet(nav, "Previous", lambda: self.step(-1), width=96, height=40)
-        self.previous.pack(side="left")
-        self.next = quiet(nav, "Next", lambda: self.step(1), width=96, height=40)
-        self.next.pack(side="right")
+        self.previous = quiet(nav, "Previous", lambda: self.step(-1), width=96, height=44)
+        keyboard_target(self.previous).pack(side="left")
+        self.next = quiet(nav, "Next", lambda: self.step(1), width=96, height=44)
+        keyboard_target(self.next).pack(side="right")
         self.caption = ctk.CTkLabel(nav, text="", font=font(13, True), wraplength=340)
         self.caption.pack(side="left", padx=12)
         self.zoom_tools = ctk.CTkFrame(nav, fg_color="transparent")
@@ -243,7 +305,8 @@ class ResultReview(ctk.CTkToplevel):
         for text, command in (("−", lambda: self.image_area.magnify(.5)),
                               ("Fit", lambda: self.image_area.fit()),
                               ("+", lambda: self.image_area.magnify(2))):
-            quiet(self.zoom_tools, text, command, width=46, height=40).pack(side="left", padx=2)
+            button = quiet(self.zoom_tools, text, command, width=46, height=44)
+            keyboard_target(button).pack(side="left", padx=2)
         self.image_area = EvidenceImage(self.viewer)
         self.image_area.pack(fill="both", expand=True, padx=16)
 
@@ -269,7 +332,7 @@ class ResultReview(ctk.CTkToplevel):
         self.advance.configure(state="normal" if self.next_row else "disabled")
         self.name.configure(text=f"{self.lecture.label(self.key)}   ·   {self.results[self.key]}")
         self.show(self.viewer)
-        self.viewer.focus_set()
+        Misc.focus_set(self.back)
         self.change_scope("Related faces")
 
     def change_scope(self, value):
@@ -279,7 +342,10 @@ class ResultReview(ctk.CTkToplevel):
         self.step(0)
 
     def step(self, delta):
-        self.index = max(0, min(self.index+delta, len(self.items)-1))
+        target = max(0, min(self.index+delta, len(self.items)-1))
+        if delta and target == self.index:
+            return
+        self.index = target
         self.previous.configure(state="normal" if self.index else "disabled")
         self.next.configure(state="normal" if self.index+1 < len(self.items) else "disabled")
         self.image_area.load()

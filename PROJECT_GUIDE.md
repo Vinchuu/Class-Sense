@@ -423,3 +423,9 @@ In the current lecture results, **Weak support** appears when the optional photo
 In Live capture, use Tab or Shift+Tab to reach the subject button, then press Space or Enter. Type words from the subject in any order. For example, “division distributed” finds both divisions of Advanced Distributed Systems. Use the arrow keys and read the full name beneath the list before pressing Enter. Escape keeps your previous choice. The compact button preserves the end of a long name so you can check the division.
 
 In Switch lecture, type a search, press Down to enter the results and check the full subject below the list. Enter opens the selected lecture.
+
+### Day 9 · Reviewing the current lecture
+
+Choose **Show roster** to begin. Ctrl+F selects the search text. Use Alt+Up or Alt+Down to cycle status filters. Down moves from search to the matching rows. Select a row with the arrows and press Enter to see evidence. When two divisions share a roll number, type a division too, for example `=001 @A`.
+
+In the viewer, press A to switch between related faces and all photos. Left and Right move through the photos. N advances to the next unresolved student in the filtered list and wraps at the end. Backspace returns to the selected row. Esc hides names and photos. These controls do not change attendance.

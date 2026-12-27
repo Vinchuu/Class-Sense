@@ -72,9 +72,43 @@ def check(app):
     panel.search.insert(0, "=001")
     panel.open_unique()
     assert len(panel.visible) == 2 and not panel.table.selection()
-    panel.table.selection_set("0")
-    panel.open_evidence()
+    def press(sequence):
+        panel.focus_get().event_generate(sequence)
+        app.update()
+        assert not errors, errors
+
+    panel.focus_force()
+    panel.search.focus_set()
     app.update()
+    press("<Alt-Down>")
+    assert panel.mode.get() == "To check" and panel.focus_get() == panel.search._entry
+    press("<Alt-Up>")
+    assert panel.mode.get() == "All"
+    press("<Down>")
+    assert panel.focus_get() == panel.table and panel.table.selection() == ("0",)
+    press("<Return>")
+    assert panel.viewer.winfo_ismapped()
+    assert panel.hint.winfo_width()+2 >= panel.hint.winfo_reqwidth()
+    for button in (panel.back, panel.advance, panel.scope, panel.previous, panel.next,
+                   *panel.zoom_tools.winfo_children()):
+        assert button.winfo_ismapped() and button.winfo_height()+2 >= 44*scale, button
+        assert button.winfo_width()+2 >= button.winfo_reqwidth(), button
+    press("<Key-n>")
+    assert panel.key == keys[1]
+    press("<Key-a>")
+    assert panel.image_area.photo is not None
+    panel.image_area.magnify(2)
+    photo = panel.image_area.photo
+    press("<Left>")
+    assert panel.image_area.photo is photo and panel.image_area.zoom == 2
+    press("<BackSpace>")
+    assert panel.focus_get() == panel.table and panel.table.selection() == ("1",)
+    press("<Control-f>")
+    assert panel.focus_get() == panel.search._entry
+    press("<Down>")
+    press("<Up>")
+    press("<Return>")
+    assert panel.key == keys[0]
     assert panel.advance.winfo_ismapped()
     panel.advance.invoke()
     assert panel.key == keys[1] and panel.image_area.photo is None
@@ -136,6 +170,9 @@ def check(app):
     app.update()
     assert panel.cover.winfo_ismapped() and not panel.viewer.winfo_ismapped()
     assert canvas.photo is None and canvas.rendered is None
+    for shortcut in ("<Control-f>", "<Key-n>", "<Key-a>", "<BackSpace>", "<Right>"):
+        press(shortcut)
+        assert panel.cover.winfo_ismapped() and canvas.photo is None
     assert lecture.results() == before
     panel.destroy()
 
@@ -145,6 +182,10 @@ errors = []
 app.report_callback_exception = lambda cls, value, tb: errors.append(value)
 try:
     ctk.set_appearance_mode("Light")
+    scale = float(sys.argv[1]) if len(sys.argv) > 1 else app._get_window_scaling()
+    factor = scale / app._get_window_scaling()
+    ctk.set_window_scaling(factor)
+    ctk.set_widget_scaling(factor)
     ui.setup(app)
     app.update()
     check(app)
