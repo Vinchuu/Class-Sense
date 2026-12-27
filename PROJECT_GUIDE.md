@@ -429,3 +429,11 @@ In Switch lecture, type a search, press Down to enter the results and check the 
 Choose **Show roster** to begin. Ctrl+F selects the search text. Use Alt+Up or Alt+Down to cycle status filters. Down moves from search to the matching rows. Select a row with the arrows and press Enter to see evidence. When two divisions share a roll number, type a division too, for example `=001 @A`.
 
 In the viewer, press A to switch between related faces and all photos. Left and Right move through the photos. N advances to the next unresolved student in the filtered list and wraps at the end. Backspace returns to the selected row. Esc hides names and photos. These controls do not change attendance.
+
+### Day 9 · Reviewing a saved lecture
+
+In Overview, Ctrl+F selects the search text. Use Alt+Up or Alt+Down from the search field or roster to switch status filters. Press Down to enter the results and Enter to open the selected student's timeline.
+
+With the checkpoint list focused, Left and Right jump between matches, A switches cameras at the same checkpoint when available, and N moves through unresolved cases in the whole lecture. The student selector keeps its normal typing behavior.
+
+Use Backspace or **Back to roster** to return to Overview. Your filters stay in place. If the current student falls outside the results, the previous visible selection remains. Ctrl+F returns directly to search.

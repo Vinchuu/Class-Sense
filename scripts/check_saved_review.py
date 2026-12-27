@@ -159,6 +159,19 @@ def check(app, folder):
         app.update()
         assert len(roster.get_children()) == (200 if status=="All" else 0)
     search = find(overview, ctk.CTkEntry)
+    def press(key):
+        app.focus_get().event_generate(key)
+        app.update()
+        assert not errors, errors
+
+    win.focus_force()
+    app.update()
+    press("<Control-f>")
+    assert app.focus_get() == search._entry
+    press("<Alt-Down>")
+    assert mode.get() == "Needs review"
+    press("<Alt-Up>")
+    assert mode.get() == "All"
     search.insert(0, "198")
     search.focus_set()
     app.update()
@@ -179,6 +192,9 @@ def check(app, folder):
     search.event_generate("<Return>")
     app.update()
     assert win.nav.get() == "Overview"
+    press("<Down>")
+    assert app.focus_get() == roster and roster.focus() == "198"
+    press("<Control-f>")
     query("197")
     assert not roster.selection()
     started_lookup = monotonic()
@@ -199,6 +215,8 @@ def check(app, folder):
                  and w.cget("text") == "Other camera")
     def explains(fragment):
         return any(fragment in w.cget("text") for w in widgets(win.box) if isinstance(w, ctk.CTkLabel))
+    assert table.item("5","values")[-1] == "199 / review"
+    assert table.bbox("5")[3]+2 >= 44*scale
     assert explains("Checkpoint 3 · Camera 2 · Face 199")
     assert explains("below the match threshold")
     compare = next(w for w in widgets(win.box) if isinstance(w, ctk.CTkButton)
@@ -214,7 +232,10 @@ def check(app, folder):
     assert table.selection() == ("5",) and selector.current() == 198
     wait_for(app, lambda: preview.photo is not None and preview.photo.width == 805)
     assert angle.winfo_ismapped()
-    angle.invoke()
+    assert app.focus_get() == table and table.focus() == "5"
+    for button in (angle, compare, win.nav, win.resume_button):
+        assert button.winfo_height()+2 >= 44*scale, button
+    press("<Key-a>")
     app.update()
     assert table.selection() == ("4",) and selector.current() == 198
     assert explains("does not establish absence")
@@ -232,9 +253,8 @@ def check(app, folder):
     app.update()
     forward = next(w for w in widgets(win.box) if isinstance(w, ctk.CTkButton)
                    and w.cget("text") == "Next match")
-    forward.invoke()
-    app.update()
-    assert table.selection() == ("7",)
+    press("<Right>")
+    assert table.selection() == ("7",) and table.focus() == "7"
     forward.invoke()
     app.update()
     assert table.selection() == ("5",)
@@ -263,7 +283,7 @@ def check(app, folder):
     assert app.history.review_place(key) == ("Student 198", 8)
     advance = next(w for w in widgets(win.box) if isinstance(w, ctk.CTkButton)
                    and w.cget("text") == "Next to check")
-    advance.invoke()
+    press("<Key-n>")
     assert selector.current() == 199
     wait_for(app, lambda: preview.photo is not None and preview.photo.width == 800)
     assert forward.cget("state") == "disabled"
@@ -271,11 +291,19 @@ def check(app, folder):
     advance.invoke()
     app.update()
     assert selector.current() == 198 and table.selection() == ("5",)
-    win.nav.set("Overview")
-    win.render("Overview")
-    app.update()
+    press("<Key-n>")
+    assert selector.current() == 199
+    press("<BackSpace>")
+    assert win.page == "Overview" and app.focus_get() == roster
     assert not preview.winfo_exists() and preview.photo is None
     assert roster.selection() == ("198",) and search.get() == "=198 @a"
+    press("<Control-f>")
+    query("")
+    press("<Down>")
+    press("<Return>")
+    press("<Key-n>")
+    press("<BackSpace>")
+    assert roster.selection() == ("199",) and roster.focus() == "199"
     win.render("Timeline")
     win.switch()
     app.update()
@@ -340,6 +368,10 @@ if __name__ == "__main__":
     app.report_callback_exception = lambda cls, value, tb: errors.append(value)
     try:
         ctk.set_appearance_mode("Light")
+        scale = float(sys.argv[1]) if len(sys.argv)>1 else app._get_window_scaling()
+        factor = scale / app._get_window_scaling()
+        ctk.set_window_scaling(factor)
+        ctk.set_widget_scaling(factor)
         ui.setup(app)
         app.update()
         with TemporaryDirectory() as folder:

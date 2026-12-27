@@ -16,7 +16,7 @@ from core.analysis import compare, coverage, weak_regions, model_timings, drift_
 from tabs.research import meter
 from tabs.evidence_image import EvidenceImage
 from core.roster import review_match, review_query
-from ui import quiet
+from ui import keyboard_target, quiet
 
 
 def evidence_picture(history, key, view):
@@ -146,20 +146,49 @@ class Insights(ctk.CTkToplevel):
         self.grab_set()
         top = ctk.CTkFrame(self, fg_color="transparent")
         top.pack(fill="x", padx=20, pady=(14, 10))
-        quiet(top, "Switch lecture", self.switch, height=42).pack(side="right")
-        self.resume_button = quiet(top, "Resume review", self.resume_review, height=42)
-        self.resume_button.pack(side="right", padx=(0, 10))
+        keyboard_target(quiet(top, "Switch lecture", self.switch, height=44)).pack(side="right")
+        self.resume_button = quiet(top, "Resume review", self.resume_review, height=44)
+        keyboard_target(self.resume_button).pack(side="right", padx=(0, 10))
         self.heading = ctk.CTkLabel(top, text="", font=ctk.CTkFont(size=20, weight="bold"),
                                     anchor="w", wraplength=395, justify="left")
         self.heading.pack(fill="x", expand=True)
         self.stamp = ctk.CTkLabel(top, text="", text_color="#385849", anchor="w")
         self.stamp.pack(fill="x")
-        self.nav = ctk.CTkSegmentedButton(self, values=self.pages, command=self.render, height=34)
+        self.nav = ctk.CTkSegmentedButton(self, values=self.pages, command=self.render, height=44)
         self.nav.pack(fill="x", padx=20)
         self.nav.set(self.pages[0])
         self.body = ctk.CTkFrame(self, fg_color="white")
         self.body.pack(fill="both", expand=True, padx=20, pady=16)
+        self.bind("<Control-f>", self.find_student)
+        self.bind("<BackSpace>", self.back_to_roster)
         self.load(key, initial_status)
+
+    def find_student(self, event):
+        if self.key and self.page in ("Overview", "Timeline"):
+            if self.page == "Timeline":
+                self.render("Overview")
+            self.roster_search.focus_set()
+            self.roster_search.select_range(0, "end")
+            return "break"
+
+    def back_to_roster(self, event=None):
+        if self.key and self.page == "Timeline":
+            self.render("Overview")
+            return "break"
+
+    def restore_row(self):
+        # Keep a narrow search intact if the timeline moved outside its results.
+        tree = self.roster_table
+        iid = str(self.student_index)
+        if iid in tree.get_children():
+            tree.selection_set(iid)
+        if tree.selection():
+            iid = tree.selection()[0]
+            tree.focus(iid)
+            tree.see(iid)
+            tree.focus_set()
+        else:
+            self.roster_search.focus_set()
 
     def resume_review(self):
         place = self.app.history.review_place(self.key)
@@ -186,6 +215,7 @@ class Insights(ctk.CTkToplevel):
         for child in self.body.winfo_children():
             child.destroy()
         self.panels = {}
+        self.page = None
         self.nav.set("Overview")
         self.initial_status = initial_status
         self.views = None
@@ -210,6 +240,9 @@ class Insights(ctk.CTkToplevel):
         self.render(self.nav.get())
 
     def render(self, page, resume=None):
+        returning = self.page == "Timeline" and page == "Overview"
+        self.page = page
+        self.nav.set(page)
         # Reuse this lecture's tables, filters and selection. Never retain a
         # photo panel or decrypted face details after leaving the timeline.
         for child in self.body.winfo_children():
@@ -220,6 +253,8 @@ class Insights(ctk.CTkToplevel):
         if page in self.panels:
             self.box = self.panels[page]
             self.box.pack(fill="both", expand=True, padx=16, pady=12)
+            if returning:
+                self.restore_row()
             return
         self.box = ctk.CTkFrame(self.body, fg_color="transparent")
         self.box.pack(fill="both", expand=True, padx=16, pady=12)
@@ -385,6 +420,12 @@ class Insights(ctk.CTkToplevel):
             return
         controls = ctk.CTkFrame(self.box, fg_color="transparent")
         controls.pack(fill="x", pady=4)
+        def select_view(row):
+            iid = str(row)
+            t.focus(iid)
+            t.selection_set(iid)
+            t.see(iid)
+
         def jump(direction):
             hits = list(index.get(self.rows[self.student_index][1], {}))
             if not hits:
@@ -394,13 +435,12 @@ class Insights(ctk.CTkToplevel):
                 chosen = next((i for i in hits if i > current), hits[0])
             else:
                 chosen = next((i for i in reversed(hits) if i < current), hits[-1])
-            t.selection_set(str(chosen))
-            t.see(str(chosen))
+            select_view(chosen)
 
         buttons = []
         for title, delta in (("Next match", 1), ("Previous match", -1)):
-            button = quiet(controls, title, lambda d=delta: jump(d), height=38, width=134)
-            button.pack(side="right", padx=(8, 0))
+            button = quiet(controls, title, lambda d=delta: jump(d), height=44, width=134)
+            keyboard_target(button).pack(side="right", padx=(8, 0))
             buttons.append(button)
         scale = self.box._get_widget_scaling()
         ttk.Style(self).configure("Student.TCombobox", padding=round(6*scale))
@@ -417,8 +457,10 @@ class Insights(ctk.CTkToplevel):
 
         review = ctk.CTkFrame(self.box, fg_color="transparent")
         review.pack(fill="x", pady=(0, 4))
-        advance = quiet(review, "Next to check", next_pending, width=134, height=38)
-        advance.pack(side="right", padx=(8, 0))
+        advance = quiet(review, "Next to check", next_pending, width=134, height=44)
+        back = quiet(review, "Back to roster", self.back_to_roster, width=128, height=44)
+        keyboard_target(back).pack(side="right", padx=(8, 0))
+        keyboard_target(advance).pack(side="right", padx=(8, 0))
         summary = ctk.CTkLabel(review, text="", text_color="#385849", wraplength=510,
                                justify="left", anchor="w")
         summary.pack(side="left", fill="x", expand=True)
@@ -430,6 +472,7 @@ class Insights(ctk.CTkToplevel):
         left = ctk.CTkFrame(panel, fg_color="transparent")
         left.grid(row=0, column=0, sticky="nsew")
         t = table(left, [("Point", 48), ("Time", 80), ("Cam", 46), ("Face / decision", 155)])
+        t.configure(style="SavedReview.Treeview")
         t.tag_configure("matched", foreground="#12634F")
         def selected_place():
             if t.selection():
@@ -456,17 +499,16 @@ class Insights(ctk.CTkToplevel):
 
         actions = ctk.CTkFrame(left, fg_color="transparent")
         actions.pack(side="bottom", before=t.master, fill="x", pady=(0, 6))
-        marker = quiet(actions, "Save place", toggle_place, height=38)
-        marker.pack(side="left", fill="x", expand=True)
+        marker = quiet(actions, "Save place", toggle_place, height=44)
+        keyboard_target(marker).pack(side="left", fill="x", expand=True)
 
         def change_camera():
             if t.selection():
                 target = alternate.get(int(t.selection()[0]))
                 if target is not None:
-                    t.selection_set(str(target))
-                    t.see(str(target))
+                    select_view(target)
 
-        angle = quiet(actions, "Other camera", change_camera, height=38, width=130, state="disabled")
+        angle = quiet(actions, "Other camera", change_camera, height=44, width=130, state="disabled")
         right = ctk.CTkFrame(panel, fg_color="transparent")
         right.grid(row=0, column=1, sticky="nsew", padx=(12, 0))
         toolbar = ctk.CTkFrame(right, fg_color="transparent")
@@ -479,7 +521,7 @@ class Insights(ctk.CTkToplevel):
         preview.pack(fill="both", expand=True, pady=(6, 0))
         for text, action in (("+", lambda: preview.magnify(2)), ("Fit", preview.fit),
                              ("−", lambda: preview.magnify(.5))):
-            quiet(toolbar, text, action, width=44, height=36).pack(side="right", padx=2)
+            keyboard_target(quiet(toolbar, text, action, width=44, height=44)).pack(side="right", padx=2)
 
         # Build the per-student lookup once, even for large overlapping camera views.
         index, checkpoints = {}, {}
@@ -487,10 +529,13 @@ class Insights(ctk.CTkToplevel):
             t.insert("", "end", iid=str(i), values=(view["point"], view["time"], view["camera"], ""))
             if view["faces"] is not None and view["point"] is not None:
                 checkpoints.setdefault(view["point"], []).append(i)
-            for number, (name, decision, _, flagged) in enumerate(view["faces"] or [], 1):
-                if name:
-                    label = f"{number} / {decision}" + (" • check photo" if flagged else "")
-                    index.setdefault(name, {}).setdefault(i, []).append(label)
+            for number, face in enumerate(view["faces"] or [], 1):
+                if face[0]:
+                    index.setdefault(face[0], {}).setdefault(i, []).append(number)
+
+        def face_label(view, number):
+            _, decision, _, flagged = view["faces"][number-1]
+            return f"{number} / {decision}" + (" • check photo" if flagged else "")
 
         # Use the same camera as the flagged view. Never link to expired evidence.
         available = {(v["camera"], v["point"]): i for i, v in enumerate(views)
@@ -515,10 +560,10 @@ class Insights(ctk.CTkToplevel):
                 comparing = (current, target)
             else:
                 return
-            t.selection_set(str(target))
-            t.see(str(target))
+            select_view(target)
 
-        compare_button = quiet(left, "Compare earlier view", compare, height=36)
+        compare_button = quiet(left, "Compare earlier view", compare, height=44)
+        keyboard_target(compare_button)
         alternate = {}
         for group in checkpoints.values():
             for offset, source in enumerate(group):
@@ -527,7 +572,7 @@ class Insights(ctk.CTkToplevel):
                         alternate[source] = target
                         break
         if alternate:
-            angle.pack(side="right", padx=(8, 0))
+            keyboard_target(angle).pack(side="right", padx=(8, 0))
 
         def show(event=None):
             nonlocal comparing
@@ -550,19 +595,17 @@ class Insights(ctk.CTkToplevel):
             photo = view.get("report_photo", view["position"])
             caption.configure(text=f"Report photo {photo}" if photo else "Local evidence")
             student = self.rows[self.student_index][1]
-            candidates = [(decision, flagged) for name, decision, _, flagged in view["faces"] or []
-                          if name == student]
-            if candidates:
-                decision = candidates[0][0] if len(candidates) == 1 else "conflict"
-                reason = explain_decision(decision, any(flag for _, flag in candidates))
+            numbers = index.get(student, {}).get(current, ())
+            if numbers:
+                decision = view["faces"][numbers[0]-1][1] if len(numbers) == 1 else "conflict"
+                reason = explain_decision(decision, any(view["faces"][n-1][3] for n in numbers))
             elif view["faces"] is None:
                 reason = "The evidence for this view is unavailable."
             else:
                 reason = "No match in this view. This does not establish absence."
-            numbers = [str(i) for i, face in enumerate(view["faces"] or [], 1) if face[0] == student]
             if numbers:
                 heading = "Face " if len(numbers) == 1 else "Faces "
-                reason = f"Checkpoint {view['point']} · Camera {view['camera']} · {heading}{', '.join(numbers)}\n{reason}"
+                reason = f"Checkpoint {view['point']} · Camera {view['camera']} · {heading}{', '.join(map(str, numbers))}\n{reason}"
             explanation.configure(text=reason)
             preview.request(view, student)
 
@@ -577,7 +620,8 @@ class Insights(ctk.CTkToplevel):
             if restore is not None:
                 first = next(i for i, view in enumerate(views) if view["position"] == restore)
             for i, view in enumerate(views):
-                detail = ", ".join(matches.get(i, ())) or ("Unavailable" if view["faces"] is None else "No match")
+                detail = ", ".join(face_label(view, n) for n in matches.get(i, ()))
+                detail = detail or ("Unavailable" if view["faces"] is None else "No match")
                 tags = ("matched",) if i in matches else ()
                 t.item(str(i), values=(view["point"], view["time"], view["camera"], detail), tags=tags)
             status = self.rows[self.student_index][3]
@@ -588,13 +632,25 @@ class Insights(ctk.CTkToplevel):
             detail = (f"Candidate views {len(matches)}   ·   Checkpoints {points}" if matches else
                       "No candidate found. Check the photos manually.")
             summary.configure(text=f"{status}   ·   {detail}")
-            t.selection_set(str(first))
-            t.see(str(first))
+            select_view(first)
             show()
 
         selector.bind("<<ComboboxSelected>>", populate)
         t.bind("<<TreeviewSelect>>", show)
+        def shortcut(action):
+            def run(event):
+                action()
+                return "break"
+            return run
+
+        # Keep letter keys local to the photo list so the student selector
+        # can still use native type-ahead and search fields accept text.
+        t.bind("<Key-n>", shortcut(advance.invoke))
+        t.bind("<Key-a>", shortcut(change_camera))
+        t.bind("<Left>", shortcut(lambda: jump(-1)))
+        t.bind("<Right>", shortcut(lambda: jump(1)))
         populate(restore=position)
+        t.focus_set()
 
     def health(self):
         flagged = sum(v.get("flagged", 0) for v in self.views)
@@ -637,7 +693,7 @@ class Insights(ctk.CTkToplevel):
             self.nav.set("Timeline")
             self.render("Timeline", resume=(views, position))
 
-        open_button = quiet(controls, "View evidence", open_view, height=36, state="disabled")
+        open_button = keyboard_target(quiet(controls, "View evidence", open_view, height=44, state="disabled"))
         open_button.pack(side="right")
         t.bind("<Return>", open_view)
         t.bind("<Double-1>", open_view)
@@ -687,9 +743,12 @@ class Insights(ctk.CTkToplevel):
             bar.set(counts[status]/max(1,len(self.rows)))
         filters = ctk.CTkFrame(self.box,fg_color="transparent")
         filters.pack(fill="x",pady=(16,2))
-        search = ctk.CTkEntry(filters,placeholder_text="Name, =001 or @A")
+        search = ctk.CTkEntry(filters, placeholder_text="Name, =001 or @A", height=44)
         search.pack(side="left",fill="x",expand=True)
         t = table(self.box,[("Student",370),("Observations",110),("Proposed status",135)])
+        ttk.Style(self).configure("SavedReview.Treeview", rowheight=round(44*self.box._get_widget_scaling()))
+        t.configure(style="SavedReview.Treeview")
+        self.roster_search, self.roster_table = search, t
         def inspect(event=None):
             if not t.selection():
                 return
@@ -727,9 +786,9 @@ class Insights(ctk.CTkToplevel):
             elif t.yview()[0] > 0:
                 t.yview_moveto(0)
 
-        inspect_button = quiet(filters, "View evidence", inspect, height=36, state="disabled")
-        inspect_button.pack(side="right")
-        mode = ctk.CTkOptionMenu(filters,values=["All","Needs review","Present","Review","Not detected","Present (1–2 hits)","Update changed"],command=refresh)
+        inspect_button = quiet(filters, "View evidence", inspect, height=44, state="disabled")
+        keyboard_target(inspect_button).pack(side="right")
+        mode = ctk.CTkOptionMenu(filters,height=44,values=["All","Needs review","Present","Review","Not detected","Present (1–2 hits)","Update changed"],command=refresh)
         mode.set(self.initial_status)
         self.initial_status = "All"
         mode.pack(side="right",padx=8)
@@ -745,6 +804,28 @@ class Insights(ctk.CTkToplevel):
                 inspect()
             return "break"
 
+        def focus_row(event):
+            refresh()
+            matches = t.get_children()
+            if matches:
+                iid = (t.selection() or matches)[0]
+                t.focus(iid)
+                t.selection_set(iid)
+                t.see(iid)
+                t.focus_set()
+            return "break"
+
+        def cycle_filter(direction):
+            values = mode.cget("values")
+            mode.set(values[(values.index(mode.get()) + direction) % len(values)])
+            refresh()
+            search.focus_set()
+            return "break"
+
+        for widget in (search, t):
+            widget.bind("<Alt-Down>", lambda event: cycle_filter(1))
+            widget.bind("<Alt-Up>", lambda event: cycle_filter(-1))
+        search.bind("<Down>", focus_row)
         search.bind("<Return>", open_unique)
         search.bind("<KeyRelease>",refresh)
         for action in ("<<Paste>>", "<<Cut>>"):
