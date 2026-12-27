@@ -1,11 +1,12 @@
 import gc
 import json
 import sqlite3
-from ui import font, heading, line, quiet, ACCENT, INK, RUST, MUTED, WASH, CAMERA, HOVER
+from ui import keyboard_target, font, heading, line, quiet, ACCENT, INK, RUST, MUTED, WASH, CAMERA, HOVER
 from core.attendance import Lecture, Policy
 from core.roster import RosterSelection, division_summary
 from core.frame_history import FrameHistory
 from core.capture_schedule import CaptureSchedule
+from tabs.subject_picker import SubjectPicker, short_subject
 from tabs.lecture_clock import LectureClock, clock_text
 from core.preview import PreviewGrid, framing_rows
 from core.cameras import Camera, parse_sources, parse_zones, zone_rectangles
@@ -88,11 +89,11 @@ class LiveCaptureTab:
         term = getattr(self.app.face_recognition.registry,"term","")
         if term:
             ctk.CTkLabel(top,text=term,text_color=MUTED).pack(side="left",padx=12)
-        self.upload_btn = quiet(top,"Use a photo",self.upload_photo_attendance,height=41,width=128)
+        self.upload_btn = quiet(top,"Use a photo",self.upload_photo_attendance,height=44,width=128)
         self.upload_btn.pack(side="right")
         self.extras = ctk.CTkButton(top,text="Expressions",command=self.toggle_expressions,
                                    fg_color="transparent",text_color=ACCENT,hover_color=WASH,
-                                   width=125,height=41,font=font(14,True))
+                                   width=125,height=44,font=font(14,True))
         self.extras.pack(side="right",padx=10)
         yield
         body = ctk.CTkFrame(page,fg_color="transparent")
@@ -103,14 +104,12 @@ class LiveCaptureTab:
         ctk.CTkLabel(options,text="Lecture setup",font=font(18,True)).pack(anchor="w")
         ctk.CTkLabel(options,text="Subject",font=font(13),text_color=MUTED).pack(anchor="w",pady=(10,2))
         yield
-        choices = [SELECT_SUBJECT_PLACEHOLDER]+list(get_all_subjects())
-        if self.app.subject_var.get() not in choices:
-            self.app.subject_var.set(choices[0])
-        self.subject_dropdown = ctk.CTkOptionMenu(options,variable=self.app.subject_var,values=choices,
-            height=42,
-            font=font(15,True),text_color_disabled=INK,dynamic_resizing=False,command=self.on_subject_selected)
+        self.subject_font = font(15,True)
+        self.subject_dropdown = ctk.CTkButton(options, text="", height=46, anchor="w",
+            font=self.subject_font, text_color_disabled=INK, command=self.choose_subject)
+        self.set_subjects(get_all_subjects())
         self.subject_dropdown.pack(fill="x")
-        self.roster_btn = quiet(options,"Select lecture roster",self.edit_roster,height=42)
+        self.roster_btn = quiet(options,"Select lecture roster",self.edit_roster,height=44)
         self.roster_btn.pack(fill="x",pady=(10,16))
         line(options)
         yield
@@ -164,11 +163,34 @@ class LiveCaptureTab:
         ctk.CTkLabel(self.idle,text="Preview without recording attendance.",text_color="#BDCEC4",font=font(14)).pack(pady=(2,15))
         yield
         self.try_btn = ctk.CTkButton(self.idle,text="Preview cameras",command=self.begin_preview,
-                                     corner_radius=21,fg_color="white",hover_color=WASH,text_color=INK,height=42,width=164,font=font(14,True))
+                                     corner_radius=21,fg_color="white",hover_color=WASH,text_color=INK,height=44,width=164,font=font(14,True))
         self.try_btn.pack()
         self.stop_preview_btn = quiet(controls,"Stop preview",self.stop_preview,width=119,height=46)
         self.check_btn = quiet(controls,"Check framing",self.check_framing,width=125,height=46)
+        for button in (self.upload_btn, self.extras, self.subject_dropdown, self.roster_btn,
+                       self.try_btn, self.start_btn, self.capture_btn, self.privacy,
+                       self.stop_preview_btn, self.check_btn):
+            keyboard_target(button)
         self.on_subject_selected(self.app.subject_var.get())
+
+    def set_subjects(self, subjects):
+        self.subjects = tuple(subjects)
+        if self.app.subject_var.get() not in self.subjects:
+            self.app.subject_var.set(SELECT_SUBJECT_PLACEHOLDER)
+        self.update_subject_caption()
+
+    def update_subject_caption(self):
+        name = short_subject(self.app.subject_var.get(), self.subject_font.measure)
+        self.subject_dropdown.configure(text=f"  {name}  ▾")
+
+    def choose_subject(self):
+        if self.lecture or self.busy or self.app.grab_current():
+            return
+
+        def choose(value):
+            self.app.subject_var.set(value)
+            self.on_subject_selected(value)
+        SubjectPicker(self.app, self.subject_dropdown, self.subjects, self.app.subject_var.get(), choose)
 
     def show_framing(self,results,balanced,zones):
         if not self.activity.winfo_manager():
@@ -964,6 +986,7 @@ class LiveCaptureTab:
             self._show_attendance_result_dialog(results, status, completed)
 
     def on_subject_selected(self, selected_value):
+        self.update_subject_caption()
         try:
             selected = self.read_rosters().get(selected_value, [])
             count = len(selected)
@@ -990,6 +1013,7 @@ class LiveCaptureTab:
         self._subject_reset_timer = None
         self.stop_camera()
         self.app.subject_var.set(SELECT_SUBJECT_PLACEHOLDER)
+        self.update_subject_caption()
         self.roster_btn.configure(text="Select lecture roster")
 
     def update_status(self, text, color):

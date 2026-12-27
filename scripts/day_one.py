@@ -141,7 +141,7 @@ def rehearse(check, day_two=False):
         app.show_reports()
         app.show_live_capture()
         tab = app.live_capture_tab
-        assert "DBMS" in tab.subject_dropdown.cget("values")
+        assert "DBMS" in tab.subjects
         app.subject_var.set("DBMS")
         tab.on_subject_selected("DBMS")
         tab.begin_preview()

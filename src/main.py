@@ -121,7 +121,7 @@ class AttendanceApp(ctk.CTk):
         scale = ctk.ScalingTracker.get_widget_scaling(self)
         roomy = self.board_mode and self.winfo_screenheight()/scale >= 650
         for button,icon,label in self.nav_buttons.values():
-            button.configure(height=52 if roomy else 42)
+            button.configure(height=52 if roomy else 44)
             label.configure(font=ui.font(17 if self.board_mode else 15,family="Segoe UI Semibold"))
         ui.ttk.Style(self).configure("Treeview",rowheight=round((52 if self.board_mode else 38)*scale),
                                      font=("Segoe UI",-round((16 if self.board_mode else 14)*scale)))

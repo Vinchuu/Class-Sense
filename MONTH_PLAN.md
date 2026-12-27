@@ -212,3 +212,7 @@ The installer rehearsal also reproduced a saved-place timeout. The traceback sho
 The bundled image trial in scripts/benchmark.py flagged a clock overlay, JPEG quality 60 and mild synthetic sensor noise. A one-pixel horizontal shift and a 24 × 24 changed region did not trigger warnings. The noise case shows why this check stays advisory. The test uses image transformations and supplies no classroom accuracy estimate. The 1080p scene comparison alone took a local median of 2.53 ms over 20 runs.
 
 Check up to eight recent samples from the same camera, newest first. Ignore views with grayscale standard deviation below 12. The current heuristic requires a mean absolute difference at most 0.85 and maximum difference at most 8 across the reduced images. Camera health links to the paired checkpoints. Tests cover compact reports, camera isolation, expired evidence and returning to the selected student's original view.
+
+### Day 9 · Keyboard and display checks
+
+Ran scripts/check_keyboard.py with arguments 1, 1.25 and 1.5 on a Windows desktop at a forced 990 × 590 logical window size. Checked sidebar navigation, forward and reverse Tab, search focus, two long titles differing only by division, cancellation and focus restoration. Checked primary live and mock preview controls for 44 logical pixels of height with rounding tolerance. These are simulated app scales on one desktop. Physical touch, glare and readability from classroom seats remain untested.

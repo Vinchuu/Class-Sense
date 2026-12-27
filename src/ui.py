@@ -1,5 +1,5 @@
 """Common typography, navigation and controls for the Windows desktop."""
-from tkinter import ttk
+from tkinter import ttk, Frame, Misc
 import customtkinter as ctk
 
 PAPER = "#EDEBE3"
@@ -72,6 +72,27 @@ def setup(root):
 
 
 
+def keyboard_target(widget, command=None, ring=RUST):
+    """Give a custom button or navigation row native Tab traversal and a focus ring."""
+    width, color = widget.cget("border_width"), widget.cget("border_color")
+    Frame.configure(widget, takefocus=1)
+
+    def activate(event):
+        if command is not None:
+            command()
+        elif widget.cget("state") != "disabled":
+            widget.invoke()
+        return "break"
+
+    # CustomTkinter.bind delegates to child canvases. Keyboard events arrive
+    # on the outer Tk frame which owns traversal.
+    Misc.bind(widget, "<FocusIn>", lambda e: widget.configure(border_width=3, border_color=ring))
+    Misc.bind(widget, "<FocusOut>", lambda e: widget.configure(border_width=width, border_color=color))
+    for key in ("<Return>", "<space>"):
+        Misc.bind(widget, key, activate)
+    return widget
+
+
 def sidebar(app):
     rail = ctk.CTkFrame(app, width=188, corner_radius=21, fg_color=RAIL)
     rail.grid(row=0, column=0, sticky="nsew",padx=(12,10),pady=12)
@@ -97,15 +118,16 @@ def sidebar(app):
         (7,"reports","Reports","\ue8a5",app.show_reports),
         (9,"cleanup","Retention","\ue823",app.show_cleanup),
         (10,"settings","Settings","\ue713",app.show_settings)]
-    app.board_button = ctk.CTkButton(rail,text="Full screen",command=app.toggle_board,height=42,
+    app.board_button = ctk.CTkButton(rail,text="Full screen",command=app.toggle_board,height=44,
                                      fg_color=RAIL_HOVER,hover_color="#386357",text_color=SURFACE,font=font(14,True))
     app.board_button.grid(row=8,column=0,sticky="sew",padx=12,pady=5)
+    keyboard_target(app.board_button, ring=GOLD)
     app.nav_buttons = {}
     app.nav_hover = None
     app.nav_timer = None
     app.nav_styles = {}
     for row,key,caption,glyph,cmd in items:
-        button = ctk.CTkFrame(rail,height=42,fg_color=RAIL,corner_radius=12,cursor="hand2")
+        button = ctk.CTkFrame(rail,height=44,fg_color=RAIL,corner_radius=12,cursor="hand2")
         button.grid(row=row,column=0,sticky="ew",padx=11,pady=(1,14 if row==10 else 1))
         button.grid_propagate(False)
         button.rowconfigure(0,weight=1)
@@ -114,6 +136,7 @@ def sidebar(app):
         label=ctk.CTkLabel(button,text=caption,font=font(15,family="Segoe UI Semibold"),cursor="hand2")
         label.grid(row=0,column=1,sticky="w")
         app.nav_buttons[key]=(button,icon,label)
+        keyboard_target(button, lambda k=key,go=cmd: app.navigate(k,go), SURFACE)
         for child in (button,icon,label):
             child.bind("<Button-1>",lambda e,k=key,go=cmd:app.navigate(k,go))
             child.bind("<Enter>",lambda e,k=key:hover_nav(app,k))

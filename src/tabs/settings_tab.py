@@ -16,7 +16,6 @@ from config import (
     THEME_COLORS, FONT_FAMILY, get_all_subjects
 )
 
-from tabs.live_capture_tab import SELECT_SUBJECT_PLACEHOLDER
 
 logger = logging.getLogger(__name__)
 
@@ -385,12 +384,8 @@ class SettingsTab:
             config.TIMETABLE = fac_map
 
             if hasattr(self.app, 'live_capture_tab') and hasattr(self.app.live_capture_tab, 'subject_dropdown') and self.app.live_capture_tab.subject_dropdown and self.app.live_capture_tab.subject_dropdown.winfo_exists():
-                sub_list = [SELECT_SUBJECT_PLACEHOLDER] + list(fac_map.keys())
-                self.app.live_capture_tab.subject_dropdown.configure(values=sub_list)
-                if hasattr(self.app, 'subject_var') and self.app.subject_var:
-                    if self.app.subject_var.get() not in sub_list:
-                        self.app.subject_var.set(SELECT_SUBJECT_PLACEHOLDER)
-            
+                self.app.live_capture_tab.set_subjects(fac_map)
+
             messagebox.showinfo("Success", "Settings saved.")
             logger.info("Settings saved successfully")
         except ValueError as exc:

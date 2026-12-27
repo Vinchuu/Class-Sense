@@ -417,3 +417,9 @@ During partial outages the camera strip lists the offline camera numbers. A skip
 In the current lecture results, **Weak support** appears when the optional photo check has held at least one observation. It includes students who later qualified at another checkpoint. Use **Next to check** inside the photo viewer to move between unresolved students in the current filter. It wraps at the end, starts each student on their related faces and makes no changes to the proposal. Choose **All photos** for manual inspection when there are no related faces.
 
 **Benchmark Light.cmd** now measures temporary enrollment allocations for five probes and 5,200 synthetic identities. These allocations exclude the stored gallery, model and camera buffers. Enrollment compares up to 256 identities at a time and keeps track of which profile owns the closest individual photo during the same pass.
+
+### Day 9 · Choosing a subject by keyboard
+
+In Live capture, use Tab or Shift+Tab to reach the subject button, then press Space or Enter. Type words from the subject in any order. For example, “division distributed” finds both divisions of Advanced Distributed Systems. Use the arrow keys and read the full name beneath the list before pressing Enter. Escape keeps your previous choice. The compact button preserves the end of a long name so you can check the division.
+
+In Switch lecture, type a search, press Down to enter the results and check the full subject below the list. Enter opens the selected lecture.
