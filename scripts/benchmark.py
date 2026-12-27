@@ -27,6 +27,30 @@ def measure(name, operation, repetitions):
     return result
 
 
+def scene_benchmark(photo):
+    """Illustrate the warning boundary with a local fixture and deterministic changes."""
+    from core.frame_history import FrameHistory
+    stamp = photo.copy()
+    cv2.putText(stamp, "10:59", (3,24), 0, .65, (255,255,255), 2)
+    jpeg = cv2.imdecode(cv2.imencode(".jpg", photo, [cv2.IMWRITE_JPEG_QUALITY, 60])[1],
+                        cv2.IMREAD_COLOR)
+    noise = np.random.default_rng(701).normal(0, 3, photo.shape)
+    noisy = np.clip(photo + noise, 0, 255).astype(np.uint8)
+    moved = photo.copy()
+    moved[175:199, 100:124] = 255
+    for title, probe in (("Clock",stamp), ("JPEG 60",jpeg), ("Noise",noisy),
+                         ("Local change",moved), ("One pixel shift",np.roll(photo,1,axis=1))):
+        history = FrameHistory()
+        history.compare_scene(1, 1, photo)
+        print(f"{title} low-change warning", history.compare_scene(1, 2, probe) == 1)
+    history = FrameHistory()
+    large = cv2.resize(photo, (1920,1080))
+    for i in range(8):
+        history.compare_scene(1, i+1, np.roll(large, 32*(i+1), axis=1))
+    points = iter(range(9, 30))
+    measure("Scene comparison / 1080p", lambda: history.compare_scene(1, next(points), large), 20)
+
+
 def benchmark(root):
     config.DATA_DIR = root
     config.ENCODINGS_FILE = root / "empty.pkl"
@@ -62,6 +86,7 @@ def benchmark(root):
                                     dtype=np.uint8), cv2.IMREAD_COLOR)
     if photo is None:
         raise ValueError("Cannot read the offline benchmark fixture.")
+    scene_benchmark(photo)
     tile = cv2.resize(photo[:300, 75:375], (270, 270))
     frame = np.tile(tile, (3, 4, 1))
     engine.db.data["sample"] = [unit(engine.app.get(photo)[0].embedding)]

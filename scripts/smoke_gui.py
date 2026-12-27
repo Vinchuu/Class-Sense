@@ -207,6 +207,8 @@ def smoke(root):
         assert "1/1 scheduled checkpoints recorded" in body and "1 extra" in body
         assert "Repeated images skipped for cameras 2" in body
         assert "Camera 2 repeated camera 1 at checkpoint 1" in body
+        assert "Views with low scene change 1" in body
+        assert "Compare checkpoints 1 and 2" in next(main.REPORTS_DIR.glob("*.txt")).read_text(encoding="utf8")
         assert "Extra capture" in body and "Scheduled minute 0" in body
         print("Two-camera lecture, schedule coverage, stop during inference and report saved")
         lecture = Lecture("Trial", tuple(f"P{i}" for i in range(200)), Policy(), "09:00")

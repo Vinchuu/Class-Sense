@@ -49,6 +49,7 @@ def sample(folder, count):
         if i in (5, 7):
             faces.append(Detection((125, 90, 180, 144), ids[-2], .45, "review"))
         lecture.captures.append(Capture(f"09:{i//2*10:02}", faces, buffer.getvalue(), 1+i%2, 1+i//2))
+    lecture.captures[5].metrics["similar_point"] = 1
     lecture.captures[0].metrics["duplicate_feeds"] = ["Camera 3 repeated camera 1 at checkpoint 1"]
     with patch("report_generator.REPORTS_DIR", folder):
         return Path(ReportGenerator().lecture_report(lecture, "10:00")[0]).stem
@@ -136,6 +137,20 @@ def check(app, folder):
         win.render("Overview")
         assert win.box is overview
         app.update()
+    win.render("Camera health")
+    filtered = find(win.box, ctk.CTkCheckBox)
+    filtered.toggle()
+    app.update()
+    assert health.get_children() == ("6",) and not health.selection()
+    health.selection_set("6")
+    app.update()
+    next(w for w in widgets(win.box) if isinstance(w, ctk.CTkButton) and
+         w.cget("text") == "View evidence").invoke()
+    app.update()
+    assert win.nav.get() == "Timeline" and find(win.box, ttk.Treeview).selection() == ("5",)
+    win.nav.set("Overview")
+    win.render("Overview")
+    app.update()
     roster = find(overview, ttk.Treeview)
     mode = find(overview, ctk.CTkOptionMenu)
     for status in ("Present (1–2 hits)", "Update changed", "All"):
@@ -186,6 +201,18 @@ def check(app, folder):
         return any(fragment in w.cget("text") for w in widgets(win.box) if isinstance(w, ctk.CTkLabel))
     assert explains("Checkpoint 3 · Camera 2 · Face 199")
     assert explains("below the match threshold")
+    compare = next(w for w in widgets(win.box) if isinstance(w, ctk.CTkButton)
+                   and "Compare with checkpoint 1" in w.cget("text"))
+    assert compare.winfo_ismapped()
+    compare.invoke()
+    app.update()
+    assert table.selection() == ("1",) and selector.current() == 198
+    wait_for(app, lambda: preview.photo is not None and preview.photo.width == 801)
+    assert "Return to checkpoint 3" in compare.cget("text")
+    compare.invoke()
+    app.update()
+    assert table.selection() == ("5",) and selector.current() == 198
+    wait_for(app, lambda: preview.photo is not None and preview.photo.width == 805)
     assert angle.winfo_ismapped()
     angle.invoke()
     app.update()

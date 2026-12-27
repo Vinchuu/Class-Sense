@@ -805,6 +805,14 @@ class LiveCaptureTab:
                     captures.append(capture)
                     if history is not None:
                         history.recorded(key)
+                        try:
+                            similar = history.compare_scene(number, checkpoint, frame)
+                            if similar is not None:
+                                capture.metrics["similar_point"] = similar
+                                capture.metrics.setdefault("warnings", []).append(
+                                    f"Very little change since checkpoint {similar}. Check the feed.")
+                        except Exception:
+                            logger.exception("Optional scene comparison unavailable")
                 except Exception:
                     logger.exception("Capture failed for camera %d", number)
             successful = {capture.camera for capture in captures}

@@ -296,6 +296,8 @@ class ResultReview(ctk.CTkToplevel):
             face = view.detections[number-1]
             text += f"   ·   Face {number}   ·   {face.decision}"
             text += "\n" + explain_decision(face.decision, face.flagged)
+        if view.metrics.get("similar_point"):
+            text += f"\nLow scene change since checkpoint {view.metrics['similar_point']}. Check the feed."
         self.note.configure(text=text)
         self.caption.configure(text=f"{self.index+1} of {len(self.items)}")
         try:

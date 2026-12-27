@@ -46,6 +46,20 @@ class CompactReportTests(unittest.TestCase):
         self.lecture.captures[0].metrics.update(stability=.99, detail=99)
         self.assertEqual(select_photos(self.lecture), [2, 4, 5])
 
+    def test_scene_warning_keeps_status_and_compact_photo_limit(self):
+        before = self.lecture.results()
+        self.lecture.captures[-1].metrics.update(similar_point=2, warnings=["Low scene change"])
+        with TemporaryDirectory() as folder:
+            directory = Path(folder) / "reports"
+            with patch("report_generator.REPORTS_DIR", directory):
+                path, text = ReportGenerator().lecture_report(self.lecture, "10:00")
+            doc = Document(path)
+            self.assertEqual(len(doc.inline_shapes), 3)
+            self.assertTrue(any("Views with low scene change 1" in p.text for p in doc.paragraphs))
+            self.assertIn("Compare checkpoints 2 and 6", Path(text).read_text(encoding="utf8"))
+            self.assertEqual(History(directory).views(Path(path).stem)[-1]["similar_point"], 2)
+        self.assertEqual(self.lecture.results(), before)
+
     def test_keep_omitted_student_and_all_views_until_expiry(self):
         self.lecture.captures[3].detections.pop()
         self.lecture.captures[5].detections = [Detection((), "G", .8, "strong")]

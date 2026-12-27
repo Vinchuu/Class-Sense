@@ -1,12 +1,39 @@
-"""Worker-only exact duplicate screening for a single live lecture."""
+"""Worker-only frame checks for a single live lecture."""
+from collections import deque
 from hashlib import sha256
 
+import cv2
 import numpy as np
 
 
 class FrameHistory:
     def __init__(self):
         self._recorded = {}
+        self._recent = {}
+
+    def compare_scene(self, camera, checkpoint, frame):
+        """Remember only successful views. Similarity is advisory, never a rejection."""
+        height, width = frame.shape[:2]
+        if height < 80 or width < 96 or frame.dtype != np.uint8:
+            return None
+        # Keep the central band so a clock overlay alone cannot hide a frozen feed.
+        band = frame[height//10:height-height//10]
+        reduced = cv2.resize(band, (96, 56), interpolation=cv2.INTER_AREA)
+        gray = cv2.cvtColor(reduced, cv2.COLOR_BGR2GRAY)
+        if gray.std() < 12:
+            return None
+        recent = self._recent.setdefault(camera, deque(maxlen=8))
+        match = None
+        for point, shape, earlier in reversed(recent):
+            if point >= checkpoint or shape != frame.shape:
+                continue
+            delta = cv2.absdiff(gray, earlier)
+            # A local change such as one moving head can vanish in a room average.
+            if delta.mean() <= .85 and delta.max() <= 8:
+                match = point
+                break
+        recent.append((checkpoint, frame.shape, gray))
+        return match
 
     def inspect(self, camera, frame, checkpoint, zones=()):
         """Return a pending key or the camera and checkpoint that supplied the pixels."""

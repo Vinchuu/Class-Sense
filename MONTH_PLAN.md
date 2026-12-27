@@ -206,3 +206,9 @@ For 12 aligned crops made by shifting a bundled sample, the median recognition-o
 A two-camera rehearsal reproduced a copied image under a different camera number. The live worker now checks exact frame fingerprints across sources and skips redundant model work. The practice exercise checks duplicate feeds at one checkpoint and the model rehearsal checks a delayed copy. Recompressed frames or timestamps overlaid on video can still defeat this check. Recognition thresholds and attendance rules are unchanged.
 
 The installer rehearsal also reproduced a saved-place timeout. The traceback showed Tk font cleanup on the photo worker during document parsing. The timeline now collects unreachable widgets on the UI thread before starting its worker. Keep the close, reopen and resume sequence in the packaged GUI rehearsal.
+
+### Day 8 · Low scene change warnings
+
+The bundled image trial in scripts/benchmark.py flagged a clock overlay, JPEG quality 60 and mild synthetic sensor noise. A one-pixel horizontal shift and a 24 × 24 changed region did not trigger warnings. The noise case shows why this check stays advisory. The test uses image transformations and supplies no classroom accuracy estimate. The 1080p scene comparison alone took a local median of 2.53 ms over 20 runs.
+
+Check up to eight recent samples from the same camera, newest first. Ignore views with grayscale standard deviation below 12. The current heuristic requires a mean absolute difference at most 0.85 and maximum difference at most 8 across the reduced images. Camera health links to the paired checkpoints. Tests cover compact reports, camera isolation, expired evidence and returning to the selected student's original view.

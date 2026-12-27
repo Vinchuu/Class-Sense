@@ -492,6 +492,33 @@ class Insights(ctk.CTkToplevel):
                     label = f"{number} / {decision}" + (" • check photo" if flagged else "")
                     index.setdefault(name, {}).setdefault(i, []).append(label)
 
+        # Use the same camera as the flagged view. Never link to expired evidence.
+        available = {(v["camera"], v["point"]): i for i, v in enumerate(views)
+                     if v["faces"] is not None and v["point"] is not None}
+        related = {}
+        for i, view in enumerate(views):
+            prior = available.get((view["camera"], view.get("similar_point")))
+            if prior is not None and prior < i and view["faces"] is not None:
+                related[i] = prior
+        comparing = None
+
+        def compare():
+            nonlocal comparing
+            if not t.selection():
+                return
+            current = int(t.selection()[0])
+            if comparing and comparing[1] == current:
+                target = comparing[0]
+                comparing = None
+            elif current in related:
+                target = related[current]
+                comparing = (current, target)
+            else:
+                return
+            t.selection_set(str(target))
+            t.see(str(target))
+
+        compare_button = quiet(left, "Compare earlier view", compare, height=36)
         alternate = {}
         for group in checkpoints.values():
             for offset, source in enumerate(group):
@@ -503,10 +530,20 @@ class Insights(ctk.CTkToplevel):
             angle.pack(side="right", padx=(8, 0))
 
         def show(event=None):
+            nonlocal comparing
             if not t.selection():
                 return
             current = int(t.selection()[0])
             view = views[current]
+            if comparing and current != comparing[1]:
+                comparing = None
+            if comparing or current in related:
+                target = comparing[0] if comparing else related[current]
+                label = "Return to" if comparing else "Low scene change · Compare with"
+                compare_button.configure(text=f"{label} checkpoint {views[target]['point']}")
+                compare_button.pack(side="bottom", before=t.master, fill="x", pady=(0, 4))
+            else:
+                compare_button.pack_forget()
             angle.configure(state="normal" if current in alternate else "disabled")
             marker.configure(text="Clear saved place" if self.place and selected_place() == self.place else "Save place",
                              state="normal" if selected_place() else "disabled")
@@ -530,6 +567,8 @@ class Insights(ctk.CTkToplevel):
             preview.request(view, student)
 
         def populate(event=None, restore=None):
+            nonlocal comparing
+            comparing = None
             self.student_index = selector.current()
             matches = index.get(self.rows[self.student_index][1], {})
             for button in buttons:
@@ -566,7 +605,11 @@ class Insights(ctk.CTkToplevel):
         repeated = sum(len(v.get("duplicate_feeds", ())) for v in self.views)
         if repeated:
             note(self.box, f"Repeated views across cameras skipped   {repeated}   ·   Check the camera source settings.")
-        detail = note(self.box, "Select a camera row for the full diagnostics. Check flagged photos in Timeline.")
+        controls = ctk.CTkFrame(self.box, fg_color="transparent")
+        controls.pack(fill="x", pady=4)
+        detail = ctk.CTkLabel(controls, text="Select a row for full diagnostics.", anchor="w",
+                              justify="left", wraplength=410, text_color="#385849")
+        detail.pack(side="left", fill="x", expand=True)
         note(self.box, "Brightness runs from 0 to 255. Detail is Laplacian variance. Low detail can reflect the scene or focus. Photo flags require a teacher check.")
         note(self.box, "Stability estimates how similar a face embedding is to a clear view (0–1). It is experimental and does not establish identity.")
         if any(v.get("roster_check") for v in self.views):
@@ -582,7 +625,38 @@ class Insights(ctk.CTkToplevel):
             note(self.box, f"Mirrored ArcFace   /   {retry_count} retries   /   {supported} supported candidates")
         t = table(self.box,[("Point",46),("Cam",40),("Resolution",96),("FPS",48),("Retries",54),("Light",52),("Detail",57),
                             ("Stability",65),("Flags / tested",100),("Diagnostics",205)])
+
+        def open_view(event=None):
+            if not t.selection():
+                return
+            position = int(t.selection()[0])
+            views = self.app.history.views(self.key)
+            if not any(view["position"] == position for view in views):
+                detail.configure(text="This view is no longer available.")
+                return
+            self.nav.set("Timeline")
+            self.render("Timeline", resume=(views, position))
+
+        open_button = quiet(controls, "View evidence", open_view, height=36, state="disabled")
+        open_button.pack(side="right")
+        t.bind("<Return>", open_view)
+        t.bind("<Double-1>", open_view)
+        flagged_positions = [str(v["position"]) for v in self.views if v.get("similar_point")]
+        if flagged_positions:
+            def filter_views():
+                t.selection_set([])
+                t.focus("")
+                t.set_children("", *(flagged_positions if filtered.get() else
+                                     [str(v["position"]) for v in self.views]))
+                t.yview_moveto(0)
+                detail.configure(text="Select a row for full diagnostics.")
+                open_button.configure(state="disabled")
+            filtered = ctk.CTkCheckBox(controls, text=f"Low change ({len(flagged_positions)})",
+                                       command=filter_views)
+            filtered.pack(side="right", padx=8)
+
         def show_diagnostics(event):
+            open_button.configure(state="normal" if t.selection() else "disabled")
             if t.selection():
                 row = t.item(t.selection()[0], "values")
                 detail.configure(text=f"Checkpoint {row[0]}   ·   Camera {row[1]}   ·   {row[-1]}")
@@ -599,7 +673,7 @@ class Insights(ctk.CTkToplevel):
                 warnings.append("Unavailable cameras " + v["missing"])
             if v.get("screening") != "Checked":
                 warnings.append(v.get("screening","No check"))
-            t.insert("","end",values=(v["point"],v["camera"],v.get("resolution","-"),v.get("fps") or "-",v.get("retries","-"),v.get("light","-"),
+            t.insert("","end",iid=str(v["position"]),values=(v["point"],v["camera"],v.get("resolution","-"),v.get("fps") or "-",v.get("retries","-"),v.get("light","-"),
                 v.get("detail","-"),v["stability"] if v.get("stability") is not None else "-",f'{v.get("flagged",0)} / {v.get("checked",0)}',", ".join(warnings) or "OK"))
 
     def overview(self):

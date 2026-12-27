@@ -67,3 +67,34 @@ class FrameHistoryTests(unittest.TestCase):
         key, previous = self.history.inspect(2, self.frame, 1)
         self.assertIsNotNone(key)
         self.assertIsNone(previous)
+
+    def test_clock_and_recompression_warn_without_rejecting(self):
+        import cv2
+        base = np.random.default_rng(56).integers(0, 256, (480,640,3), dtype=np.uint8)
+        base = cv2.GaussianBlur(base, (17,17), 3)
+        cv2.rectangle(base, (100,100), (380,320), (240,240,240), -1)
+        self.assertIsNone(self.history.compare_scene(1, 1, base))
+        stamped = base.copy()
+        cv2.putText(stamped, "09:30", (8,35), 0, 1, (255,255,255), 2)
+        self.assertEqual(self.history.compare_scene(1, 2, stamped), 1)
+        encoded = cv2.imencode(".jpg", base, [cv2.IMWRITE_JPEG_QUALITY, 80])[1]
+        jpeg = cv2.imdecode(encoded, cv2.IMREAD_COLOR)
+        self.assertEqual(self.history.compare_scene(1, 3, jpeg), 2)
+        self.assertIsNone(self.history.compare_scene(2, 4, jpeg))
+        moved = base.copy()
+        moved[150:174,150:174] = 0
+        self.assertIsNone(self.history.compare_scene(1, 4, moved))
+        self.assertEqual(self.history.compare_scene(1, 5, base), 3)
+        self.assertIsNone(self.history.compare_scene(1, 6, base[:460]))
+        self.assertIsNone(self.history.compare_scene(1, 7, np.zeros_like(base)))
+
+    def test_scene_memory_bounded_without_keeping_full_images(self):
+        frame = np.zeros((320,480,3), dtype=np.uint8)
+        frame[100:200] = 210
+        source = weakref.ref(frame)
+        for point in range(1,15):
+            self.history.compare_scene(1, point, frame)
+        self.assertEqual(len(self.history._recent[1]), 8)
+        self.assertEqual(sum(gray.nbytes for _,_,gray in self.history._recent[1]), 43008)
+        del frame
+        self.assertIsNone(source())

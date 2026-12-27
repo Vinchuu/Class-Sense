@@ -88,6 +88,10 @@ class ReportGenerator:
         held = sum(view.metrics.get("roster_conflicts", 0) for view in lecture.captures)
         if held:
             summary += f"   |   Semester check excluded {held} face observations. Verify in Timeline."
+        similar = [v for v in lecture.captures if v.metrics.get("similar_point")]
+        if similar:
+            summary += (f"   |   Views with low scene change {len(similar)}. "
+                        "Compare in Timeline. These views still count.")
         doc.add_paragraph(summary)
         doc.add_paragraph(f"{len(photos)} of {len(lecture.captures)} photos included   |   "
                           f"{len(set().union(*matches))} distinct roster matches in these photos. "
@@ -207,6 +211,9 @@ class ReportGenerator:
                         print(coverage.gaps(), "Missing evidence cannot establish absence.", file=output)
                 for note in notes:
                     print(note, file=output)
+                for view in similar:
+                    print(f"Camera {view.camera} | Compare checkpoints {view.metrics['similar_point']} "
+                          f"and {view.checkpoint} for low scene change.", file=output)
                 for status in ("Present", "Review", "Not detected"):
                     print("=" * 60, file=output)
                     print(status.upper() + " STUDENTS", file=output)

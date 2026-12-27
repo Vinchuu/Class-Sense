@@ -264,6 +264,14 @@ During a live lecture the recognition worker checks for identical decoded pixels
 
 Open **Camera health** and select a row to read its full diagnostics, including any duplicate feed and source checkpoint. This check handles exact frozen frames and exact loops. Compression changes and near-duplicates can pass it. It does not establish liveness or prevent all replays.
 
+### Low scene change
+
+The app also compares each usable live camera view with up to eight recent views from that camera. This separate check warns when the center of the scene barely changes, even if a clock updates or JPEG compression changes. It keeps up to eight 96 × 56 grayscale samples per camera in lecture memory (42 KiB of pixel data). It saves no additional images. The existing report and history store the warning and earlier checkpoint number.
+
+Open **Camera health → Low change**, select a row and choose **View evidence**. Use **Compare with checkpoint** and **Return to checkpoint** to switch between the same camera views. The comparison is available while both views have readable evidence. The compact DOCX summarizes warnings and the text report lists the pairs.
+
+A quiet classroom can trigger this warning. Motion in the top or bottom tenth of the frame is ignored. Lighting shifts, different framing or compression may hide a repeat. The app retains the observation and applies the usual attendance rules. Exact duplicates still follow the separate skip rule above.
+
 ### Finding a student in a saved report
 
 The Word roster includes a **Photo / face** column. A link such as **2 / 3** opens photo 2 and points you to the number 3 drawn on that image. **Browse** starts at the first photo if there is no candidate. Use **Back to roster** from any photo page. The numbers also work as printed references. The plain text roster lists the same references.
