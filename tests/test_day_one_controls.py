@@ -47,6 +47,23 @@ class DayOneControls(unittest.TestCase):
     def test_roll_sort(self):
         self.assertEqual(sorted(["A10","a2","A1","A20"],key=natural_key),["A1","a2","A10","A20"])
 
+    def test_unresolved_enrollment_never_collects_photos(self):
+        form = EnrollmentTab(Mock())
+        self.assertFalse(form.needs_choice())
+        form.queue_ids = ("a", "b")
+        self.assertTrue(form.needs_choice())
+        form.queue_ids = ()
+        form.selected_label = "2 matches · choose a student"
+        form.filter_waiting = Mock()
+        form.frame = object()
+        form.validate = Mock()
+        form.capture()
+        form.validate.assert_not_called()
+        self.assertFalse(form.frame_used)
+        form.selected_id = "b"
+        form.capture()
+        form.validate.assert_called_once_with([form.frame])
+
     def test_guided_capture_skips_reused_frame(self):
         form = EnrollmentTab(Mock())
         form.reader = Mock()

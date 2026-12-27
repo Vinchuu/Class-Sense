@@ -457,3 +457,9 @@ Import adds every new student in the reviewed file. Search, status filters and p
 Use Ctrl+F to search, Alt+Left or Alt+Right to change status filters, Down to enter the results and Ctrl+Page Up or Ctrl+Page Down to change pages. Escape clears a search first.
 
 If you edit the register after opening it, use **Recheck file**. ClassSense reads the student rows again before saving. If they differ, the import stops so you can review the revised file. Existing photos and profiles stay in place.
+
+### Day 9 · Finding pending students during enrollment
+
+Press Ctrl+F to search pending students. Type `=001 @B` for roll 001 in division B. One match fills the profile automatically. With multiple matches, choose a name or use Up and Down. **Next pending** cycles through the current results. Check the name, roll and division before starting capture. If there are no matches or no student has been chosen from several results, photo collection is disabled.
+
+Escape in the search box clears an unlocked search. Outside a queue this returns to individual registration. In a queue, choose a queued student to continue. Saving a queued enrollment keeps the search active. When the last matching student is saved, clear the search to continue with the rest of the queue.

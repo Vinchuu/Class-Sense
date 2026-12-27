@@ -15,7 +15,7 @@ with tempfile.TemporaryDirectory() as work:
     settings_manager.SETTINGS_FILE = Path(work)/"settings.json"
     main.REPORTS_DIR = reports.REPORTS_DIR = Path(work)/"reports"
     main.REPORTS_DIR.mkdir()
-    eng = SimpleNamespace(registry=None,get_all_students=lambda:[], db=SimpleNamespace(data={}), labels={}, legacy={})
+    eng = SimpleNamespace(registry=None,get_all_students=lambda:[], db=SimpleNamespace(data={}), labels={}, legacy={}, originals={}, recent={})
     with patch.object(main,"FaceRecognitionModule",return_value=eng):
         app = main.AttendanceApp()
     import customtkinter as ctk
@@ -23,6 +23,9 @@ with tempfile.TemporaryDirectory() as work:
     factor = scale / app._get_window_scaling()
     ctk.set_window_scaling(factor)
     ctk.set_widget_scaling(factor)
+    app.update()
+    app.minsize(990,590)
+    app.maxsize(990,590)
     app.geometry("990x590+0+0")
     app.update()
     from core.registry import Student, Registry
@@ -30,6 +33,11 @@ with tempfile.TemporaryDirectory() as work:
     eng.registry = Registry(Path(work)/'students.sqlite')
     errors = []
     app.report_callback_exception = lambda cls,exc,tb:errors.append(exc)
+
+    def key(sequence):
+        app.focus_get().event_generate(sequence)
+        app.update()
+        assert not errors, errors
 
     def wait_for_review(dialog):
         deadline = time.monotonic()+30
@@ -112,8 +120,60 @@ with tempfile.TemporaryDirectory() as work:
         wait_for_review(dialog)
     app.update()
     assert len(form.waiting)==4 and len(eng.registry.students())==4
+    app.focus_force()
+    app.update()
+    key("<Control-f>")
+    assert app.focus_get() == form.search._entry
+    for control in (*form.controls, form.undo, form.search, form.register, form.next_button):
+        assert control.winfo_ismapped() and control.winfo_height()+2 >= 44*scale, control
+        assert control.winfo_width()+2 >= control.winfo_reqwidth(), control
+    form.search.insert(0, "=01")
+    with patch("tabs.enrollment_tab.filedialog.askopenfilenames") as choose:
+        form.upload()
+        assert not choose.called
+    assert len(form.matches) == 2 and form.needs_choice()
+    assert all(button.cget("state") == "disabled" for button in form.controls[1:4])
+    key("<Down>")
+    assert form.selected_id == initial.student_id
+    key("<Down>")
+    assert form.fields[2].get() == "B" and form.search.get() == "=01"
+    key("<Up>")
+    assert form.selected_id == initial.student_id
+    form.search.insert("end", " @B")
+    key("<KeyRelease-b>")
+    assert len(form.matches) == 1 and form.fields[2].get() == "B"
+    form.next_button.invoke()
+    assert form.fields[2].get() == "B" and form.search.get() == "=01 @B"
+    form.search.insert("end", " missing")
+    key("<KeyRelease-g>")
+    assert not form.matches and form.needs_choice() and not form.selected_id
+    key("<Escape>")
+    assert not form.needs_choice() and form.fields[0].cget("state") == "normal"
+    form.start_queue([initial.student_id])
+    assert len(form.waiting) == 1
+    app.show_student_database()
+    app.show_enrollment()
+    app.update()
+    assert not form.queue_ids and len(form.waiting) == 4
     form.select(initial.label)
     assert form.fields[0].cget("state")=="disabled"
+    # Simulate a late photo result from the previous profile.
+    from concurrent.futures import Future
+    late = Future()
+    with patch.object(form.worker, "submit", return_value=late):
+        form.validate([object()])
+        assert form.pending is late and form.search.cget("state") == "disabled"
+        with patch("tabs.enrollment_tab.messagebox.askyesno", return_value=True):
+            form.next_pending()
+            assert form.selected_id == initial.student_id
+            other = next(s for s in form.waiting.values() if s.division == "B")
+            form.select(other.label)
+        late.set_result(([], [], None, ["old result"], [], None))
+        time.sleep(.1)
+        app.update()
+        assert form.selected_id == other.student_id and not form.samples and not form.pending
+        assert "old result" not in form.hint.cget("text")
+        form.select(initial.label)
     form.samples.append((b"temporary",None))
     form.lock_search()
     assert form.search.cget("state")=="disabled"
@@ -132,11 +192,6 @@ with tempfile.TemporaryDirectory() as work:
     dialog.geometry("680x465")
     dialog.focus_force()
     app.update()
-
-    def key(sequence):
-        app.focus_get().event_generate(sequence)
-        app.update()
-        assert not errors, errors
 
     key("<Control-f>")
     assert app.focus_get() == dialog.search._entry

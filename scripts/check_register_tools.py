@@ -175,6 +175,9 @@ with tempfile.TemporaryDirectory() as work:
     app.update()
     click(app.main_frame,"Enroll selected")
     assert form.selected_id==students[2].student_id and len(form.waiting)==2
+    form.search.insert(0, "=" + students[2].roll)
+    form.filter_waiting()
+    assert len(form.matches) == 1
     for index in (2,1):
         assert form.selected_id==students[index].student_id and not form.samples
         form.samples=[(pic,np.eye(1,512,index)[0])]*5
@@ -184,6 +187,11 @@ with tempfile.TemporaryDirectory() as work:
             click(app,"Save enrollment")
             assert not failure.called,failure.call_args
         assert not form.camera_active and not form.samples and eng.registry.reference(students[index].student_id)==pic
+        if index == 2:
+            assert not form.matches and form.needs_choice() and not form.selected_id
+            assert form.controls[3].cget("state") == "disabled"
+            form.clear_pending_search(None)
+            form.next_pending()
     assert not form.queue_ids and list(form.waiting)==[students[3].label]
     app.show_live_capture()
     live=app.live_capture_tab

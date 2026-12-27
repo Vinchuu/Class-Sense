@@ -5,10 +5,11 @@ from tkinter import filedialog, messagebox
 import cv2
 import customtkinter as ctk
 from core.performance import LIGHT
+from core.roster import register_query, matches_register
 import numpy as np
 from PIL import Image
 from io import BytesIO
-from ui import heading, font, quiet, INK, MUTED, ACCENT, LINE
+from ui import keyboard_target, heading, font, quiet, INK, MUTED, ACCENT, LINE
 
 from core.registry import DuplicateFace, Student, validate_sample, register_template
 from tabs.register_review import RegisterReview
@@ -23,8 +24,12 @@ class EnrollmentTab:
 
     def __init__(self, app):
         self.app = app
+        app.bind("<Control-f>", self.find_pending, add="+")
         # A real placeholder releases the previous Tk image on every stop/start.
         self.blank_image = ctk.CTkImage(Image.new("RGB", (1, 1), "#162C27"), size=(1, 1))
+        self.selected_label = "Individual registration"
+        self.selected_id = None
+        self.queue_ids = ()
         self.camera_active = False
         self.frame_used = False
         self.reader = None
@@ -62,20 +67,27 @@ class EnrollmentTab:
         form.grid(row=0, column=0, sticky="nsew", padx=(20, 10), pady=20)
         heading(form,"Enrollment").pack(anchor="w",padx=15,pady=(12,15))
         yield
-        quiet(form,"Import Excel or CSV",self.import_register,height=40).pack(fill="x",padx=15)
-        ctk.CTkButton(form, text="Save blank Excel template", command=self.save_template,
+        importer = quiet(form, "Import Excel or CSV", self.import_register, height=44)
+        keyboard_target(importer).pack(fill="x", padx=15)
+        template = ctk.CTkButton(form, text="Save blank Excel template", command=self.save_template,
                       text_color=ACCENT, fg_color="transparent", hover_color="#E9F0E6",
-                      height=32, font=font(13,True)).pack(anchor="w",padx=15,pady=(3,0))
+                      height=44, font=font(13,True))
+        keyboard_target(template).pack(anchor="w",padx=15,pady=(3,0))
         yield
-        self.search = ctk.CTkEntry(form, placeholder_text="Search pending students",height=36)
+        self.search = ctk.CTkEntry(form, placeholder_text="Name, =001 or @A",height=44)
         self.search.pack(fill="x",padx=15,pady=(8,0))
         self.search.bind("<KeyRelease>", self.filter_waiting)
-        self.register = ctk.CTkOptionMenu(form, height=36,dynamic_resizing=False,values=["Individual registration"], command=self.select)
+        for action in ("<<Paste>>", "<<Cut>>"):
+            self.search.bind(action, lambda event: event.widget.after_idle(self.filter_waiting))
+        self.search.bind("<Escape>", self.clear_pending_search)
+        self.search.bind("<Down>", lambda event: self.next_pending())
+        self.search.bind("<Up>", lambda event: self.next_pending(-1))
+        self.register = ctk.CTkOptionMenu(form, height=44,dynamic_resizing=False,values=["Individual registration"], command=self.select)
         self.register.pack(fill="x", padx=15, pady=8)
         yield
-        self.next_button = quiet(form,"Next pending",self.next_pending,height=40)
+        self.next_button = quiet(form,"Next pending",self.next_pending,height=44)
         self.next_button.pack(fill="x",padx=15,pady=(0,4))
-        self.queue_exit = quiet(form,"End queue",self.end_queue,height=38)
+        self.queue_exit = quiet(form,"End queue",self.end_queue,height=44)
         yield
         self.fields = []
         for label in ("Roll number", "Full name", "Division"):
@@ -96,7 +108,7 @@ class EnrollmentTab:
         yield
         self.hint = ctk.CTkLabel(panel,text="",wraplength=375,height=54,font=font(14,True))
         self.hint.pack(fill="x")
-        self.compare_btn = quiet(panel,"Review possible duplicate",self.compare,height=36)
+        self.compare_btn = quiet(panel,"Review possible duplicate",self.compare,height=44)
         strip=ctk.CTkFrame(panel,fg_color="transparent")
         strip.pack(fill="x",pady=(0,8))
         self.preview_sources = [None]*5
@@ -123,22 +135,42 @@ class EnrollmentTab:
             row.pack(fill="x", pady=4)
             for text, command in actions:
                 if text=="Save enrollment":
-                    button=ctk.CTkButton(row,text=text,command=command,height=42,
+                    button=ctk.CTkButton(row,text=text,command=command,height=44,
                                          text_color_disabled="#EBEFEC",font=font(14,True))
                 else:
-                    button=quiet(row,text,command,height=42,width=130)
+                    button=quiet(row,text,command,height=44,width=130)
                 button.pack(side="left",expand=True,fill="x",padx=3)
                 self.controls.append(button)
             if actions[-1][0]=="Save enrollment":
-                self.undo=ctk.CTkButton(row,text="Undo",command=self.undo_last,width=70,height=42,
+                self.undo=ctk.CTkButton(row,text="Undo",command=self.undo_last,width=70,height=44,
                                        fg_color="transparent",text_color=ACCENT,hover_color="#E9F0E6")
                 self.undo.pack(side="left",before=self.controls[5])
+        for button in (*self.controls, self.undo, self.next_button, self.queue_exit, self.compare_btn):
+            keyboard_target(button)
         yield
         self.update_progress()
 
+    def find_pending(self, event):
+        search = getattr(self, "search", None)
+        if (search and search.winfo_exists() and search.winfo_ismapped()
+                and not self.app.grab_current() and search.cget("state") == "normal"):
+            search.focus_set()
+            search.select_range(0, "end")
+            return "break"
+
+    def clear_pending_search(self, event):
+        if self.search.get() and self.search.cget("state") == "normal":
+            self.search.delete(0, "end")
+            self.filter_waiting()
+            return "break"
+
+    def needs_choice(self):
+        return self.selected_id is None and (bool(self.queue_ids) or self.selected_label != "Individual registration")
+
     def set_choices(self,labels):
-        choices = list(labels)
-        if not self.queue_ids:
+        self.matches = list(labels)
+        choices = self.matches.copy()
+        if not self.queue_ids and not self.search.get().strip():
             choices.insert(0,"Individual registration")
         self.register.configure(values=choices or ["No matches"])
 
@@ -167,38 +199,39 @@ class EnrollmentTab:
                         if key in students and key not in engine.db.data}
         if self.queue_ids:
             self.queue_exit.configure(text=f"End queue   ·   {len(self.waiting)} of {len(self.queue_ids)} left")
+        self.last_query = register_query("")
         self.set_choices(self.waiting)
         self.register.set("Choose a student" if self.queue_ids else "Individual registration")
         self.lock_search()
 
-    def next_pending(self):
+    def next_pending(self, direction=1):
         if self.samples or self.pending or self.guided:
-            return
-        labels = list(self.waiting)
-        if not labels:
-            return
-        current = self.register.get()
-        label = labels[(labels.index(current)+1)%len(labels)] if current in labels else labels[0]
-        self.search.delete(0,"end")
-        self.set_choices(labels)
-        self.register.set(label)
-        self.select(label)
+            return "break"
+        self.filter_waiting()
+        labels = self.matches
+        if labels:
+            current = self.register.get()
+            index = (labels.index(current) + direction) % len(labels) if current in labels else (0 if direction > 0 else -1)
+            self.select(labels[index])
+        return "break"
 
-    def filter_waiting(self, event):
+    def filter_waiting(self, event=None):
         if self.samples or self.pending or self.guided:
             return
-        query = self.search.get().casefold().split()
-        matches = [key for key in self.waiting if all(word in key.casefold() for word in query)]
+        query = register_query(self.search.get())
+        if query == self.last_query:
+            return
+        self.last_query = query
+        matches = [label for label, student in self.waiting.items()
+                   if matches_register(label.casefold(), student.roll, query, student.division)]
         self.set_choices(matches)
-        if query and len(matches) == 1:
-            self.register.set(matches[0])
-            self.select(matches[0])
-        elif not query:
-            self.register.set("Choose a student" if self.queue_ids else "Individual registration")
-            self.select("Individual registration")
+        if not any(query):
+            label = "Choose a student" if self.queue_ids else "Individual registration"
+        elif len(matches) == 1:
+            label = matches[0]
         else:
-            self.register.set(f"{len(matches)} matches - choose a student")
-            self.select("Individual registration")
+            label = f"{len(matches)} matches · choose a student" if matches else "No matches"
+        self.select(label)
 
     def select(self, label):
         if label == self.selected_label and (self.samples or self.pending):
@@ -209,6 +242,7 @@ class EnrollmentTab:
             return
         if self.camera_active and self.selected_label!=label:
             self.stop_enrollment_camera()
+        self.register.set(label)
         self.selected_label = label
         student = self.waiting.get(label)
         self.selected_id = student.student_id if student else None
@@ -216,6 +250,9 @@ class EnrollmentTab:
         for entry in self.fields:
             entry.configure(state="normal")
             entry.delete(0, "end")
+        if self.needs_choice():
+            for entry in self.fields:
+                entry.configure(state="disabled")
         if student:
             for entry, value in zip(self.fields, (student.roll, student.name, student.division)):
                 entry.insert(0, value)
@@ -248,6 +285,8 @@ class EnrollmentTab:
         self.refresh_register()
         if current in self.waiting:
             self.register.set(current)
+        elif self.needs_choice():
+            self.select("Individual registration")
         messagebox.showinfo("Register", f"{count} new records. Select a student to collect five photos.")
 
     def confirm_discard(self):
@@ -259,8 +298,8 @@ class EnrollmentTab:
     def lock_search(self):
         locked = bool(self.samples or self.pending or self.guided)
         self.search.configure(state="disabled" if locked else "normal")
-        self.next_button.configure(text=f"Next pending   ·   {len(self.waiting)}",
-                                   state="disabled" if locked or not self.waiting else "normal")
+        self.next_button.configure(text=f"Next pending   ·   {len(self.matches)}",
+                                   state="disabled" if locked or not self.matches else "normal")
 
     def toggle_camera(self):
         if self.camera_active:
@@ -298,14 +337,19 @@ class EnrollmentTab:
 
     def leave(self):
         self.stop_enrollment_camera()
+        had_queue = bool(self.queue_ids)
         self.queue_ids = ()
         self.queue_exit.pack_forget()
         self.pending = None
         self.samples.clear()
         self.select("Individual registration")
-        self.search.delete(0,"end")
-        self.set_choices(self.waiting)
-        self.register.set("Individual registration")
+        if had_queue:
+            self.refresh_register()
+        else:
+            self.search.delete(0,"end")
+            self.last_query = register_query("")
+            self.set_choices(self.waiting)
+            self.lock_search()
 
     def show_frame(self, frame):
         w = max(100, self.preview.winfo_width() - 12)
@@ -334,6 +378,9 @@ class EnrollmentTab:
         self.timer = self.app.after(155 if LIGHT else 90, self.preview_frame)
 
     def guide(self):
+        self.filter_waiting()
+        if self.needs_choice():
+            return
         if not self.camera_active:
             self.toggle_camera()
         self.guided = self.camera_active and not self.guided
@@ -354,6 +401,9 @@ class EnrollmentTab:
         self.guidance_timer = self.app.after(1350 if accepted else 2000, take)
 
     def capture(self):
+        self.filter_waiting()
+        if self.needs_choice():
+            return
         if self.frame is None:
             self.hint.configure(text="Start the camera and wait for a clear frame.")
             if self.guided:
@@ -370,13 +420,17 @@ class EnrollmentTab:
         self.validate([self.frame])
 
     def upload(self):
+        self.filter_waiting()
+        if self.needs_choice():
+            return
         paths = filedialog.askopenfilenames(filetypes=[("Photographs", "*.jpg *.jpeg *.png *.bmp")])
         if paths:
             self.stop_enrollment_camera()
             self.validate(list(paths[:5-len(self.samples)]))
 
     def validate(self, inputs):
-        if not inputs or self.pending or len(self.samples) >= 5:
+        self.filter_waiting()
+        if self.needs_choice() or not inputs or self.pending or len(self.samples) >= 5:
             return
         engine = self.app.face_recognition
         policy = Policy(**(self.app.settings_manager.get("recognition_policy") or {}))
@@ -477,11 +531,12 @@ class EnrollmentTab:
         self.hint.configure(text=f"{count}/5   {next_step}{feedback}")
         self.controls[5].configure(state="normal" if count == 5 else "disabled",
                                    fg_color=ACCENT if count==5 else "#E1E7DC",text_color_disabled=MUTED)
-        missing = self.queue_ids and self.selected_id not in self.queue_ids
+        missing = self.needs_choice()
         for button in self.controls[1:4]:
             button.configure(state="disabled" if count == 5 or missing else "normal")
         if missing:
-            self.hint.configure(text="Choose a student from the queue to collect photos.")
+            self.hint.configure(text="Choose a pending student to collect photos." if self.matches else
+                                "No matching students. Clear the search or try another division.")
         if count == 5:
             self.guided = False
             self.controls[1].configure(text="Guided capture")
@@ -557,8 +612,8 @@ class EnrollmentTab:
         self.update_progress()
 
     def save(self):
-        if self.queue_ids and self.selected_id not in self.queue_ids:
-            messagebox.showinfo("Enrollment queue","Choose a queued student or end the queue first.")
+        if self.needs_choice() or (self.queue_ids and self.selected_id not in self.queue_ids):
+            messagebox.showinfo("Enrollment","Choose a pending student or clear the search first.")
             return
         try:
             student = Student.create(*(entry.get() for entry in self.fields))
@@ -582,6 +637,7 @@ class EnrollmentTab:
                 messagebox.showwarning("Enrollment saved",
                     "The photos were saved, but recognition could not reload them. Restart before taking attendance.")
                 return
+        queue_search = self.search.get() if self.queue_ids else ""
         self.stop_enrollment_camera()
         self.samples.clear()
         self.quality.clear()
@@ -590,8 +646,14 @@ class EnrollmentTab:
         self.select("Individual registration")
         self.refresh_register()
         if self.queue_ids and self.waiting:
-            self.next_pending()
-            self.hint.configure(text="Confirm the next name and roll before starting the camera.")
+            if queue_search.strip():
+                self.search.insert(0, queue_search)
+                self.filter_waiting()
+            if self.matches:
+                self.next_pending()
+                self.hint.configure(text="Confirm the next name and roll before starting the camera.")
+            else:
+                self.hint.configure(text="No more matches. Clear the search to continue the queue.")
         elif self.queue_ids:
             self.end_queue()
             messagebox.showinfo("Queue complete","All selected students have been enrolled.")
