@@ -449,3 +449,11 @@ Search by name or use `=001 @B` for roll 001 in division B. Ctrl+F selects the s
 On Students, Ctrl+F selects the search text. In search or the list, Alt+Up and Alt+Down cycle divisions. Alt+Left and Alt+Right cycle enrollment status. Changing a filter clears the selection. Press Down from search to focus the list. Use Ctrl+Up or Ctrl+Down to move without changing the selection and Space to toggle a row. Ctrl+A in the list selects visible registered students.
 
 Press Enter to edit one selected profile or transfer multiple selected students. Escape cancels a profile edit. The transfer preview counts students who will actually move and reports duplicate rolls before confirmation. Rolls keep leading zeros. Review affected lecture rosters after a transfer.
+
+### Day 9 · Previewing Excel and CSV imports
+
+Import adds every new student in the reviewed file. Search, status filters and pages only change the preview. If new students are outside the current page, check the count in the confirmation. Choose No to keep reviewing. A page without new students cannot start an import. Any row marked **To fix** blocks the whole file.
+
+Use Ctrl+F to search, Alt+Left or Alt+Right to change status filters, Down to enter the results and Ctrl+Page Up or Ctrl+Page Down to change pages. Escape clears a search first.
+
+If you edit the register after opening it, use **Recheck file**. ClassSense reads the student rows again before saving. If they differ, the import stops so you can review the revised file. Existing photos and profiles stay in place.

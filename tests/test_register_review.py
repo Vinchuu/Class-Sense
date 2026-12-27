@@ -21,6 +21,31 @@ class RegisterReviewTests(unittest.TestCase):
         self.path.write_text("Roll,Name,Division\n"+body, encoding="utf8")
         return review_register(self.path,self.registry.students().values())
 
+    def test_changed_source_requires_new_preview(self):
+        rows = self.review("01,First,A\n02,Second,A\n")
+        self.review("01,First,A\n02,Edited,A\n")
+        with self.assertRaisesRegex(ValueError, "changed after preview"):
+            self.registry.import_review(rows, source=self.path)
+        self.assertEqual(list(self.registry.students()), [self.original.student_id])
+
+    def test_workbook_changes_and_equivalent_values(self):
+        path = self.path.with_suffix(".xlsx")
+        book = Workbook()
+        book.active.append(["Roll", "Name", "Division"])
+        book.active.append(["01", "First", "A"])
+        book.active.append(["02", "Second", "B"])
+        book.save(path)
+        rows = review_register(path, self.registry.students().values())
+        book.active["C3"] = "C"
+        book.save(path)
+        with self.assertRaisesRegex(ValueError, "changed after preview"):
+            self.registry.import_review(rows, source=path)
+        book.active["C3"] = " b "
+        book.save(path)
+        book.close()
+        self.assertEqual(self.registry.import_review(rows, source=path), 1)
+        self.assertIn(self.original.student_id, self.registry.students())
+
     def test_all_errors_and_no_partial_write(self):
         rows = self.review("01,First,A\n01,Second,B\n\n01,Duplicate,b\n02,,A\n03,Third\n")
         self.assertEqual([r.status for r in rows], ["Existing","New","Fix","Fix","Fix"])

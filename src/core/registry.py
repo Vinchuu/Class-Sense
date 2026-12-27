@@ -291,10 +291,16 @@ class Registry:
                    (student.student_id, student.roll, student.name, student.division))
         return student.student_id, True
 
-    def import_review(self, rows):
+    def import_review(self, rows, *, source=None):
         """Verify existing identities and insert new profiles in one transaction."""
         if not rows or any(r.student is None or r.detail or r.status not in ("New","Existing") for r in rows):
             raise ValueError("Correct the register and review it again.")
+        if source is not None:
+            # Compare the parsed register, so spreadsheet formatting alone is harmless.
+            # Keep the original IDs for the transaction's identity checks below.
+            known = (r.student for r in rows if r.status == "Existing")
+            if review_register(source, known) != tuple(rows):
+                raise ValueError("The student data changed after preview. Recheck the file before importing.")
         existing = {}
         additions = []
         for row in rows:
