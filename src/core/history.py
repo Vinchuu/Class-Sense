@@ -11,6 +11,7 @@ import json
 from dataclasses import asdict
 from core.attendance import Lecture, Policy, Capture, Detection
 from core.protection import PREFIX, protect, unprotect
+from core.retention import EvidenceFile, PreviewChanged, expired_files, preview
 
 
 def protected_json(value):
@@ -431,31 +432,42 @@ class History:
     def expired(self, days=15):
         cutoff = (datetime.now() - timedelta(days=days)).isoformat()
         with self.connect() as db:
-            keys = db.execute("SELECT id FROM lectures WHERE recorded < ?", (cutoff,)).fetchall()
-        for (key,) in keys:
-            for folder, suffix in ((self.reports, ".docx"), (self.reports / "scores", ".csv")):
-                path = folder / (key + suffix)
-                if path.resolve().parent == folder.resolve() and path.is_file() and not path.is_symlink():
-                    yield path
+            files = list(expired_files(db, self.reports, cutoff))
+        return (item.path for item in files)
 
-    def purge(self):
+    def retention_preview(self):
+        cutoff = (datetime.now() - timedelta(days=15)).isoformat()
         with self.connect() as db:
-            db.execute("DELETE FROM drafts WHERE created<?",
-                       ((datetime.now() - timedelta(days=15)).isoformat(),))
+            db.execute("BEGIN")
+            return preview(db, self.reports, cutoff)
+
+    def purge(self, *, confirmed=None):
+        cutoff = (datetime.now() - timedelta(days=15)).isoformat()
+        with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if confirmed is not None:
+                if confirmed.cutoff > cutoff or preview(db, self.reports, confirmed.cutoff) != confirmed:
+                    raise PreviewChanged("Expired evidence changed. Review the updated counts before removing it.")
+                cutoff = confirmed.cutoff
+                files = confirmed.files
+            db.execute("DELETE FROM drafts WHERE created < ?", (cutoff,))
             db.execute("""DELETE FROM review_places WHERE lecture IN
-                        (SELECT id FROM lectures WHERE recorded<?)""",
-                       ((datetime.now()-timedelta(days=15)).isoformat(),))
+                        (SELECT id FROM lectures WHERE recorded < ?)""", (cutoff,))
             db.execute("""DELETE FROM local_photos WHERE lecture IN
-                        (SELECT id FROM lectures WHERE recorded<?)""",
-                       ((datetime.now()-timedelta(days=15)).isoformat(),))
+                        (SELECT id FROM lectures WHERE recorded < ?)""", (cutoff,))
             db.execute("""UPDATE camera_views SET faces=NULL WHERE faces IS NOT NULL AND lecture IN
-                        (SELECT id FROM lectures WHERE recorded<?)""",
-                       ((datetime.now()-timedelta(days=15)).isoformat(),))
+                        (SELECT id FROM lectures WHERE recorded < ?)""", (cutoff,))
+        if confirmed is None:
+            with self.connect() as db:
+                files = list(expired_files(db, self.reports, cutoff))
         removed, failed = 0, []
-        for path in self.expired():
+        for item in files:
             try:
-                path.unlink()
+                if EvidenceFile.read(item.path) != item:
+                    failed.append(item.path.name)
+                    continue
+                item.path.unlink()
                 removed += 1
             except OSError:
-                failed.append(path.name)
+                failed.append(item.path.name)
         return removed, failed

@@ -144,7 +144,7 @@ class AttendanceApp(ctk.CTk):
         if key=="reports":
             return today,stamp(self.history.reports),self.reports_tab.period
         if key=="cleanup":
-            return today,stamp(self.history.reports),stamp(self.history.path)
+            return today,stamp(self.history.reports),stamp(self.history.reports / "scores"),stamp(self.history.path)
         engine = self.face_recognition
         registry = engine.registry
         register = (registry,stamp(getattr(registry,"path",None)),len(engine.db.data))
@@ -327,6 +327,8 @@ class AttendanceApp(ctk.CTk):
     def expire_evidence(self):
         try:
             removed, failed = self.history.purge()
+            if self.current_page == "cleanup":
+                self.show_cleanup()
             if failed:
                 logger.warning("Could not expire %d evidence files", len(failed))
         except Exception:

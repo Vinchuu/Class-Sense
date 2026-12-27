@@ -471,3 +471,11 @@ In Reports, use Ctrl+F to search by words in any order or enter a modification d
 Enter in search opens a single match. With several matches, use Down and check the full filename below the list before pressing Enter. Refresh or F5 rescans the folder and preserves filters. Clear resets all filters.
 
 **Delete all exports** is available only on the unfiltered list. A change to the export list while confirming cancels the bulk action. Deletion is permanent and leaves lecture history intact. Word lock files, folders and symbolic links are excluded.
+
+### Day 9 · Reviewing expired evidence
+
+Open Retention to check the 15-day cutoff and six counts. Documents and scores are files. Stored photos, camera views with face details, saved review positions and interrupted lectures are database entries. The size estimate covers files only. An interrupted lecture includes its saved checkpoints.
+
+Refresh checks again. **Remove expired evidence** is available even when only database entries are due. Confirmation uses the displayed cutoff. If the set of expired records or file details changes before confirmation, review the new counts. Close open documents and retry any files that could not be removed.
+
+Automatic checks still run at startup and daily while running. Text summaries, attendance history, semester registers and copies already sent by email remain. Deleted profiles and register backups follow the separate seven-day schedule.

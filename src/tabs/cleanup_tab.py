@@ -1,6 +1,12 @@
+"""Preview and confirm local evidence expiry separately from register care."""
+from datetime import datetime
+import sqlite3
 from tkinter import messagebox
+
 import customtkinter as ctk
-from ui import heading
+
+from core.retention import PreviewChanged
+from ui import ACCENT, INK, MUTED, SOFT, SURFACE, font, heading, keyboard_target, quiet
 
 
 class CleanupTab:
@@ -8,23 +14,71 @@ class CleanupTab:
         self.app = app
 
     def render(self, container):
-        panel = ctk.CTkFrame(container, fg_color="#FFFEF9")
-        panel.pack(fill="x", padx=24, pady=24)
-        heading(panel,"Evidence retention").pack(
-            anchor="w", padx=20, pady=16)
-        ctk.CTkLabel(panel, text="The app removes local lecture documents containing photographs, "
-                     "individual timeline details, scores and interrupted lecture backups after 15 days. It checks on startup and daily while running. "
-                     "Text summaries, history and emailed copies remain. Deleted profiles and register backups expire after seven days when the app runs. Active and past semester registers are retained.",
-                     wraplength=600, justify="left").pack(anchor="w", padx=20)
-        files = list(self.app.history.expired())
-        size = sum(path.stat().st_size for path in files) / (1024 * 1024)
-        ctk.CTkLabel(panel, text=f"{len(files)} expired files   /   {size:.2f} MB").pack(
-            anchor="w", padx=20, pady=15)
-        ctk.CTkButton(panel, text="Remove expired evidence", command=self.run_cleanup,
-                      state="normal" if files else "disabled").pack(anchor="w", padx=20, pady=(0, 20))
+        panel = ctk.CTkFrame(container, fg_color=SURFACE, corner_radius=18)
+        panel.pack(fill="both", expand=True, padx=20, pady=18)
+        top = ctk.CTkFrame(panel, fg_color="transparent")
+        top.pack(fill="x", padx=20, pady=(14, 6))
+        heading(top, "Evidence retention").pack(side="left")
+        self.refresh = keyboard_target(quiet(top, "Refresh", self.app.show_cleanup, width=98, height=44))
+        self.refresh.pack(side="right")
+
+        def note(text, bold=False):
+            ctk.CTkLabel(panel, text=text, anchor="w", justify="left", wraplength=615,
+                         font=font(14, bold), text_color=INK if bold else MUTED).pack(
+                             fill="x", padx=22, pady=4)
+
+        self.preview = None
+        try:
+            self.preview = self.app.history.retention_preview()
+        except (OSError, sqlite3.Error):
+            note("Could not check local evidence. Check folder access and refresh.", True)
+            return
+        plan = self.preview
+        cutoff = datetime.fromisoformat(plan.cutoff).strftime("%d %b %Y at %H:%M")
+        note(f"Older than 15 days   ·   Recorded before {cutoff}", True)
+        grid = ctk.CTkFrame(panel, fg_color=SOFT, corner_radius=14)
+        grid.pack(fill="x", padx=20, pady=7)
+        for col in (0, 2):
+            grid.columnconfigure(col, weight=1, uniform="labels")
+        for i, (label, count) in enumerate(plan.counts):
+            row, col = i % 3, 2 * (i // 3)
+            ctk.CTkLabel(grid, text=label, font=font(14), text_color=INK).grid(
+                row=row, column=col, sticky="w", padx=14, pady=6)
+            ctk.CTkLabel(grid, text=f"{count:,}", font=font(16, True), text_color=ACCENT).grid(
+                row=row, column=col+1, sticky="e", padx=14)
+        size = sum(item.size for item in plan.files) / (1024 * 1024)
+        note(f"Documents and scores only   ·   {size:.2f} MiB" if plan.has_items else
+             "No expired evidence to remove.", True)
+        note("ClassSense checks at startup and daily while running. Attendance history, text summaries, "
+             "emailed copies and semester registers remain.")
+        note("Deleted profiles and register backups follow a separate seven-day schedule.")
+        self.remove = keyboard_target(ctk.CTkButton(
+            panel, text="Remove expired evidence", height=44, font=font(14, True),
+            command=self.run_cleanup, state="normal" if plan.has_items else "disabled"))
+        self.remove.pack(side="bottom", anchor="e", padx=20, pady=14)
 
     def run_cleanup(self):
-        if messagebox.askyesno("Cleanup", "Remove expired local evidence files?"):
-            removed, failed = self.app.history.purge()
-            messagebox.showinfo("Cleanup", f"{removed} files removed. {len(failed)} failed.")
-            self.app.show_cleanup()
+        plan = self.preview
+        if not plan or not plan.has_items:
+            return
+        details = "\n".join(f"{label}   ·   {count:,}" for label, count in plan.counts if count)
+        if not messagebox.askyesno("Remove expired evidence?",
+                f"{details}\n\nThis permanently removes the listed local evidence. Attendance history stays.",
+                parent=self.app, default="no", icon="warning"):
+            return
+        try:
+            removed, failed = self.app.history.purge(confirmed=plan)
+        except PreviewChanged as exc:
+            messagebox.showwarning("Review updated evidence", str(exc), parent=self.app)
+        except (OSError, sqlite3.Error) as exc:
+            messagebox.showerror("Cleanup failed", str(exc), parent=self.app)
+        else:
+            if failed:
+                messagebox.showwarning("Cleanup incomplete",
+                    f"Expired database records cleared. Removed {removed} files. "
+                    f"{len(failed)} files changed or could not be removed. Check open files and refresh.",
+                    parent=self.app)
+            else:
+                messagebox.showinfo("Cleanup complete",
+                    f"Removed the listed local evidence, including {removed} files.", parent=self.app)
+        self.app.show_cleanup()
