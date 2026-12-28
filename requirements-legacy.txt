@@ -1,0 +1,2 @@
+# Only used by the standalone historical cleanup utility.
+schedule>=1.2.0

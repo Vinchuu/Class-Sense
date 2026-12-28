@@ -43,7 +43,9 @@ class RegisterTools(ctk.CTkToplevel):
         self.show(self.sections[0])
 
     def close(self):
-        if not self.busy:
+        if self.busy:
+            self.status.configure(text="Wait for the current task to finish.")
+        else:
             self.worker.shutdown(wait=False,cancel_futures=True)
             self.destroy()
 
@@ -184,7 +186,7 @@ class RegisterTools(ctk.CTkToplevel):
         quiet(actions,"Remove permanently",lambda:act(True),height=40).pack(side="left",padx=10)
 
     def backups(self):
-        self.note("Up to seven local backups from the last seven days, protected for this Windows account. Includes current profiles, photos and approved updates. Excludes deleted profiles, saved rosters, history and reports.")
+        self.note("This Windows account keeps up to 7 daily, 7 manual and 2 pre-restore backups for 7 days. Includes current profiles, photos and approved updates. Excludes deleted profiles, saved rosters, history and reports.")
         paths = snapshots(self.registry)
         actions = self.bar()
         def backup_done(path):
@@ -196,8 +198,19 @@ class RegisterTools(ctk.CTkToplevel):
             self.note("No backups available for this register yet.")
             return
         types = {"safety":"Before restore","daily":"Automatic","manual":"Manual"}
-        rows = [(p.stem[:10]+"   "+p.stem[11:19].replace("-",":"),
-                 types.get(p.stem.rsplit("_",1)[-1],"Register"),f"{p.stat().st_size/1024:.0f} KB") for p in paths]
+        rows, available = [], []
+        for p in paths:
+            try:
+                size = p.stat().st_size
+            except OSError:
+                continue
+            available.append(p)
+            rows.append((p.stem[:10]+"   "+p.stem[11:19].replace("-",":"),
+                         types.get(p.stem.rsplit("_",1)[-1],"Register"),f"{size/1024:.0f} KB"))
+        paths = available
+        if not paths:
+            self.note("Backups changed. Reopen this section.")
+            return
         table = self.table(("Created locally","Source","Size"),rows)
 
         def verify():
@@ -237,8 +250,9 @@ class RegisterTools(ctk.CTkToplevel):
         button.pack(side="left")
         def done(result):
             total,enrolled,counts = result
-            button.configure(state="disabled")
-            self.table(("Check","Issues"),list(counts.items()))
+            if hasattr(button, "results"):
+                button.results.master.destroy()
+            button.results = self.table(("Check","Issues"),list(counts.items()))
             self.status.configure(text=f"{total} registered    ·    {enrolled} enrolled    ·    {sum(counts.values())} issues",
                                   text_color=RUST if any(counts.values()) else ACCENT)
         button.configure(command=lambda:self.run(lambda:check_register(
@@ -253,17 +267,18 @@ class RegisterTools(ctk.CTkToplevel):
             policy = Policy(**settings)
             rows = []
             skipped = 0
-            for key, refs in self.engine.originals.items():
+            originals, updates, labels = self.engine.gallery_snapshot()
+            for key, refs in originals.items():
                 if len(refs) < 3:
                     skipped += 1
                     continue
                 weak, cutoff = reference_check(refs, policy)
                 recent = sum(not supports_update(refs, v, policy)
-                             for v in self.engine.recent.get(key, ()))
+                             for v in updates.get(key, ()))
                 if weak or recent:
-                    rows.append((self.engine.labels.get(key, key), ", ".join(map(str, weak)) or "—",
+                    rows.append((labels.get(key, key), ", ".join(map(str, weak)) or "—",
                                  f"{cutoff:.3f}", recent))
-            return rows, len(self.engine.originals) - skipped, skipped
+            return rows, len(originals) - skipped, skipped
 
         def done(result):
             rows, checked, skipped = result

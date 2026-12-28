@@ -171,5 +171,7 @@ class DraftReview(ctk.CTkToplevel):
         self.choose()
 
     def cancel(self):
-        if not self.locked:
+        if self.locked:
+            self.result.configure(text="Wait for the current task to finish.")
+        else:
             self.destroy()

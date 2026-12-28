@@ -50,8 +50,10 @@ class DashboardTab:
 
         # Release cycles from closed Tk dialogs on the UI thread before the
         # allocation-heavy Word export can trigger font finalizers on its worker.
-        gc.collect()
-        tab.run_job(export, complete, failed)
+        def submit_export():
+            gc.collect()
+            tab.run_job(export, complete, failed)
+        self.app.after_idle(submit_export)
 
     def render(self, container):
         self.search = None
@@ -170,7 +172,7 @@ class DashboardTab:
                     dates[group].pack(anchor="w", padx=9, pady=(15, 3))
                     group += 1
                     previous = day
-                span = f"{start} – {finish}" if finish else start
+                span = f"{start} – {finish}" if finish and finish != start else start
                 detail = f"{span}   ·   {points} checkpoint" + ("s" if points != 1 else "")
                 detail += f"   ·   #{key[-6:]}"
                 mode = status if status in ("Needs review", "Review", "Not detected") else "All"
@@ -321,10 +323,19 @@ class DashboardTab:
         row._canvas.bind("<space>", lambda e:row.action())
         row._canvas.bind("<FocusIn>", lambda e:row.configure(fg_color=WASH))
         row._canvas.bind("<FocusOut>", lambda e:row.configure(fg_color=bg))
+        def leave(event):
+            def reset():
+                if row.winfo_exists():
+                    x, y = row.winfo_pointerxy()
+                    if not (0 <= x-row.winfo_rootx() < row.winfo_width()
+                            and 0 <= y-row.winfo_rooty() < row.winfo_height()):
+                        row.configure(fg_color=bg)
+            row.after_idle(reset)
+
         for widget in [row, *row.winfo_children()]:
             widget.configure(cursor="hand2")
             widget.bind("<Enter>", lambda e:row.configure(fg_color="#E6EEE2"))
-            widget.bind("<Leave>", lambda e:row.configure(fg_color=bg))
+            widget.bind("<Leave>", leave)
             widget.bind("<Button-1>", lambda e:row.action())
 
         return row

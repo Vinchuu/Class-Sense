@@ -25,6 +25,7 @@ class Calibration(ctk.CTkToplevel):
         self.geometry("620x430")
         self.transient(parent)
         self.grab_set()
+        self.bind("<Escape>", lambda event: self.destroy())
         panel = ctk.CTkFrame(self, corner_radius=18, fg_color="#FFFEF9")
         panel.pack(fill="both", expand=True, padx=18, pady=18)
         body = ctk.CTkFrame(panel, fg_color="transparent")
@@ -40,7 +41,8 @@ class Calibration(ctk.CTkToplevel):
         hint = ctk.CTkLabel(body, text="", wraplength=485, justify="left", anchor="w")
         hint.pack(fill="x", pady=10)
         self.apply_button = ctk.CTkButton(body, text="Use in settings", height=40)
-        self.apply_button.pack(side="right")
+        from ui import keyboard_target
+        keyboard_target(self.apply_button).pack(side="right")
         quiet(body, "Reset to estimate", lambda: show(suggested*100), height=40).pack(side="left")
         def cautious():
             try:

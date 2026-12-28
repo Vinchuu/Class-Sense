@@ -29,6 +29,12 @@ def add(zipper, path, dest):
     for f in files:
         if not f.is_file() or f.is_symlink() or f.suffix.lower() in {".pyc",".pyo",".whl"}:
             continue
+        # Standalone utilities have separate dependencies and are never launched by ClassSense.
+        if f.parent == ROOT / "src" and f.name in {
+            "create_demo_data.py", "data_cleanup.py", "image_capture.py",
+            "realtime_emotion_monitor.py", "custom_dialogs.py",
+        }:
+            continue
         sub = f.relative_to(path)
         if any(x in sub.parts for x in ("__pycache__","tests","test","idlelib","ensurepip","site-packages")):
             continue
@@ -69,7 +75,7 @@ def build():
     payload = BUILD/"ClassSense.zip"
     shutil.copyfile(cache,payload)
     with zipfile.ZipFile(payload,"a",zipfile.ZIP_DEFLATED,compresslevel=2) as z:
-        for name in ["src","assets/expressions","Class register.xlsx","MONTH_PLAN.md","README.md","PROJECT_GUIDE.md","PROJECT_EXPLANATION.md","scripts/smoke_gui.py",
+        for name in ["src","assets/expressions","Class register.xlsx","REGISTER_TESTS.md","TEACHER_TRIAL.md","MONTH_PLAN.md","README.md","PROJECT_GUIDE.md","PROJECT_EXPLANATION.md","scripts/smoke_gui.py",
                      "scripts/check_register_tools.py","scripts/check_register_gui.py","scripts/check_navigation.py","scripts/check_keyboard.py","scripts/check_reports.py","scripts/check_retention.py","scripts/check_settings.py","scripts/check_workflow.py","scripts/check_board.py","scripts/check_display.py","scripts/check_result_review.py","scripts/check_saved_review.py","scripts/check_draft_review.py","scripts/check_recovery.py",
                      "scripts/day_one.py","scripts/practice_camera.py","Practice-Day-2.cmd","Recover register.cmd","scripts/recover_register.py","scripts/check_class_backup.py","scripts/benchmark.py","Benchmark Light.cmd","scripts/evaluate.py","scripts/experiments.py","Run Experiments.cmd","DEPLOYMENT.md","Launch ClassSense.cmd","ClassSense Light.cmd",
                      "models/quality/stability.npz","models/quality/experiment.json",
@@ -79,7 +85,10 @@ def build():
             if not (ROOT/name).exists():
                 raise FileNotFoundError(name)
             add(z, ROOT/name, Path(name))
-        assert not any(name.startswith("data/") or name.endswith((".sqlite",".pkl","settings.json")) for name in z.namelist())
+        for name in z.namelist():
+            lower = name.lower()
+            if lower.startswith("data/") or lower.endswith((".sqlite", ".pkl", ".csreg", ".vectors", "settings.json")):
+                raise RuntimeError(f"Private file in installer payload: {name}")
     csc = Path(os.environ["WINDIR"])/"Microsoft.NET/Framework64/v4.0.30319/csc.exe"
     exe = OUT/"ClassSense-Setup.exe"
     subprocess.run([str(csc),"/nologo","/target:winexe","/platform:x64","/r:System.Windows.Forms.dll",

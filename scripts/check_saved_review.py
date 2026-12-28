@@ -58,19 +58,22 @@ def sample(folder, count):
 def check(app, folder):
     from tabs.experiment_panel import ExperimentPanel
     root = folder.parent / "test-output"
-    trial = root / "experiments" / "trial-fixture"
-    trial.mkdir(parents=True)
-    (trial / "report.html").write_text("fixture")
-    (trial / "summary.csv").write_text(
-        "checkpoints,gallery,rule,f1,true_marks,false_marks,present_review,present_undetected,absent_review,absent_undetected\n"
-        "6,Adaptive,Standard,0.97,918,12,36,6,0,228\n")
-    (trial/"validation.csv").write_text(
-        "visitor_points,rule,true_marks,false_marks,present_review,present_undetected,absent_review,absent_undetected,false_marks_prevented,extra_misses,recall\n"
-        "1,Paired,1843,0,64,13,22,458,3,1,0.959896\n")
-    (trial/"visitors.csv").write_text(
-        "gallery,rule,true_marks,false_marks,present_review,present_undetected,absent_review,absent_undetected,false_marks_prevented,extra_misses,recall\n"
-        "Half enrolled,Paired,1500,6,80,20,14,380,6,2,0.9375\n")
-    (trial/"support.csv").write_text((trial/"visitors.csv").read_text().replace("Half enrolled,Paired","Mixed,On"))
+    from core.experiment_output import staged_run, OUTPUTS
+    with staged_run(root / "experiments", {}) as (trial, published):
+        for name in OUTPUTS:
+            (trial / name).write_text("fixture")
+        (trial / "report.html").write_text("fixture")
+        (trial / "summary.csv").write_text(
+            "checkpoints,gallery,rule,f1,true_marks,false_marks,present_review,present_undetected,absent_review,absent_undetected\n"
+            "6,Adaptive,Standard,0.97,918,12,36,6,0,228\n")
+        (trial/"validation.csv").write_text(
+            "visitor_points,rule,true_marks,false_marks,present_review,present_undetected,absent_review,absent_undetected,false_marks_prevented,extra_misses,recall\n"
+            "1,Paired,1843,0,64,13,22,458,3,1,0.959896\n")
+        (trial/"visitors.csv").write_text(
+            "gallery,rule,true_marks,false_marks,present_review,present_undetected,absent_review,absent_undetected,false_marks_prevented,extra_misses,recall\n"
+            "Half enrolled,Paired,1500,6,80,20,14,380,6,2,0.9375\n")
+        (trial/"support.csv").write_text((trial/"visitors.csv").read_text().replace("Half enrolled,Paired","Mixed,On"))
+    trial = published
     with patch("tabs.experiment_panel.BASE_DIR", root):
         panel = ExperimentPanel(app)
         app.update()
@@ -85,6 +88,11 @@ def check(app, folder):
         assert "1,500 / 1,600" in panel.detail.cget("text") and "6 / 400" in panel.detail.cget("text")
         panel.show_rows("Photos")
         assert panel.summary.item("0", "values")[:2] == ("Mixed","On")
+        assert "Verified" in panel.status.cget("text")
+        (trial / "report.html").write_text("changed")
+        panel.refresh()
+        assert panel.folder is None and not panel.summary.get_children()
+        assert "verification failed" in panel.status.cget("text")
         panel.destroy()
     from tabs.research import Calibration
     from dataclasses import asdict

@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """
-Configuration file
-Yaha saari settings change kar sakte hai
+ClassSense desktop defaults. SettingsManager holds local overrides.
 """
 
 import os
@@ -12,7 +11,6 @@ from pathlib import Path
 # ====================================================================
 
 # Base directory (project root)
-# config.py src/ me hai, toh parent uske bahar hai
 BASE_DIR = Path(__file__).parent.parent.absolute()
 
 # Data directories
@@ -31,7 +29,7 @@ for directory in [DATA_DIR, IMAGES_DIR, STUDENT_DATASET_DIR, REPORTS_DIR, LOGS_D
 ENCODINGS_FILE = ENCODINGS_DIR / "face_encodings.pkl"
 
 # ====================================================================
-# CAMERA KI SETTING
+# CAMERA
 # ====================================================================
 
 CAMERA_INDEX = 0  # 0 matlab laptop ka webcam
@@ -44,7 +42,7 @@ IMAGE_FORMAT = "jpg"
 IMAGE_QUALITY = 95  # Quality mast honi chahiye
 
 # ====================================================================
-# FACE RECOGNITION KI SETTING
+# FACE RECOGNITION
 # ====================================================================
 
 # Face detection model: 'hog' (fast hai) ya 'cnn' (bhaari hai)
@@ -58,46 +56,42 @@ FACE_RECOGNITION_TOLERANCE = 0.6
 DEEPFACE_MODEL = 'VGG-Face'
 
 # Similarity threshold for ArcFace cosine similarity.
-# 0.30 - 0.35 is optimal for real-world / group photo face matching.
 # Active recognition thresholds are defined by core.attendance.Policy.
 
 # Face encoding jitters
 FACE_ENCODING_JITTERS = 1
 
 # Detector backend: 'opencv' (Fastest), 'ssd' (Fast), 'retinaface' (Slow, Accurate)
-# Use 'retinaface' for much better detection in group photos (multiple faces, angles).
 FACE_DETECTOR_BACKEND = 'retinaface'
 
-# Minimum face size (pixels me)
+# Minimum face size (pixels)
 MIN_FACE_SIZE = 50
 
 # ====================================================================
-# EMOTION DETECTION KA JUGAD
+# EXPRESSION ESTIMATES
 # ====================================================================
 
 # Emotion backend
 EMOTION_BACKEND = 'opencv'
 
 # Emotion model
-EMOTION_MODEL = 'VGG-Face'
+EMOTION_MODEL = 'MobileFaceNet'
 
-# Emotions jo detect karne hai
+# Expression labels
 EMOTIONS = ['angry', 'disgust', 'fear', 'happy', 'sad', 'surprise', 'neutral']
 
-# Confidence threshold (0-100)
-EMOTION_CONFIDENCE_THRESHOLD = 60
 
 # ====================================================================
 # REPORT GENERATION SETTINGS
 # ====================================================================
 
-# Report format: 'txt', 'docx', ya 'both'
+# Report format: 'txt', 'docx', or 'both'
 REPORT_FORMAT = 'both'
 
 # Report naming convention
 REPORT_TIMESTAMP_FORMAT = "%Y-%m-%d_%H-%M-%S"
 
-# Charts chahiye report me?
+# Report charts
 INCLUDE_EMOTION_CHARTS = True
 
 # ====================================================================
@@ -107,12 +101,12 @@ INCLUDE_EMOTION_CHARTS = True
 # Email configuration
 EMAIL_ENABLED = False
 
-# SMTP settings (Gmail ke liye)
+# SMTP settings (Gmail)
 SMTP_SERVER = "smtp.gmail.com"
 SMTP_PORT = 587
 SMTP_USE_TLS = True
 
-# Sender credentials (IMP: Apna email daalna yaha)
+# Sender credentials (enter in Settings, never in source control)
 SENDER_EMAIL = ""
 SENDER_PASSWORD = ""
 
@@ -137,17 +131,15 @@ Session Details:
 Class Emotion Summary:
 {emotion_summary}
 
-This is a smart system generated email.
-
 Best regards,
-Om Bhamare System
+ClassSense
 """
 
 # ====================================================================
 # TIMETABLE CONFIGURATION
 # ====================================================================
 
-# Subject aur teacher ka email mapping
+# Default subjects
 TIMETABLE = {
     "DBMS": "",
     "MP": "",
@@ -159,14 +151,14 @@ TIMETABLE = {
     "DBMSL": ""
 }
 
-# Default email agar subject nahi mila
+# Unknown subjects have no recipient.
 DEFAULT_FACULTY_EMAIL = ""
 
 # ====================================================================
 # DATA CLEANUP SETTINGS
 # ====================================================================
 
-# Kitne din ka data rakhna hai
+# Retention in days
 DATA_RETENTION_DAYS = 15
 
 # Directories to cleanup
@@ -176,53 +168,36 @@ CLEANUP_DIRECTORIES = [IMAGES_DIR, LOGS_DIR]
 CLEANUP_FILE_EXTENSIONS = ['.jpg', '.png', '.log', '.txt', '.docx']
 
 # ====================================================================
-# REAL-TIME EMOTION MONITOR KI SETTING
+# EXPRESSION OVERLAY
 # ====================================================================
 
-# Update interval (seconds me)
+# Update interval (seconds)
 REALTIME_EMOTION_INTERVAL = 2
 
 # Minimum confidence for emotions (0.0 to 1.0)
 EMOTION_CONFIDENCE_THRESHOLD = 0.6
 
-# Smoothing frames (kitne frames ka average lena hai)
+# Smoothing frames
 EMOTION_SMOOTHING_FRAMES = 5
 
 # Overlay transparency (0.0 to 1.0)
 OVERLAY_TRANSPARENCY = 0.95
 
 # ====================================================================
-# SYSTEM KI MISCELLANEOUS SETTING
+# SYSTEM
 # ====================================================================
 
 # Logging level
 LOG_LEVEL = "INFO"  # DEBUG, INFO, WARNING, ERROR
 
 # Performance
-MAX_WORKERS = 4  # Threading ke liye
+MAX_WORKERS = 4
 
 # Session timeout (seconds)
 SESSION_TIMEOUT = 300
 
 # Auto-save interval (seconds)
 AUTO_SAVE_INTERVAL = 60
-
-# ====================================================================
-# ADVANCED SETTINGS
-# ====================================================================
-
-# Performance stuff
-USE_GPU = False  # GPU hai toh True karo
-PARALLEL_PROCESSING = True
-
-# Debug mode
-DEBUG_MODE = False  # Sab kuch print hoga agar True kiya
-
-# Feature flags
-ENABLE_LIVE_PREVIEW = True
-ENABLE_EMOTION_TRACKING = False
-ENABLE_AUTO_CLEANUP = True
-ENABLE_NOTIFICATIONS = True
 
 # ====================================================================
 # GUI SETTINGS
@@ -253,12 +228,12 @@ FONT_SIZE_HERO = 42
 # ADVANCED SETTINGS
 # ====================================================================
 
-# Performance stuff
-USE_GPU = False  # GPU hai toh True karo
+# Performance
+USE_GPU = False  # The bundled runtime only provides CPU inference.
 PARALLEL_PROCESSING = True
 
 # Debug mode
-DEBUG_MODE = False  # Sab kuch print hoga agar True kiya
+DEBUG_MODE = False
 
 # Feature flags
 ENABLE_LIVE_PREVIEW = True
@@ -271,7 +246,7 @@ ENABLE_NOTIFICATIONS = True
 # ====================================================================
 
 def get_faculty_email(subject):
-    """Teacher ka email nikalte hai"""
+    """Resolve the faculty address for a subject."""
     try:
         from settings_manager import SettingsManager
         sm = SettingsManager()
@@ -283,7 +258,7 @@ def get_faculty_email(subject):
     return TIMETABLE.get(subject, DEFAULT_FACULTY_EMAIL)
 
 def get_all_subjects():
-    """Saare subjects ki list"""
+    """Read configured subjects, including an intentionally empty list."""
     try:
         from settings_manager import SettingsManager
         sm = SettingsManager()
@@ -295,16 +270,17 @@ def get_all_subjects():
     return list(TIMETABLE.keys())
 
 def is_email_configured():
-    """Check karte hai email set hai ya nahi"""
-    return (EMAIL_ENABLED and 
-            SENDER_EMAIL != "your.email@gmail.com" and 
-            SENDER_PASSWORD != "your_app_password")
+    """Check saved credentials without connecting to SMTP."""
+    from email_automation import EmailAutomation
+    from settings_manager import SettingsManager
+    settings = SettingsManager()
+    return bool(settings.get("email_enabled") and EmailAutomation(settings).is_configured())
 
 # ====================================================================
 # CONSTANTS
 # ====================================================================
 
-APP_NAME = "Smart Attendance System"
+APP_NAME = "ClassSense"
 APP_VERSION = "1.0.0"
 APP_AUTHOR = "Om Bhamare"
 APP_DESCRIPTION = "Classroom attendance and faculty review"

@@ -136,7 +136,7 @@ class EnrollmentTab:
             for text, command in actions:
                 if text=="Save enrollment":
                     button=ctk.CTkButton(row,text=text,command=command,height=44,
-                                         text_color_disabled="#EBEFEC",font=font(14,True))
+                                         text_color_disabled="#52645B",font=font(14,True))
                 else:
                     button=quiet(row,text,command,height=44,width=130)
                 button.pack(side="left",expand=True,fill="x",padx=3)
@@ -305,7 +305,11 @@ class EnrollmentTab:
         if self.camera_active:
             self.stop_enrollment_camera()
             return
-        sources = parse_sources(self.app.settings_manager.get("sources") or str(CAMERA_INDEX))
+        try:
+            sources = parse_sources(self.app.settings_manager.get("sources") or str(CAMERA_INDEX))
+        except ValueError as exc:
+            self.hint.configure(text=str(exc))
+            return
         # Use a local USB camera even when lecture sources are network streams.
         index = next((source for source in sources if isinstance(source, int)), CAMERA_INDEX)
         self.reader = Camera(index)
@@ -325,7 +329,7 @@ class EnrollmentTab:
             self.timer = None
         self.cancel_guidance()
         if self.reader is not None:
-            self.reader.stop.set()
+            self.reader.close() if hasattr(self.reader, "close") else self.reader.stop.set()
             self.reader = None
         self.camera_active = False
         self.frame = None
@@ -452,7 +456,8 @@ class EnrollmentTab:
                 if generation != self.generation:
                     return None
                 try:
-                    frame = cv2.imdecode(np.fromfile(source,dtype=np.uint8),cv2.IMREAD_COLOR) if isinstance(source,str) else source
+                    from core.inputs import load_image
+                    frame = load_image(source) if isinstance(source,str) else source
                     raw,quality,crop = engine.enrollment_vector(frame,with_quality=True,with_crop=True)
                     vector = validate_sample(raw,[v for _,v in samples],engine.db,policy)
                     ok,image = cv2.imencode(".jpg",frame)
@@ -472,7 +477,7 @@ class EnrollmentTab:
                     accepted = crop
                 except DuplicateFace as exc:
                     failures.append(str(exc))
-                    comparison = (exc.key,crop,raw)
+                    comparison = comparison or (exc.key,crop,raw)
                 except (ValueError,OSError,cv2.error) as error:
                     reason = str(error) if isinstance(error,ValueError) else "Cannot read this photo."
                     failures.append(f"Photo {index}  ·  {reason}" if len(inputs)>1 else reason)
@@ -522,8 +527,9 @@ class EnrollmentTab:
             self.preview_sources[i] = source
             if source is not None:
                 with Image.open(BytesIO(source)) as picture:
-                    picture.thumbnail((130,108))
-                    slot.configure(image=ctk.CTkImage(picture.convert("RGB"),size=tuple(max(1,n//2) for n in picture.size)),text="")
+                    picture.thumbnail((132, 108))
+                    scale = min(66 / picture.width, 54 / picture.height, 1)
+                    slot.configure(image=ctk.CTkImage(picture.convert("RGB"),size=tuple(max(1,round(n*scale)) for n in picture.size)),text="")
             else:
                 slot.configure(image=self.blank_image,text=str(i+1))
         next_step = self.poses[count] if count < 5 else "Ready to save"
@@ -575,7 +581,8 @@ class EnrollmentTab:
             reference = engine.registry.reference(key,probe)
             if not reference:
                 raise ValueError("No stored photograph for this profile. Check the directory.")
-            photos = [Image.fromarray(cv2.cvtColor(crop,cv2.COLOR_BGR2RGB)), Image.open(BytesIO(reference))]
+            with Image.open(BytesIO(reference)) as original:
+                photos = [Image.fromarray(cv2.cvtColor(crop,cv2.COLOR_BGR2RGB)), original.convert("RGB")]
             for image in photos:
                 image.thumbnail((300,270))
         except Exception as exc:

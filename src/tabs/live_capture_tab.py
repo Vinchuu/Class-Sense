@@ -137,7 +137,7 @@ class LiveCaptureTab:
                                       font=font(15,True),command=self.start_automated_session)
         self.start_btn.pack(side="left")
         self.capture_btn = quiet(controls,"Capture now",self.capture_and_process,width=124,height=46,state="disabled",
-                                 text_color_disabled="#88978D")
+                                 text_color_disabled="#52645B")
         self.capture_btn.pack(side="left",padx=10)
         self.privacy = ctk.CTkButton(controls,text="Hide view",command=self.toggle_privacy,
                                      fg_color="transparent",text_color=ACCENT,hover_color=WASH,
@@ -149,7 +149,9 @@ class LiveCaptureTab:
         strip.pack(side="bottom",fill="x",padx=12,pady=(5,10))
         self.session_label = ctk.CTkLabel(strip,text=self.plan,font=font(13,True),
                                            text_color="#E0EDE2",wraplength=395)
-        self.session_label.pack()
+        self.session_label.pack(fill="x")
+        strip.bind("<Configure>", lambda event: self.session_label.configure(
+            wraplength=max(120, int(event.width / strip._get_widget_scaling()) - 12)))
         yield
         self.camera_feed_area = ctk.CTkFrame(self.cam_container,fg_color=CAMERA,corner_radius=0)
         self.camera_feed_area.pack(fill="both",expand=True,padx=8,pady=(8,0))
@@ -288,7 +290,7 @@ class LiveCaptureTab:
             self.after_id = None
         if not reuse:
             for camera in self.cameras:
-                camera.stop.set()
+                camera.close() if hasattr(camera, "close") else camera.stop.set()
             self.cameras.clear()
         self.preview_grid.clear()
         self.stop_preview_btn.pack_forget()
@@ -726,7 +728,7 @@ class LiveCaptureTab:
             self.app.after_cancel(self.after_id)
             self.after_id = None
         for camera in self.cameras:
-            camera.stop.set()
+            camera.close() if hasattr(camera, "close") else camera.stop.set()
         self.cameras.clear()
         self.last_submitted.clear()
         self.waiting_message = None
@@ -1015,8 +1017,10 @@ class LiveCaptureTab:
 
         # Release cycles from closed Tk dialogs on the UI thread before the
         # allocation-heavy Word export can trigger font finalizers on its worker.
-        gc.collect()
-        self.run_job(export, self.report_complete, lambda error: self.report_failed(error, send))
+        def submit_export():
+            gc.collect()
+            self.run_job(export, self.report_complete, lambda error: self.report_failed(error, send))
+        self.app.after_idle(submit_export)
 
     def report_failed(self, error, send):
         self.busy = False
@@ -1099,8 +1103,9 @@ class LiveCaptureTab:
         path = filedialog.askopenfilename(filetypes=[("Images", "*.jpg;*.png;*.jpeg")])
         if path:
             try:
-                image = cv2.imdecode(np.fromfile(path, dtype=np.uint8), cv2.IMREAD_COLOR)
-            except (cv2.error, OSError):
+                from core.inputs import load_image
+                image = load_image(path)
+            except (cv2.error, OSError, ValueError):
                 image = None
             if image is None:
                 messagebox.showerror("Photo", "Unable to read the selected image.")
@@ -1153,6 +1158,14 @@ class LiveCaptureTab:
             panel.pack(side="left", padx=10, pady=10)
             panels.append(panel)
 
+        def dismiss():
+            window.destroy()
+            if parent.winfo_exists():
+                parent.grab_set()
+
+        window.protocol("WM_DELETE_WINDOW", dismiss)
+        window.bind("<Escape>", lambda event: dismiss())
+
         def advance(approve=False):
             if approve:
                 name, face, _ = items[-1]
@@ -1170,18 +1183,21 @@ class LiveCaptureTab:
             if items:
                 display()
             else:
-                window.destroy()
-                parent.grab_set()
+                dismiss()
 
         def display():
             name, face, capture = items[-1]
             title.configure(text=f"{lecture.label(name)}   |   {capture.time}")
             try:
-                original = Image.open(BytesIO(engine.registry.reference(name)))
-                recent = Image.open(BytesIO(capture.image_bytes())).crop(face.box)
+                reference = engine.registry.reference(name)
+                if not reference:
+                    raise ValueError("Missing reference photo.")
+                with Image.open(BytesIO(reference)) as picture:
+                    original = picture.convert("RGB")
+                with Image.open(BytesIO(capture.image_bytes())) as picture:
+                    recent = picture.crop(face.box)
             except (ValueError, OSError):
-                window.destroy()
-                parent.grab_set()
+                dismiss()
                 messagebox.showerror("Appearance review", "Photo unavailable. No update approved.", parent=parent)
                 return
             for panel, picture in zip(panels, (original, recent)):

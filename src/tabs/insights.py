@@ -6,6 +6,7 @@ import gc
 from io import BytesIO
 from tkinter import ttk, filedialog, messagebox
 from zipfile import ZipFile
+from core.inputs import checked_picture, MAX_BYTES, csv_safe
 from posixpath import normpath
 from xml.etree import ElementTree as ET
 import customtkinter as ctk
@@ -31,15 +32,29 @@ def evidence_picture(history, key, view):
 def picture(path, position):
     """Use the document drawing order, including images deduplicated by Word."""
     with ZipFile(path) as doc:
-        rels = ET.fromstring(doc.read("word/_rels/document.xml.rels"))
+        def part(name, limit=8 * 1024 * 1024):
+            if doc.getinfo(name).file_size > limit:
+                raise ValueError("Oversized document part.")
+            with doc.open(name) as stream:
+                raw = stream.read(limit + 1)
+            if len(raw) > limit:
+                raise ValueError("Oversized document part.")
+            return raw
+
+        def xml(name):
+            raw = part(name)
+            if b"<!DOCTYPE" in raw.replace(b"\x00", b"").upper():
+                raise ValueError("Document type declarations are not supported.")
+            return ET.fromstring(raw)
+
+        rels = xml("word/_rels/document.xml.rels")
         targets = {e.get("Id"): e.get("Target") for e in rels}
-        drawings = ET.fromstring(doc.read("word/document.xml")).findall(".//{*}blip")
+        drawings = xml("word/document.xml").findall(".//{*}blip")
         key = drawings[position-1].get("{http://schemas.openxmlformats.org/officeDocument/2006/relationships}embed")
         member = normpath("word/" + targets[key])
         if not member.startswith("word/media/"):
             raise ValueError("Invalid image reference.")
-        with Image.open(BytesIO(doc.read(member))) as img:
-            return img.convert("RGB")
+        return checked_picture(part(member, MAX_BYTES))
 
 
 def highlighted_picture(history, key, view, student):
@@ -148,7 +163,7 @@ def table(parent, columns, height=8):
     for i, (heading, width) in enumerate(columns):
         widget.heading(i, text=heading, anchor="w")
         widget.column(i, width=width, minwidth=40)
-    bar = ttk.Scrollbar(frame, command=widget.yview)
+    bar = ctk.CTkScrollbar(frame, command=widget.yview, width=14)
     widget.configure(yscrollcommand=bar.set)
     bar.pack(side="right", fill="y")
     widget.pack(fill="both", expand=True)
@@ -403,7 +418,7 @@ class Insights(ctk.CTkToplevel):
                     writer = csv.writer(file)
                     writer.writerow(["session","student","actual","division_roll_name"])
                     for row in self.rows:
-                        writer.writerow([row[0], row[1], "", row[4]])
+                        writer.writerow([row[0], row[1], "", csv_safe(row[4])])
                 plots.pack_forget()
                 summary.configure(text="Template saved. Fill in actual using Present or Absent. Keep the other columns unchanged.")
             except OSError as exc:
@@ -472,7 +487,8 @@ class Insights(ctk.CTkToplevel):
             keyboard_target(button).pack(side="right", padx=(8, 0))
             buttons.append(button)
         scale = self.box._get_widget_scaling()
-        ttk.Style(self).configure("Student.TCombobox", padding=round(6*scale))
+        ttk.Style(self).configure("Student.TCombobox", padding=round(6*scale),
+                                  foreground="#183B33", fieldbackground="#FFFEF9", arrowsize=round(16*scale))
         selector = ttk.Combobox(controls, values=[r[4] for r in self.rows], state="readonly",
                                 style="Student.TCombobox", font=("Segoe UI", -round(14*scale)))
         selector.pack(fill="x", pady=6)
@@ -763,7 +779,7 @@ class Insights(ctk.CTkToplevel):
                 warnings.append("Unavailable cameras " + v["missing"])
             if v.get("screening") != "Checked":
                 warnings.append(v.get("screening","No check"))
-            t.insert("","end",iid=str(v["position"]),values=(v["point"],v["camera"],v.get("resolution","-"),v.get("fps") or "-",v.get("retries","-"),v.get("light","-"),
+            t.insert("","end",iid=str(v["position"]),values=(v["point"],v["camera"],v.get("resolution","-"),"-" if v.get("fps") is None else v["fps"],v.get("retries","-"),v.get("light","-"),
                 v.get("detail","-"),v["stability"] if v.get("stability") is not None else "-",f'{v.get("flagged",0)} / {v.get("checked",0)}',", ".join(warnings) or "OK"))
 
     def overview(self):

@@ -222,6 +222,17 @@ class Registry:
                 tip TEXT NOT NULL,PRIMARY KEY(student_id,position))""")
             db.execute("CREATE TABLE IF NOT EXISTS review_rosters(subject TEXT PRIMARY KEY)")
             db.execute("CREATE UNIQUE INDEX IF NOT EXISTS by_roll ON students(division, roll)")
+            # Older registers allowed NULLs. Guard writes without rebuilding the
+            # parent table and risking cascading deletion of protected photos.
+            nullable = {r[1] for r in db.execute("PRAGMA table_info(students)") if not r[3]}
+            if nullable.intersection({"roll", "name", "division"}):
+                for operation in ("INSERT", "UPDATE"):
+                    db.execute(f"""CREATE TRIGGER IF NOT EXISTS required_student_{operation}
+                        BEFORE {operation} ON students
+                        WHEN NEW.roll IS NULL OR NEW.name IS NULL OR NEW.division IS NULL
+                        BEGIN SELECT RAISE(ABORT, 'Student fields are required'); END""")
+            if db.execute("PRAGMA user_version").fetchone()[0] == 0:
+                db.execute("PRAGMA user_version=1")
         from core.upgrade import finish_rosters
         finish_rosters(self)
 
@@ -237,10 +248,22 @@ class Registry:
     def roster_path(self):
         return self.path.parent / "lecture_rosters.json"
 
+    @staticmethod
+    def _read_rosters(path):
+        try:
+            groups = json.loads(path.read_text(encoding="utf8"))
+            if not isinstance(groups, dict) or any(
+                    not isinstance(keys, list) or not all(isinstance(k, str) for k in keys)
+                    for keys in groups.values()):
+                raise ValueError("Bad roster structure")
+            return groups
+        except (OSError, ValueError, TypeError) as exc:
+            raise ValueError("Cannot read lecture_rosters.json. Restore the roster file before editing the register.") from exc
+
     def flag_rosters(self, db, key=None, *, path=None):
         path = path or self.roster_path
         if path.exists():
-            groups = json.loads(path.read_text(encoding="utf8"))
+            groups = self._read_rosters(path)
             db.executemany("INSERT OR IGNORE INTO review_rosters VALUES(?)",
                            [(subject,) for subject,keys in groups.items() if key is None or key in keys])
 
@@ -402,7 +425,7 @@ class Registry:
                     raise ValueError(f"Roll {student.roll} conflicts in {destination}. No students were moved.") from exc
                 moved.add(key)
             if moved and self.roster_path.exists():
-                groups = json.loads(self.roster_path.read_text(encoding="utf8"))
+                groups = self._read_rosters(self.roster_path)
                 db.executemany("INSERT OR IGNORE INTO review_rosters VALUES(?)",
                                [(subject,) for subject,keys in groups.items() if moved.intersection(keys)])
             return len(moved)

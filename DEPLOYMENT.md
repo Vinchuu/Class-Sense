@@ -67,6 +67,17 @@ try {
 
 The extracted copy stays in `$dest` for inspection. Check that the packaged `Class register.xlsx` is still blank. Never fill in the tracked template itself. The packager includes that file by name.
 
+## Older installations
+
+The app loads student references from the protected SQLite register. It skips old pickle galleries
+because opening an untrusted pickle can execute code. Keep the original files for recovery. Check
+the register and saved rosters for missing profiles before starting a lecture. Re-enroll students
+who existed only in that legacy gallery. New standalone gallery saves use a separate protected
+\`.vectors\` file. Existing pickle files are left untouched.
+
+Camera addresses are protected on disk. Plain HTTP and RTSP feeds still carry data over the
+network without transport encryption. Use approved camera networks and check the source settings.
+
 ## Troubleshooting
 
 | Symptom | First check |

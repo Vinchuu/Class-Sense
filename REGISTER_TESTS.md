@@ -113,7 +113,7 @@ Measure one student per lecture. Precision is correct automatic marks divided by
 
 ## Try a different stability predictor
 
-Use a permitted local image set with one directory per person and one face per image. The training script needs at least two identities and scikit-learn. Write the result to a new candidate directory so the installed weights remain unchanged.
+Use a permitted local image set with one directory per person and one face per image. The training script needs at least two identities. Install its extra dependencies with \`& $python -m pip install -r requirements-training.txt\`. Write the result to a new candidate directory so the installed weights remain unchanged.
 
 ```powershell
 & $python -B scripts\train_stability.py "C:\datasets\portraits" --output build\candidate

@@ -26,8 +26,10 @@ def check_register(registry,history=None,legacy=()):
                 bad_images += 1
         for blob, in db.execute("SELECT vector FROM originals UNION ALL SELECT vector FROM adaptations"):
             try:
+                if not isinstance(blob, bytes) or not blob.startswith(PREFIX):
+                    raise ValueError("Unprotected vector.")
                 vector = np.frombuffer(unprotect(blob),np.float32)
-                if not blob.startswith(PREFIX) or vector.shape!=(512,) or not np.isclose(np.linalg.norm(vector),1,atol=.001):
+                if vector.shape!=(512,) or not np.isclose(np.linalg.norm(vector),1,atol=.001):
                     bad_vectors += 1
             except Exception:
                 bad_vectors += 1

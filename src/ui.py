@@ -28,9 +28,9 @@ def heading(parent, text, **kw):
 
 
 def quiet(parent, text, command, **kw):
-    return ctk.CTkButton(parent, text=text, command=command, fg_color=SOFT, text_color=INK,
+    return keyboard_target(ctk.CTkButton(parent, text=text, command=command, fg_color=SOFT, text_color=INK,
                          hover_color="#E1E9DD", border_width=0,
-                         font=font(14,True), **kw)
+                         font=font(14,True), **kw))
 
 
 def line(parent, color=LINE):
@@ -169,3 +169,21 @@ def nav_state(app,pressed=None):
         button.configure(fg_color=bg)
         icon.configure(text_color=RAIL if active else "#B5D1C2")
         label.configure(text_color=RAIL if active else "#F2F6EF")
+
+
+def maintenance_job(app, task, complete, failed):
+    """Keep disk work off Tk. Only poll and deliver results on the event loop."""
+    future = app.maintenance.submit(task)
+
+    def poll():
+        if not future.done():
+            app.after(80, poll)
+            return
+        try:
+            value = future.result()
+        except Exception as exc:
+            failed(exc)
+        else:
+            complete(value)
+
+    poll()

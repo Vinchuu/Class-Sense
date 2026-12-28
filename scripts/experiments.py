@@ -72,7 +72,7 @@ article{background:#fff;border-radius:18px;padding:20px;break-inside:avoid;overf
 h1,h2,h3{line-height:1.2;margin:12px 0}small{color:#48665d}
 table{width:100%;font-size:14px;border-collapse:collapse;margin:12px 0}
 td,th{padding:7px;border-bottom:1px solid #e3e7e3;text-align:right}td:first-child,th:first-child{text-align:left}
-tr:first-child td:nth-child(2){background:#def2e8}tr:nth-child(2) td:nth-child(2){background:#fbe6cf}
+.matrix tbody tr:first-child td:nth-child(2){background:#def2e8}.matrix tbody tr:nth-child(2) td:nth-child(2){background:#fbe6cf}
 progress{width:100%;accent-color:#11775e}label{display:grid;grid-template-columns:80px 1fr 64px;align-items:center;gap:10px}
 @media print{body{margin:0;font-size:12px}section{grid-template-columns:1fr 1fr}article{padding:8px}}
 </style><body><small>CLASSSENSE &nbsp; / &nbsp; OFFLINE EXPERIMENTS</small>
@@ -96,8 +96,8 @@ A repeated lookalike can reinforce an error. Compare false marks alongside F1.</
 <p>Each row uses the same 2,400 synthetic sessions with six checkpoints and adaptive references.
 A lookalike appears at the first one, two or all six checkpoints. Similarity varies by checkpoint.
 Rows overlap. Do not add their sample sizes. A check against the standard rule shows the cost of each intervention.</p>
-<table><thead><tr><th>Visits</th><th>Rule</th><th>False marks / 480</th><th>Missed or pending / 1,920</th>
-<th>False marks prevented</th><th>Extra misses</th></tr></thead><tbody>"""
+<table><thead><tr><th scope="col">Visits</th><th scope="col">Rule</th><th scope="col">False marks / 480</th><th scope="col">Missed or pending / 1,920</th>
+<th scope="col">False marks prevented</th><th scope="col">Extra misses</th></tr></thead><tbody>"""
     for r in validation:
         html += f"""<tr><td>{r['visitor_points']}</td><td>{r['rule']}</td><td>{r['false_marks']}</td>
 <td>{1920-r['true_marks']}</td><td>{r['false_marks_prevented']}</td><td>{r['extra_misses']}</td></tr>"""
@@ -107,8 +107,8 @@ Rows overlap. Do not add their sample sizes. A check against the standard rule s
 absent students. Each appears at six checkpoints. Four other enrollments resemble present students.
 All rows use Paired with permanent references only. Only the available outside references change.
 The check holds a match for review when an outside reference reaches the match cutoff and equals or exceeds the roster score. Unregistered visitors cannot be reliably excluded.</p>
-<table><thead><tr><th>Visitor references</th><th>False marks / 800</th>
-<th>Missed or pending / 3,200</th><th>Prevented</th><th>Extra misses</th></tr></thead><tbody>"""
+<table><thead><tr><th scope="col">Visitor references</th><th scope="col">False marks / 800</th>
+<th scope="col">Missed or pending / 3,200</th><th scope="col">Prevented</th><th scope="col">Extra misses</th></tr></thead><tbody>"""
     for row in visitors:
         html += f"""<tr><td>{row['gallery']}</td><td>{row['false_marks']}</td>
 <td>{3200-row['true_marks']}</td><td>{row['false_marks_prevented']}</td><td>{row['extra_misses']}</td></tr>"""
@@ -116,8 +116,8 @@ The check holds a match for review when an outside reference reaches the match c
     html += """<article><h2>Permanent photo support</h2>
 <p>Compare On and Off within each profile group. Mixed replaces one photo for eight students
 per roster with a visitor reference. All rows use paired checkpoints and roster-only matching.</p>
-<table><thead><tr><th>Profiles</th><th>Support</th><th>False marks / 800</th>
-<th>Missed or pending / 3,200</th><th>Prevented</th><th>Extra misses</th></tr></thead><tbody>"""
+<table><thead><tr><th scope="col">Profiles</th><th scope="col">Support</th><th scope="col">False marks / 800</th>
+<th scope="col">Missed or pending / 3,200</th><th scope="col">Prevented</th><th scope="col">Extra misses</th></tr></thead><tbody>"""
     for row in support:
         html += f"""<tr><td>{row['gallery']}</td><td>{row['rule']}</td><td>{row['false_marks']}</td>
 <td>{3200-row['true_marks']}</td><td>{row['false_marks_prevented']}</td><td>{row['extra_misses']}</td></tr>"""
@@ -125,7 +125,7 @@ per roster with a visitor reference. All rows use paired checkpoints and roster-
     for row in summary:
         n = row["checkpoints"]
         html += f"""<article><h3>{row['gallery']} · {row['rule']} · {n} checkpoint{'s' if n>1 else ''}</h3>
-<table><thead><tr><th>Scripted</th><th>Present</th><th>Review</th><th>Not detected</th></tr></thead>
+<table class="matrix"><thead><tr><th scope="col">Scripted</th><th scope="col">Present</th><th scope="col">Review</th><th scope="col">Not detected</th></tr></thead>
 <tbody><tr><td>Present</td><td>{row['true_marks']}</td><td>{row['present_review']}</td><td>{row['present_undetected']}</td></tr>
 <tr><td>Absent</td><td>{row['false_marks']}</td><td>{row['absent_review']}</td><td>{row['absent_undetected']}</td></tr></tbody></table>"""
         for key in ("precision","recall","f1"):
@@ -140,7 +140,7 @@ Masked retry checks a borderline candidate with the bottom 40% of the aligned fa
 A dash means no named candidate. If Detected is positive and Embedded is zero, a face was found
 but no usable embedding reached matching. Timings are single observations. See conditions.json for
 source fingerprints, expected labels and seeds.</p>
-<table><thead><tr><th>Condition</th><th>Mode</th><th>Detected</th><th>Embedded</th><th>Score</th><th>Proposal</th><th>Retries</th><th>Supported</th><th>Masked embeddings</th><th>ms</th></tr></thead><tbody>"""
+<table><thead><tr><th scope="col">Condition</th><th scope="col">Mode</th><th scope="col">Detected</th><th scope="col">Embedded</th><th scope="col">Score</th><th scope="col">Proposal</th><th scope="col">Retries</th><th scope="col">Supported</th><th scope="col">Masked embeddings</th><th scope="col">ms</th></tr></thead><tbody>"""
     for row in images:
         html += "<tr>" + "".join(f"<td>{escape(str(v)) if v is not None else '—'}</td>" for v in row.values()) + "</tr>"
     return html + "</tbody></table></article></body></html>"

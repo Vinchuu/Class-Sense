@@ -48,7 +48,8 @@ class ExpressionPanel(ctk.CTkFrame):
         self.detail.pack(anchor="w")
         self.test = ctk.CTkButton(self, text="Test expression on photo", command=self.choose,
                                  fg_color="#DDF1E7", text_color="#096B53", hover_color="#C1E0D5")
-        self.test.pack(fill="x", padx=10, pady=(2, 10))
+        from ui import keyboard_target
+        keyboard_target(self.test).pack(fill="x", padx=10, pady=(2, 10))
 
     def toggle(self):
         self.reset()
@@ -70,7 +71,8 @@ class ExpressionPanel(ctk.CTkFrame):
         if not path:
             return
         try:
-            image = cv2.imdecode(np.fromfile(path, dtype=np.uint8), cv2.IMREAD_COLOR)
+            from core.inputs import load_image
+            image = load_image(path)
             if image is None:
                 raise ValueError("Cannot read this photo.")
         except (OSError, ValueError, cv2.error) as exc:
@@ -130,6 +132,11 @@ class ExpressionPanel(ctk.CTkFrame):
         self.icon_name = None
         self.frames.clear()
         self.delays.clear()
+        if label == "Analyzing":
+            self.icon.configure(text="…")
+            self.icon_name = label
+            return
+        self.icon.configure(text="")
         path = ASSETS / (label + ".gif")
         if not path.is_file():
             return

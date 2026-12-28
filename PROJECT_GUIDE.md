@@ -106,7 +106,7 @@ A successful recovery uses the last saved capture as the end time. It saves one 
 - **Diagnostics** checks database integrity, unreadable references and stale roster entries. It doesn't repair records automatically.
 - **Review appearance updates** shows the original and current crop. Approve only when the identity is clear. **Reset updates** removes the adaptive entries while keeping the original five references.
 
-The app checks for a daily snapshot shortly after startup and every ten minutes while running. It keeps up to seven snapshots of the active register from the last seven calendar days. Use **Back up now** after an important edit because the first snapshot of the day can predate that edit.
+The app checks for a daily snapshot shortly after startup and every ten minutes while running. Daily and manual snapshots each have a seven-copy limit. The last two pre-restore safety copies have a separate limit. All three groups expire after seven calendar days. Use **Back up now** after an important edit because the first snapshot of the day can predate that edit.
 
 A register snapshot leaves out saved rosters, the recovery bin, lecture history, settings and exports. Keep a separate approved copy of the full data folder and settings if you need to recover from disk loss.
 

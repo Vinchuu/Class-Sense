@@ -1,5 +1,6 @@
 import logging
 import re
+from core.inputs import valid_email, filename_part
 from tkinter import Misc, messagebox, filedialog
 from dataclasses import asdict
 from core.attendance import Policy, calibration_curve, best_cutoff
@@ -201,8 +202,8 @@ class SettingsTab:
         self.mode.pack(anchor="w", padx=20, pady=8)
         ctk.CTkLabel(gen_card, text="Optional zones | Camera (1-based), left %, top %, width %, height %").pack(
             anchor="w", padx=20)
-        ctk.CTkLabel(gen_card, text="One per line, e.g. 1,0,0,55,55. Leave blank for automatic tiles.").pack(
-            anchor="w", padx=20)
+        ctk.CTkLabel(gen_card, text="One zone per line. Leave blank for automatic tiles. Example  1,0,0,55,55", wraplength=420, justify="left").pack(
+            anchor="w", padx=20, pady=(4, 8))
         self.zones = ctk.CTkTextbox(gen_card, height=80)
         self.zones.pack(fill="x", padx=20, pady=(0, 12))
         self.zones.insert("1.0", self.app.settings_manager.get("zones") or "")
@@ -284,6 +285,28 @@ class SettingsTab:
                                       border_color=THEME_COLORS['primary'])
         self.pass_entry.insert(0, self.app.email_automation.sender_password or "")
         self.pass_entry.pack(fill="x", padx=20, pady=(0, 20))
+
+        from ui import quiet
+        test = quiet(smtp_card, "Test connection", lambda: self.test_connection(test), height=42)
+        test.pack(anchor="w", padx=20, pady=(0, 16))
+
+    def test_connection(self, button):
+        from ui import maintenance_job
+        from email_automation import EmailAutomation
+        client = EmailAutomation({"sender_email": self.email_entry.get().strip(),
+                                  "sender_password": self.pass_entry.get()})
+        if not self.email_checkbox.get() or not client.is_configured():
+            messagebox.showwarning("Email", "Enable email and enter the sender and app password first.")
+            return
+        button.configure(state="disabled", text="Connecting…")
+
+        def done(ok):
+            if button.winfo_exists():
+                button.configure(state="normal", text="Test connection")
+                messagebox.showinfo("Email", "Connected. No message sent." if ok else
+                                    "Could not connect. Check the network and sender credentials.")
+
+        maintenance_job(self.app, client.test_email_connection, done, lambda error: done(False))
 
     def subject_controls(self,fac_card):
         ctk.CTkLabel(fac_card, text="Subjects and faculty", 
@@ -377,11 +400,12 @@ class SettingsTab:
         if not sub_name:
             messagebox.showwarning("Empty Subject", "Please enter a subject name.")
             return
-        sub_clean = "".join(c for c in sub_name if c.isalnum() or c in (' ', '_', '-')).strip()
-        if not sub_clean:
-            messagebox.showwarning("Invalid Name", "Subject name must contain alphanumeric characters.")
+        try:
+            sub_clean = filename_part(sub_name)
+        except ValueError as exc:
+            messagebox.showwarning("Invalid Name", str(exc))
             return
-        if sub_clean in self.current_subjects:
+        if sub_clean.casefold() in {key.casefold() for key in self.current_subjects}:
             messagebox.showwarning("Duplicate Subject", f"Subject '{sub_clean}' already exists.")
             return
         
@@ -456,7 +480,7 @@ class SettingsTab:
             sender = self.email_entry.get().strip()
             password = self.pass_entry.get().strip()
             field = self.pass_entry if sender and not password else self.email_entry
-            if values["email_enabled"] and (not password or not re.fullmatch(r"[^@\s,;]+@[^@\s,;]+", sender)):
+            if values["email_enabled"] and (not password or not valid_email(sender)):
                 raise ValueError("Enter a sender email and app password before enabling email.")
             section = "Subjects"
             if self.new_sub_entry.get().strip() or self.new_email_entry.get().strip():
@@ -470,7 +494,7 @@ class SettingsTab:
                 else:
                     fac_map[sub] = self.current_subjects.get(sub, "")
             for subject, recipient in fac_map.items():
-                if recipient and not re.fullmatch(r"[^@\s,;]+@[^@\s,;]+", recipient):
+                if recipient and not valid_email(recipient):
                     field = self.fac_entries[subject]
                     raise ValueError(f"Check the faculty email for {subject}.")
             values.update(faculty_emails=fac_map, subjects_configured=True,

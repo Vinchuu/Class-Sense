@@ -23,6 +23,8 @@ def encode_setting(value):
 
 
 def decode_setting(value):
+    if not isinstance(value, str):
+        raise ValueError("Expected a text setting.")
     if not value.startswith("dpapi:"):
         return value
     return unprotect(base64.b64decode(value[6:], validate=True)).decode("utf8")

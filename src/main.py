@@ -1,17 +1,16 @@
 #!/usr/bin/env python3
 """
-Smart Attendance System - Modern GUI
-Om Bhamare's Smart System
-Modular Multi-Tab Architecture
+ClassSense desktop application.
 """
 
 import os
 from concurrent.futures import ThreadPoolExecutor
 import ui
 import logging
+from logging.handlers import RotatingFileHandler
 from datetime import datetime
 import customtkinter as ctk
-import custom_dialogs as messagebox
+from tkinter import messagebox
 
 # Backend modules
 from face_recognition_module import FaceRecognitionModule
@@ -37,7 +36,7 @@ from tabs import (
 logging.basicConfig(level=logging.INFO, 
                    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
                    handlers=[
-                       logging.FileHandler(os.path.join(LOGS_DIR, "app.log")),
+                       RotatingFileHandler(os.path.join(LOGS_DIR, "app.log"), maxBytes=5_000_000, backupCount=3, encoding="utf8"),
                        logging.StreamHandler()
                    ])
 
@@ -75,7 +74,7 @@ class AttendanceApp(ctk.CTk):
         self.settings_manager = SettingsManager()
         self.email_automation = EmailAutomation(self.settings_manager)
         self.history = History(REPORTS_DIR)
-        self.after(3000, self.expire_evidence)
+        self.expiry_timer = self.after(3000, self.expire_evidence)
         self.maintenance = ThreadPoolExecutor(max_workers=1,thread_name_prefix="register-care")
         self.care_job = None
         self.care_timer = self.after(5000, self.maintain_register)
@@ -327,16 +326,22 @@ class AttendanceApp(ctk.CTk):
             logger.exception("Automatic register maintenance failed")
 
     def expire_evidence(self):
-        try:
-            removed, failed = self.history.purge()
+        from ui import maintenance_job
+        tab = self.live_capture_tab
+        if tab.lecture or tab.busy:
+            self.expiry_timer = self.after(60000, self.expire_evidence)
+            return
+        self.expiry_timer = self.after(24 * 60 * 60 * 1000, self.expire_evidence)
+
+        def finished(result):
+            removed, failed = result
             if self.current_page == "cleanup":
                 self.show_cleanup()
             if failed:
                 logger.warning("Could not expire %d evidence files", len(failed))
-        except Exception:
-            logger.exception("Evidence retention check failed")
-        finally:
-            self.after(24 * 60 * 60 * 1000, self.expire_evidence)
+
+        maintenance_job(self, self.history.purge, finished,
+                        lambda error: logger.warning("Evidence cleanup failed (%s)", type(error).__name__))
 
     def close_window(self):
         tab = self.live_capture_tab
@@ -354,6 +359,9 @@ class AttendanceApp(ctk.CTk):
             self.after_cancel(self.warm_timer)
         for _,_,steps in self.preparing.values():
             steps.close()
+        for timer in (self.expiry_timer, getattr(self, "nav_timer", None)):
+            if timer is not None:
+                self.after_cancel(timer)
         self.after_cancel(self.care_timer)
         self.maintenance.shutdown(wait=False,cancel_futures=True)
         tab.worker.shutdown(wait=False, cancel_futures=True)

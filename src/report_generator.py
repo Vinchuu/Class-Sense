@@ -6,6 +6,7 @@ Generate faculty review documents and separate technical scores.
 
 import os
 import csv
+from core.inputs import filename_part, csv_safe
 from io import BytesIO
 from core.history import History
 from core.report_links import bookmark, internal_link, representative_faces, select_photos, matched_students
@@ -50,8 +51,9 @@ class ReportGenerator:
         checkpoints = lecture.checkpoints()
         total = len(checkpoints)
         now = datetime.now()
-        if not lecture.subject or any(ch in lecture.subject for ch in '/\\:*?"<>|'):
-            raise ValueError("The subject contains invalid filename characters.")
+        filename_part(lecture.subject)
+        if lecture.term:
+            filename_part(lecture.term)
         title = lecture.subject + (" - " + lecture.term if lecture.term else "")
         base = f"{title}_{now:%Y%m%d_%H%M%S_%f}"
         directory = Path(REPORTS_DIR)
@@ -238,7 +240,7 @@ class ReportGenerator:
                 for i, capture in enumerate(lecture.captures, 1):
                     for j, face in enumerate(capture.detections, 1):
                         score = "" if face.decision == "poor quality" else round(face.score, 6)
-                        writer.writerow([capture.checkpoint or i, capture.camera, capture.time, j, lecture.label(face.student) if face.student else "", score, face.decision, face.spoof,
+                        writer.writerow([capture.checkpoint or i, capture.camera, capture.time, j, csv_safe(lecture.label(face.student)) if face.student else "", score, face.decision, face.spoof,
                                          face.original_score, face.stability])
             published = []
             try:

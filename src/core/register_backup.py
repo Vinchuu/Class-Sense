@@ -78,8 +78,11 @@ def snapshots(registry):
 
 def prune(registry):
     cutoff = date.today()-timedelta(days=7)
-    for index,path in enumerate(snapshots(registry)):
-        if index>=7 or path.name[:10] <= cutoff.isoformat():
+    counts = {}
+    for path in snapshots(registry):
+        kind = path.stem.rsplit("_", 1)[-1]
+        counts[kind] = counts.get(kind, 0) + 1
+        if counts[kind] > (2 if kind == "safety" else 7) or path.name[:10] <= cutoff.isoformat():
             path.unlink(missing_ok=True)
 
 
@@ -164,8 +167,10 @@ def check_copy(db, progress=lambda text: None):
             if index==1 or index%50==0:
                 kind = "reference vectors" if table=="originals" else "approved updates"
                 progress(f"Checking {kind}   ·   {index}")
+            if not isinstance(vector, bytes) or not vector.startswith(PREFIX):
+                raise ValueError("Unprotected vector.")
             values = np.frombuffer(unprotect(vector),dtype=np.float32)
-            if not vector.startswith(PREFIX) or values.shape!=(512,) or not np.isclose(np.linalg.norm(values),1,atol=.001):
+            if values.shape!=(512,) or not np.isclose(np.linalg.norm(values),1,atol=.001):
                 raise ValueError("Invalid protected vector.")
     for index,(image,) in enumerate(db.execute("SELECT image FROM originals"),1):
         if index==1 or index%50==0 or index==total:

@@ -1,14 +1,17 @@
-"""
-Database Module for storing face embeddings.
-Uses pickle for simple, efficient storage.
-"""
-import pickle
+"""In-memory gallery with optional protected vector persistence."""
+import json
+import logging
+from tempfile import NamedTemporaryFile
+from core.protection import protect, unprotect, PREFIX
 import numpy as np
 from pathlib import Path
 from typing import Dict, Optional
 
+logger = logging.getLogger(__name__)
+
+
 class FaceDatabase:
-    """Pickle-based face embedding database supporting multiple embeddings per identity."""
+    """Protected face embedding database supporting multiple embeddings per identity."""
     
     MAX_EMBEDDINGS_PER_IDENTITY = 20
 
@@ -17,7 +20,7 @@ class FaceDatabase:
         Initialize database.
         
         Args:
-            db_path: Path to pickle database file
+            db_path: Base path for a protected vector store
         """
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -25,37 +28,32 @@ class FaceDatabase:
         self.load_database()
     
     def load_database(self):
-        """Load database from pickle file."""
-        if self.db_path.exists():
-            try:
-                with open(self.db_path, 'rb') as f:
-                    loaded = pickle.load(f)
-                    # Convert single numpy arrays to list if coming from legacy db
-                    self.data = {}
-                    for key, val in loaded.items():
-                        if isinstance(val, list):
-                            self.data[key] = val
-                        elif isinstance(val, np.ndarray):
-                            self.data[key] = [val]
-                        else:
-                            self.data[key] = []
-                print(f"Loaded database with {len(self.data)} students")
-            except Exception as e:
-                print(f"Error loading database: {e}")
-                self.data = {}
-        else:
-            self.data = {}
-            print("Creating new database")
-    
+        # A legacy pickle can execute code. Leave it intact for offline recovery.
+        self.data = {}
+        self.store = self.db_path.with_suffix(".vectors")
+        if not self.store.exists():
+            if self.db_path.is_file():
+                logger.warning("Legacy embeddings skipped. Re-enroll legacy-only students in the register.")
+            return
+        raw = self.store.read_bytes()
+        if not raw.startswith(PREFIX):
+            raise ValueError("Unprotected gallery file.")
+        for key, rows in json.loads(unprotect(raw)).items():
+            vectors = np.asarray(rows, dtype=np.float32)
+            if vectors.ndim != 2 or vectors.shape[1] != 512 or not np.isfinite(vectors).all():
+                raise ValueError("Invalid saved embeddings.")
+            self.data[key] = list(vectors)
+
     def save_database(self):
-        """Save database to pickle file."""
+        payload = {key: np.asarray(rows).tolist() for key, rows in self.data.items() if len(rows)}
+        raw = protect(json.dumps(payload, allow_nan=False).encode())
+        with NamedTemporaryFile(dir=self.store.parent, delete=False) as stream:
+            temp = Path(stream.name)
         try:
-            with open(self.db_path, 'wb') as f:
-                pickle.dump(self.data, f)
-            print(f"Saved database with {len(self.data)} students")
-        except Exception as e:
-            print(f"Error saving database: {e}")
-            raise
+            temp.write_bytes(raw)
+            temp.replace(self.store)
+        finally:
+            temp.unlink(missing_ok=True)
 
     @staticmethod
     def _normalize(emb: np.ndarray) -> np.ndarray:
@@ -90,7 +88,7 @@ class FaceDatabase:
         """
         key = f"{roll}_{name}" if roll else name
         self.add_embedding(key, embedding)
-        print(f"Added/Updated student sample for: {key}")
+        logger.debug("Gallery membership changed")
 
     @staticmethod
     def _normalize_batch(probes):
@@ -208,7 +206,7 @@ class FaceDatabase:
         key = f"{roll}_{name}" if roll else name
         if key in self.data:
             del self.data[key]
-            print(f"Deleted student: {key}")
+            logger.debug("Gallery membership changed")
             return True
         return False
     
@@ -224,7 +222,7 @@ class FaceDatabase:
         """Remove student using full key."""
         if student_key in self.data:
             del self.data[student_key]
-            print(f"Removed student: {student_key}")
+            logger.debug("Gallery membership changed")
             return True
         return False
 
@@ -232,6 +230,6 @@ class FaceDatabase:
         """Clear all student records from database."""
         self.data.clear()
         self.save_database()
-        print("Cleared database")
+        logger.debug("Gallery cleared")
 
 

@@ -66,19 +66,36 @@ class CleanupTab:
                 f"{details}\n\nThis permanently removes the listed local evidence. Attendance history stays.",
                 parent=self.app, default="no", icon="warning"):
             return
-        try:
-            removed, failed = self.app.history.purge(confirmed=plan)
-        except PreviewChanged as exc:
-            messagebox.showwarning("Review updated evidence", str(exc), parent=self.app)
-        except (OSError, sqlite3.Error) as exc:
-            messagebox.showerror("Cleanup failed", str(exc), parent=self.app)
-        else:
+        from ui import maintenance_job
+        self.remove.configure(state="disabled")
+
+        def error(exc):
+            if isinstance(exc, PreviewChanged):
+                messagebox.showwarning("Review updated evidence", str(exc), parent=self.app)
+            else:
+                messagebox.showerror("Cleanup failed", str(exc), parent=self.app)
+            if self.remove.winfo_exists():
+                self.app.show_cleanup()
+
+        def finished(result):
+            removed, failed = result
             if failed:
                 messagebox.showwarning("Cleanup incomplete",
-                    f"Expired database records cleared. Removed {removed} files. "
-                    f"{len(failed)} files changed or could not be removed. Check open files and refresh.",
-                    parent=self.app)
+                    f"Removed {removed} files. {len(failed)} files changed or were locked. "
+                    "Close open files and retry cleanup.", parent=self.app)
             else:
                 messagebox.showinfo("Cleanup complete",
                     f"Removed the listed local evidence, including {removed} files.", parent=self.app)
-        self.app.show_cleanup()
+            if self.remove.winfo_exists():
+                self.app.show_cleanup()
+
+        def purge():
+            return self.app.history.purge(confirmed=plan)
+
+        if hasattr(self.app, "maintenance"):
+            maintenance_job(self.app, purge, finished, error)
+        else:
+            try:
+                finished(purge())
+            except (PreviewChanged, OSError, sqlite3.Error) as exc:
+                error(exc)

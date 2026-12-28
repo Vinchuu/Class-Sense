@@ -78,6 +78,9 @@ class History:
                     PRIMARY KEY(draft,checkpoint,camera));
             """)
 
+            if db.execute("PRAGMA user_version").fetchone()[0] == 0:
+                db.execute("PRAGMA user_version=1")
+
     @contextmanager
     def connect(self):
         with closing(sqlite3.connect(self.path)) as db:
@@ -269,7 +272,12 @@ class History:
                         db.execute("INSERT INTO local_photos VALUES(?,?,?)", (key, pos, protect(view.image)))
                 elif view.image is None:
                     # Only report photos need to stay resident for the immediate review.
-                    view.image = view.image_bytes()
+                    photo = db.execute("""SELECT image FROM draft_views
+                        WHERE draft=? AND checkpoint=? AND camera=?""",
+                        (lecture.draft_id, view.checkpoint, view.camera)).fetchone()
+                    if not photo:
+                        raise ValueError("A saved checkpoint photo is missing.")
+                    view.image = decode(photo[0])
             db.execute("DELETE FROM drafts WHERE id=?", (lecture.draft_id,))
         for pos, view in enumerate(lecture.captures, 1):
             view.image_reader = partial(self.local_photo, key, pos) if view.image is None else None
@@ -443,10 +451,15 @@ class History:
     def month(self, month):
         with self.connect() as db:
             return db.execute("""
-                SELECT subject || coalesce(' · ' || term,''), student, MAX(label), COUNT(*), SUM(status='Present'),
+                WITH ranked AS (
+                    SELECT subject, term, student, status, FIRST_VALUE(label) OVER (
+                        PARTITION BY subject, term, student ORDER BY day DESC, start DESC, recorded DESC, id DESC
+                    ) AS latest
+                    FROM lectures JOIN observations ON id=lecture LEFT JOIN lecture_terms ON session_id=id
+                    WHERE day BETWEEN ? AND ?)
+                SELECT subject || coalesce(' · ' || term,''), student, latest, COUNT(*), SUM(status='Present'),
                        SUM(status='Review'), SUM(status='Not detected')
-                FROM lectures JOIN observations ON id=lecture LEFT JOIN lecture_terms ON session_id=id
-                WHERE day BETWEEN ? AND ? GROUP BY subject, term, student ORDER BY subject, term, MAX(label)
+                FROM ranked GROUP BY subject, term, student, latest ORDER BY subject, term, latest
                 """, (month + "-01", month + "-31")).fetchall()
 
     def expired(self, days=15):

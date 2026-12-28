@@ -1,4 +1,5 @@
 import json
+from tempfile import NamedTemporaryFile
 import os
 import logging
 
@@ -30,7 +31,7 @@ class SettingsManager:
         """JSON file se settings uthate hai"""
         if os.path.exists(SETTINGS_FILE):
             try:
-                with open(SETTINGS_FILE, 'r') as f:
+                with open(SETTINGS_FILE, 'r', encoding='utf-8-sig') as f:
                     data = json.load(f)
                     for key in ("sender_password", "sources"):
                         if key in data:
@@ -41,13 +42,17 @@ class SettingsManager:
 
     def save_settings(self):
         """Settings ko JSON me save karte hai"""
-        temp = SETTINGS_FILE.with_suffix(".tmp")
         data = dict(self.settings)
         for key in ("sender_password", "sources"):
             if key in data:
                 data[key] = encode_setting(data[key])
-        temp.write_text(json.dumps(data, indent=4), encoding="utf8")
-        temp.replace(SETTINGS_FILE)
+        with NamedTemporaryFile(dir=SETTINGS_FILE.parent, delete=False) as stream:
+            temp = SETTINGS_FILE.parent / stream.name
+        try:
+            temp.write_text(json.dumps(data, indent=4), encoding="utf8")
+            temp.replace(SETTINGS_FILE)
+        finally:
+            temp.unlink(missing_ok=True)
 
     def get(self, key):
         """Value nikalo"""

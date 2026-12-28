@@ -84,7 +84,7 @@ class ReportsTab:
         header = ctk.CTkFrame(layout, fg_color="transparent")
         header.pack(fill="x", pady=(0, 12))
         heading(header, "Reports").pack(side="left")
-        summary = quiet(header, "Monthly summary", self.generate_monthly_summary, height=44, width=165)
+        self.summary = summary = quiet(header, "Monthly summary", self.generate_monthly_summary, height=44, width=165)
         keyboard_target(summary).pack(side="right")
         reload_button = quiet(header, "Refresh", self.reload, width=90, height=44)
         keyboard_target(reload_button).pack(side="right", padx=8)
@@ -100,6 +100,8 @@ class ReportsTab:
                                                command=lambda value: self.refresh())
         self.formats.set(FORMATS[0])
         self.formats.pack(side="right")
+        ctk.CTkLabel(layout, text="Only top-level exports are listed. Technical CSVs stay in the scores folder.",
+                     text_color=MUTED, anchor="w").pack(side="bottom", fill="x")
         filters = ctk.CTkFrame(layout, fg_color="transparent")
         filters.pack(fill="x", pady=(0, 10))
         ctk.CTkLabel(filters, text="Find subject, date or file", text_color=MUTED).pack(side="left", padx=(0,10))
@@ -140,9 +142,10 @@ class ReportsTab:
         def danger(text, command):
             button = ctk.CTkButton(actions, text=text, fg_color="transparent", hover_color="#FCE6DF",
                                    text_color=THEME_COLORS["danger"], height=44, command=command)
-            keyboard_target(button).pack(side="left")
+            keyboard_target(button).pack(side="left", padx=(0, 20))
             return button
-        self.remove_all = danger("Delete all exports", self.delete_all_reports)
+        self.remove_all = danger("Delete all listed", self.delete_all_reports)
+        self.remove_all.configure(text_color="#912D25", border_width=1, border_color="#DAB9AE")
         self.remove = danger("Delete selected", self.delete_report)
         last = None
 
@@ -264,7 +267,7 @@ class ReportsTab:
     def delete_all_reports(self):
         if not self.files or not self.unfiltered():
             return
-        if not messagebox.askyesno("Delete all exports",
+        if not messagebox.askyesno("Delete all listed",
                 f"Delete all {len(self.files)} listed exports across all dates?\n\n"
                 "Lecture history remains. This cannot be undone.", parent=self.app, default="no", icon="warning"):
             return
@@ -311,24 +314,41 @@ class ReportsTab:
             return
         try:
             month = datetime.strptime(month, "%Y-%m").strftime("%Y-%m")
+        except ValueError:
+            messagebox.showerror("Monthly summary", "Enter a month as YYYY-MM.")
+            return
+        from ui import maintenance_job
+        button = self.summary
+        button.configure(state="disabled", text="Preparing…")
+
+        def build():
             rows = self.app.history.month(month)
             if not rows:
-                messagebox.showinfo("Summary", "No recorded lectures in that month.")
-                return
+                return None
             doc = Document()
             doc.add_heading("Classroom observations | " + month, 0)
             doc.add_paragraph("Proposed results before faculty review in the ERP.")
             headers = ("Subject", "Student", "Sessions", "Present", "Review", "Not detected")
             table = doc.add_table(rows=1, cols=len(headers))
-            table.style = "Light Grid Accent 1"
+            table.style = "Light Grid Accent 6"
             for cell, label in zip(table.rows[0].cells, headers):
                 cell.text = label
             for subject, student_id, label, total, present, review, unseen in rows:
                 for cell, value in zip(table.add_row().cells, (subject, label, total, present, review, unseen)):
                     cell.text = str(value)
-            path = REPORTS_DIR / f"Monthly_{month}_{datetime.now():%Y%m%d_%H%M%S}.docx"
+            path = REPORTS_DIR / f"Monthly_{month}_{datetime.now():%Y%m%d_%H%M%S_%f}.docx"
             doc.save(path)
-            self.filter_period("all")
-            messagebox.showinfo("Monthly summary", path.name)
-        except Exception as exc:
-            messagebox.showerror("Monthly summary", str(exc))
+            return path
+
+        def finish(path=None, error=None):
+            if button.winfo_exists():
+                button.configure(state="normal", text="Monthly summary")
+                if path:
+                    self.filter_period("all")
+            if error:
+                messagebox.showerror("Monthly summary", str(error), parent=self.app)
+            else:
+                messagebox.showinfo("Monthly summary", path.name if path else
+                                    "No recorded lectures in that month.", parent=self.app)
+
+        maintenance_job(self.app, build, finish, lambda error: finish(error=error))

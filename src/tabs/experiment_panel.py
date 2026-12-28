@@ -7,6 +7,7 @@ import sys
 
 import customtkinter as ctk
 from config import BASE_DIR
+from core.experiment_output import verify_run
 from tabs.insights import table, note
 from ui import font, quiet
 
@@ -18,6 +19,7 @@ class ExperimentPanel(ctk.CTkToplevel):
         self.geometry("900x620")
         self.transient(parent)
         self.grab_set()
+        self.bind("<Escape>", lambda event: self.destroy())
         self.root_dir = Path(BASE_DIR) / "experiments"
         self.app = parent
         self.folder = None
@@ -29,7 +31,8 @@ class ExperimentPanel(ctk.CTkToplevel):
         top.pack(fill="x")
         ctk.CTkLabel(top, text="Decision trials", font=font(22, True)).pack(side="left")
         self.run = ctk.CTkButton(top, text="Run experiments", command=self.start, height=40)
-        self.run.pack(side="right")
+        from ui import keyboard_target
+        keyboard_target(self.run).pack(side="right")
         self.open = quiet(top, "Results folder", self.reveal, height=40, state="disabled")
         self.open.pack(side="right", padx=8)
         note(box, "Synthetic trials only. Each row uses the same sessions. These figures do not measure classroom accuracy.")
@@ -65,10 +68,18 @@ class ExperimentPanel(ctk.CTkToplevel):
 
     def refresh(self):
         self.status.configure(text="Run a trial to compare repeated captures and incorrect updates.")
+        self.folder = None
+        self.tables = {}
+        self.summary.delete(*self.summary.get_children())
+        self.open.configure(state="disabled")
+        self.mode.configure(state="disabled")
+        self.detail.configure(text="")
         for directory in sorted(self.root_dir.glob("trial-*"), reverse=True):
-            if not (directory/"report.html").is_file():
+            if not directory.is_dir():
                 continue
             try:
+                checked = verify_run(directory)
+                self.verification = "Verified" if checked else "Legacy, settings unchecked"
                 with (directory/"summary.csv").open(encoding="utf-8-sig", newline="") as stream:
                     rows = list(csv.DictReader(stream))
                 values = [(r["checkpoints"], r["gallery"], r["rule"],
@@ -80,7 +91,8 @@ class ExperimentPanel(ctk.CTkToplevel):
                 total = sum(int(rows[0][k]) for k in ("true_marks","false_marks","present_review",
                             "present_undetected","absent_review","absent_undetected"))
             except (OSError, KeyError, TypeError, ValueError, csv.Error):
-                continue
+                self.status.configure(text="Trial verification failed. Check the run folder.")
+                return
             self.details = {"Decision rules": rows}
             self.folder = directory
             self.tables = {"Decision rules": (total, values)}
@@ -136,7 +148,7 @@ class ExperimentPanel(ctk.CTkToplevel):
         self.summary.focus("0")
         self.show_detail()
         self.summary.yview_moveto(0)
-        self.status.configure(text=f"{total:,} sessions per row   /   {self.folder.name}")
+        self.status.configure(text=f"{self.verification}   /   {total:,} sessions per row   /   {self.folder.name}")
 
     def show_detail(self, event=None):
         selected = self.summary.selection()

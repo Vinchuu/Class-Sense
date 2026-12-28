@@ -8,6 +8,8 @@ import numpy as np
 
 
 def parse_sources(text):
+    if not isinstance(text, str):
+        raise ValueError("Enter one camera source per line.")
     sources = []
     for value in text.splitlines():
         value = value.strip()
@@ -54,7 +56,11 @@ class Camera:
         self.worker = Thread(target=self.read, daemon=True)
         self.worker.start()
 
+    def close(self):
+        self.stop.set()
+
     def read(self):
+        delay = 3
         while not self.stop.is_set():
             cap = None
             try:
@@ -77,6 +83,7 @@ class Camera:
                         if self.updated and now > self.updated:
                             rate = 1 / (now - self.updated)
                             self.fps = rate if self.fps is None else .9 * self.fps + .1 * rate
+                        delay = 3
                         self.latest = frame
                         self.updated = now
             except cv2.error:
@@ -89,7 +96,8 @@ class Camera:
                 self.updated = 0
                 self.latest = None
                 self.fps = None
-            self.stop.wait(3)
+            self.stop.wait(delay)
+            delay = min(delay * 2, 30)
 
     def health(self):
         with self.lock:

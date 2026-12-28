@@ -23,7 +23,7 @@ RATINGS = ("Untested", "Clear", "Difficult", "Unreadable")
 
 
 def display_info(window):
-    handle = win32gui.GetParent(window.winfo_id())
+    handle = win32gui.GetParent(window.winfo_id()) or window.winfo_id()
     monitor = win32api.MonitorFromWindow(handle, 2)
     x,y,right,bottom = win32api.GetMonitorInfo(monitor)["Monitor"]
     dpi = ctypes.windll.user32.GetDpiForWindow(ctypes.c_void_p(handle))
@@ -100,17 +100,18 @@ class BoardCheck(ctk.CTkToplevel):
         bar = ctk.CTkFrame(panel,fg_color="transparent")
         bar.pack(fill="x",padx=24,pady=(6,2))
         ctk.CTkLabel(bar,text="Tap each target",font=font(14,True)).pack(side="left")
+        from ui import keyboard_target
         self.targets = []
         for index in range(1,4):
             target=ctk.CTkButton(bar,text=str(index),height=44,width=64,fg_color=GOLD,text_color=CAMERA,
                                  hover_color="#F2B778",command=lambda i=index:self.tap(i))
-            target.pack(side="left",padx=(10,0))
+            keyboard_target(target).pack(side="left",padx=(10,0))
             self.targets.append(target)
         self.touch = ctk.CTkOptionMenu(bar,values=["Touch untested","Touch reliable","Missed taps","Mouse only"],height=42,width=170)
         self.touch.pack(side="right")
         footer = ctk.CTkFrame(panel,fg_color="transparent")
         footer.pack(side="bottom",fill="x",padx=24,pady=(6,14))
-        ctk.CTkButton(footer,text="Save local check",height=42,command=self.save).pack(side="right")
+        keyboard_target(ctk.CTkButton(footer,text="Save local check",height=42,command=self.save)).pack(side="right")
         quiet(footer,"Close",self.destroy,width=84,height=42).pack(side="right",padx=8)
         self.open_btn=quiet(footer,"Open folder",self.open_folder,width=120,height=42)
         self.status=ctk.CTkLabel(footer,text="Saves this sample window and your ratings locally.",text_color=MUTED,

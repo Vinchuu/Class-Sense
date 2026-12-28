@@ -44,3 +44,8 @@ We test the workflow with simulated cameras and the matching rules with generate
 | See what's finished and what's next | [Development plan](MONTH_PLAN.md) |
 
 Keep filled registers, face images, reports, credentials and backups out of Git. The app relies on the Windows account for access to protected records. It has no separate faculty login.
+
+## Historical files
+
+\`attendance_figma_prototype.html\` is an old, untracked wireframe. Its figures and controls are
+mock data. The desktop build starts at \`src/main.py\` and has no dependency on the wireframe.

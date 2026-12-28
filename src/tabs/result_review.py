@@ -72,7 +72,7 @@ class ResultReview(ctk.CTkToplevel):
         self.build_cover(status)
         self.build_roster()
         self.build_viewer()
-        self.bind("<Escape>", lambda e: self.hide())
+        self.bind("<Escape>", lambda e: self.destroy() if self.cover.winfo_ismapped() else self.hide())
         self.bind("<Left>", lambda e: self.navigate(-1))
         self.bind("<Right>", lambda e: self.navigate(1))
         self.bind("<Control-f>", self.find_student)

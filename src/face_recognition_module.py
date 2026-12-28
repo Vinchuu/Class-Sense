@@ -26,7 +26,8 @@ from core.analysis import inspect_view
 from core.registry import unit
 from core.terms import Terms
 from core.cameras import detect
-from threading import Lock
+from threading import Lock, RLock
+from functools import wraps
 from collections import Counter
 from core.attendance import Capture, Detection, Lecture, Policy
 
@@ -41,12 +42,19 @@ MAX_YAW_DEGREES_ENROLL = 45.0  # Max yaw angle estimated from 5-point landmarks 
 MIN_DET_SCORE_RECO = 0.30      # Detection score threshold for recognition (detects all faces in group photos)
 MIN_FACE_SIZE_RECO = 12        # Min face width/height for group photo detection
 
-class FaceRecognitionModule:
-    """
-    InsightFace (buffalo_l: SCRFD + ArcFace) engine for face recognition.
-    """
+def gallery_access(method):
+    @wraps(method)
+    def synchronized(self, *args, **kwargs):
+        with self.gallery_lock:
+            return method(self, *args, **kwargs)
+    return synchronized
 
-    def __init__(self, ctx_id: int = 0, det_size: Tuple[int, int] = (640, 640), *,
+
+class FaceRecognitionModule:
+    """InsightFace SCRFD and ArcFace recognition engine."""
+    gallery_lock = RLock()
+
+    def __init__(self, ctx_id: int = -1, det_size: Tuple[int, int] = (640, 640), *,
                  experiment_root: Path | None = None):
         if experiment_root is None:
             import config
@@ -69,6 +77,7 @@ class FaceRecognitionModule:
             
             # Initialize Multi-Embedding Database
             self.lock = Lock()
+            self.gallery_lock = RLock()
             self.screen = PresentationCheck()
             try:
                 self.stability = Stability()
@@ -164,6 +173,7 @@ class FaceRecognitionModule:
 
     # -------------------- IDENTITY MATCHING --------------------
 
+    @gallery_access
     def switch_term(self, name):
         target = self.terms.open(name)
         originals,recent = target.gallery()
@@ -174,6 +184,7 @@ class FaceRecognitionModule:
         self.legacy = {} if target.term else self.main_legacy
         self.db.data = {**self.legacy,**originals}
 
+    @gallery_access
     def refresh_gallery(self):
         originals, recent = self.registry.gallery()
         self.originals = originals
@@ -181,6 +192,11 @@ class FaceRecognitionModule:
         self.labels = {key: student.label for key, student in self.registry.students().items()}
         self.db.data = {**self.legacy, **originals}
 
+    @gallery_access
+    def gallery_snapshot(self):
+        return self.originals.copy(), self.recent.copy(), self.labels.copy()
+
+    @gallery_access
     def refresh_student(self, student_id):
         """Decrypt only the changed profile, even for a large college gallery."""
         originals, recent = self.registry.gallery(student_id)
@@ -196,6 +212,7 @@ class FaceRecognitionModule:
             self.labels.pop(student_id, None)
         self.db.data = {**self.legacy, **self.originals}
 
+    @gallery_access
     def identify(self, probe_embedding, roster=None, policy=None):
         policy = policy or Policy()
         ranked = self.db.best_match(probe_embedding, top_k=3, roster=roster)
@@ -211,6 +228,7 @@ class FaceRecognitionModule:
                 return name, score, "adaptive"
         return name, score, decision
 
+    @gallery_access
     def suggestions(self, lecture):
         observations = {}
         for capture in lecture.captures:
@@ -275,6 +293,7 @@ class FaceRecognitionModule:
             cv2.rectangle(annotated,(left,top),(right,bottom),color,thickness)
         return annotated,len(usable),len(detections)
 
+    @gallery_access
     def observe(self, image, lecture, timestamp, camera=1, checkpoint=0):
         if image is None or not image.size:
             raise ValueError("Image could not be read.")
@@ -411,6 +430,7 @@ class FaceRecognitionModule:
 
     # -------------------- HELPER METHODS --------------------
 
+    @gallery_access
     def get_all_students(self) -> List[str]:
         """Return list of student keys/names enrolled in DB."""
         return list(self.db.get_all_students().keys())

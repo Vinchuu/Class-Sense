@@ -329,7 +329,7 @@ class StudentsTab:
         enroll.pack(side="right")
         reset = quiet(footer,"Reset updates",lambda:change(False),height=44,width=116)
         reset.pack(side="right",padx=10)
-        delete = ctk.CTkButton(footer,text="Delete",width=80,fg_color="transparent",text_color="#A7372F",
+        delete = ctk.CTkButton(footer,text="Delete",text_color_disabled="#52645B",width=80,fg_color="transparent",text_color="#A7372F",
                                hover_color="#FCE6DF",command=lambda:change(True),height=44)
         delete.pack(side="right")
         edit = quiet(footer,"Edit profile",edit_profile,width=106,height=44)
