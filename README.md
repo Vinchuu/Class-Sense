@@ -1,23 +1,12 @@
 # ClassSense
 
-ClassSense is a Windows desktop app that helps teachers review attendance after a lecture. It checks classroom photos against the selected roster at intervals, then prepares a compact report. **The teacher verifies the evidence and records attendance in the college ERP.**
+ClassSense is a Windows desktop app for reviewing classroom attendance. If a student disputes a result, the teacher can search by roll and division, open the lecture and jump to a numbered face.
 
-## How a lecture works
+The app takes stills at scheduled intervals and compares faces with the selected roster. The teacher checks disputed entries and records the final decision in the college ERP. ClassSense has no ERP write access.
 
-1. **Prepare the roster.** Add students individually or import an Excel register. Each student is identified by division and roll number.
-2. **Start capture.** The default schedule takes a photo every 10 minutes during a 60-minute lecture. If two cameras see the same student at one checkpoint, it counts as one observation.
-3. **Review the results.** Check students marked *Review* or *Not detected* against the saved photos. Save your place to return to the same student and camera view later.
-4. **Export the report.** The DOCX includes selected classroom photos for verification. The TXT file provides a compact roster.
+## Run the demo
 
-## Try a simulated lecture
-
-With the Windows app installed, open **Practice-Day-2.cmd**, select **Both live**, then choose **Start lecture**. The five fictional students should produce three present, one for review and one not detected. Try **Camera 2 frozen** and advance the clock to see how the app handles a repeated image.
-
-The simulation uses scripted decisions and a temporary register. It requires no camera or email account. Classroom recognition accuracy remains unverified.
-
-## Run from source on Windows
-
-Install Python with Tk support. From the repository root, run these commands in PowerShell.
+On Windows x64, open PowerShell in the repository root. The development build uses Python 3.14 with Tk.
 
 ```powershell
 py -m venv venv
@@ -25,11 +14,33 @@ py -m venv venv
 .\Practice-Day-2.cmd
 ```
 
-For live recognition, add the [required model files](PROJECT_GUIDE.md#model-files-for-a-fresh-clone) separately, then run `Launch ClassSense.cmd`. Keep student photos, filled registers, reports and camera credentials out of Git.
+If you already have the Windows build, open `Practice-Day-2.cmd` in the installation folder.
 
-## Documentation
+Leave **Both live** selected and click **Start lecture**. The two simulated cameras share one student. Check that the student gets one sighting, then switch to **Camera 2 frozen** and advance ten minutes. The repeated frame should be skipped.
 
-- [Full project guide](PROJECT_GUIDE.md) covers setup, lecture controls, evidence retention and recovery.
-- [Recognition and evaluation](PROJECT_EXPLANATION.md) explains the decision rules and experimental limits.
-- [Windows deployment](DEPLOYMENT.md) covers installation and camera diagnostics.
-- [30-day development plan](MONTH_PLAN.md) tracks project milestones and testing.
+The demo uses five fictional students and scripted matches. It needs no webcam, mail account or model download. For live capture, [install the model files](DEPLOYMENT.md#model-files) and run `Launch ClassSense.cmd`.
+
+## What the teacher gets
+
+| Proposal | What to check |
+| --- | --- |
+| Present | The matches met the selected rule. A sighting doesn't establish how long the student stayed. |
+| Review | A candidate needs another look. Open the numbered face and compare it with the student. |
+| Not detected | There was no named candidate. Check camera gaps and the original images before marking anyone absent. |
+
+The Word report includes the whole roster and up to three photos. During the evidence window, the app can also show views left out of the document. Try `=001 @B` to find roll 001 in division B.
+
+## B.Tech project status
+
+We test the workflow with simulated cameras and the matching rules with generated vectors. The image tests include a real detector and recognizer. **We haven't measured classroom accuracy or tested a physical smartboard.**
+
+| If you want to… | Start here |
+| --- | --- |
+| Set up a class or recover a lecture | [Operator guide](PROJECT_GUIDE.md) |
+| Install, troubleshoot or build the Windows package | [Deployment](DEPLOYMENT.md) |
+| Read the matching logic and experiment limits | [Recognition design](PROJECT_EXPLANATION.md) |
+| Run the regression suite | [Test notes](https://github.com/Vinchuu/Class-Sense/blob/main/REGISTER_TESTS.md) |
+| Rehearse a teacher's workflow | [Trial sheet](https://github.com/Vinchuu/Class-Sense/blob/main/TEACHER_TRIAL.md) |
+| See what's finished and what's next | [Development plan](MONTH_PLAN.md) |
+
+Keep filled registers, face images, reports, credentials and backups out of Git. The app relies on the Windows account for access to protected records. It has no separate faculty login.

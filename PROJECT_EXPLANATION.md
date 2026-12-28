@@ -1,98 +1,100 @@
-# ClassSense | Engineering notes
+# How ClassSense decides who needs review
 
-**Om Bhamare · B.Tech project**
+A camera can see the same student twice in a second. Two cameras can see that student at the same time. ClassSense treats both as one observation if they belong to the same checkpoint.
 
-## Project question
+That distinction is why the app stores a lecture, its checkpoints and their camera views separately. It also lets us try a different attendance rule on the same evidence without rerunning the detector.
 
-Can multiple classroom observations, targeted face detection and reviewed updates to a student's facial references reduce missed students while keeping false presence marks low?
+## From camera frame to roster entry
 
-The application proposes a roster for faculty review. Official decisions and corrections take place in the college ERP. The current application has no feedback connection to that ERP.
+| Stage | Code | Result |
+| --- | --- | --- |
+| Schedule | `src/core/capture_schedule.py` | A due slot or an extra manual checkpoint, timed with a monotonic clock |
+| Capture | `src/tabs/live_capture_tab.py`, `src/core/frame_history.py` | Fresh frames, missing cameras and repeated feed warnings |
+| Detection and alignment | `src/core/inference.py`, `src/face_recognition_module.py` | SCRFD boxes and landmarks mapped back to the full image |
+| Matching | `src/core/database.py`, `src/core/quality.py` | ArcFace embeddings, ranked roster candidates and support checks |
+| Attendance | `src/core/attendance.py` | One proposal and a checkpoint count for each student |
+| Recovery and export | `src/core/history.py`, `src/core/report_links.py`, `src/report_generator.py` | A saved lecture, compact Word report, text roster and technical CSV |
 
-## What the system does
+**Fast** searches the full frame. **Balanced** also searches configured regions or overlapping tiles on large frames. The detector can return multiple boxes for one face across those regions. ClassSense removes overlaps before matching. A low-detail crop can fail the quality check even when the detector found a face.
 
-| Stage | Implementation | Decision |
-|---|---|---|
-| Registration | SQLite, Excel and CSV | Division and roll identify an active registration. Rolls can repeat in different divisions. |
-| Enrollment | InsightFace and OpenCV | Collect five distinct photographs. Check face count, exposure, face width, blur, approximate pose, identity consistency and potential duplicates. |
-| Detection | SCRFD with optional overlapping regions | Locate faces and suppress overlapping boxes from the same camera frame. |
-| Identification | ArcFace embeddings and NumPy | Rank only the selected roster using the mean of the three most similar original samples. |
-| Decision | Observation history | Combine repeated evidence and flag conflicts for a teacher. |
-| Reporting | SQLite, python-docx and optional SMTP | Save session history, prepare the faculty documents and keep raw similarity scores local. |
+The recognizer maps an aligned face to a 512-dimensional vector. Enrollment stores five original references per student. The default gallery score averages the top three cosine similarities. The matcher needs the winner and runner-up because a high score alone can hide a near tie.
 
-The pretrained ArcFace, detection, anti-spoof and expression networks keep their original weights. A separate stability model learns from degraded examples offline. Teachers can approve individual gallery updates. Guided enrollment uses timed pose prompts and quality checks. It does not certify pose direction or liveness.
+## Read a match
 
-## Cameras and capture
+The defaults live in `Policy` in `src/core/attendance.py`. Apply the checks in order. The numbers below are cosine scores, so a score of 0.65 doesn't mean a 65% chance of being right.
 
-Each configured camera has a reader that reconnects after stream failures. A snapshot older than three seconds is excluded. If one camera is unavailable after a short wait, available views can still produce evidence. The report records the missing cameras for successful checkpoints. A complete outage produces no observation.
+| Condition | Initial decision |
+| --- | --- |
+| No eligible candidate or best score below 0.35 | Unknown |
+| Runner-up within a gap smaller than 0.05 | Ambiguous |
+| Best score at least 0.35 and below 0.50 | Review |
+| Best score at least 0.50 and below 0.65 | Probable |
+| Best score at least 0.65 | Strong |
 
-**Fast** processes the whole frame. **Balanced** also runs four overlapping regions on frames larger than 960 pixels along their longest dimension. Manual per-camera zones override the automatic tiles for that camera. A zone line such as `1,0,0,55,55` covers the upper-left 55 percent of each dimension on the first configured camera. Zone positions are percentages of the original resolution. Balanced mode applies non-maximum suppression at 0.40 overlap.
+For example, 0.72 against 0.70 is ambiguous. A score of 0.61 against 0.49 is probable. If two faces in one view claim the same student, the conflict check can withhold both observations. An optional semester check can also flag a competing identity outside the roster. It can't identify a visitor who has no reference in the register.
 
-The current automatic regions use fixed geometry. Camera alignment and placement still need classroom testing. Multiple cameras contribute observations to a shared checkpoint. The system does not reconstruct a 3D position or track students between seats.
+### Calibrating the match cutoff
 
-## Processing cost and recovery
+In Settings, choose **Estimate match threshold from labelled CSV**. This file describes pairs of faces. It has columns `label,score`, with `genuine` for the same person and `impostor` for different people. Keep both groups represented and reserve separate identities for evaluation.
 
-SCRFD runs on the frame and selected regions. The pipeline maps boxes and landmarks into the full image, suppresses overlaps and tests quality before ArcFace runs. Accepted regions use batches of up to four aligned faces. The match policy receives the two highest-ranked candidates, including the runner-up needed to reject close matches. Changes to one student reload that student's protected references only.
+The threshold tool tests cutoffs from 0.01 to 0.99. The balanced choice minimizes the sum of the false match and missed match rates, breaking ties toward the higher cutoff. **Use in settings** edits the form. Review the change and save it separately.
 
-A processed live checkpoint commits its camera views together. The recovery record contains protected JPEG images, roster labels and decisions. Appearance vectors and expression predictions are excluded. The transaction that saves final results also removes the draft. A failed transaction leaves the saved checkpoints available for recovery. The database and exported documents are separate storage systems. A power cut during publication may leave files without a corresponding history entry.
+## From sightings to attendance
 
-## Provisional recognition policy
+With the default rule, a single strong match can qualify. Two probable or otherwise supported sightings need distinct checkpoints. An empty later view doesn't cancel earlier evidence.
 
-Similarity is a cosine score. The defaults need to be evaluated using separate classroom sessions.
+| Rule | Evidence required for Present |
+| --- | --- |
+| Standard | One strong match or two qualifying checkpoints |
+| Paired | Two qualifying checkpoints at least 60 seconds apart |
+| Separated | A strong match and another qualifying checkpoint at least 60 seconds apart |
 
-| Condition | Treatment |
-|---|---|
-| Poor-quality face or score below 0.35 | Leave unidentified. |
-| Gap between the two best eligible identities below 0.05 | Mark ambiguous, even when both scores are high. |
-| Two faces in one image claim the same identity | Mark both as conflicts. |
-| Score from 0.35 to below 0.50 | Review unless an approved adaptive sample supplies additional evidence. |
-| Score from 0.50 to below 0.65 | Probable observation. |
-| Score of at least 0.65 with sufficient separation | Strong observation. |
+A named candidate who falls short stays in **Review**. A student with no named candidate gets **Not detected**. The teacher resolves both cases. The system doesn't infer absence from a failed camera.
 
-A student is proposed as present after one strong observation or two supported checkpoints. The same identity seen by two cameras at one checkpoint contributes once. A later blank frame preserves earlier evidence. Unresolved candidates appear as Review. Students without candidate evidence appear as Not detected. Neither result establishes an absence.
+For timed rules, all cameras in a checkpoint must agree on elapsed time. A gap of 59.1 seconds stays below the threshold even if the wall clock crossed a minute boundary. The app keeps fractional elapsed seconds and compares integer nanoseconds. A missing timestamp leaves the observation available for review.
 
-This policy measures observed presence. It does not establish that a student stayed for the full lecture or prevent a photograph from being presented to the camera.
+## What changes after enrollment
 
-## Appearance adaptation
+The app uses pretrained SCRFD and ArcFace models. Approving a new appearance adds a reference vector for that student. It leaves the network weights and the five enrollment photos unchanged.
 
-A candidate update must be a strong match supported by original references, meet stricter image quality checks and appear consistently in different checkpoints. The engine rejects nearly redundant samples and rechecks the candidate against the full gallery before presenting it for teacher review.
+A proposed update needs strong original-reference evidence from different checkpoints, adequate image quality and a gallery recheck. The teacher compares the current crop with the original. Approval keeps one entry per calendar day and the latest 20 entries. A second approval on the same day replaces the earlier entry.
 
-The teacher compares the original reference and a current crop in the results dialog. Approval stores up to one vector per calendar day, keeping the latest 20 entries. A second approval on the same day replaces that day's update. Reset updates in the student directory removes the adaptive gallery and preserves the five originals.
+An approved vector can support a separated candidate already in the review band. It can't choose a different student. **Compare** removes this support while leaving the other decisions in place. An ERP correction never trains the model.
 
-During identification an approved vector can support a separated review candidate that already matched its protected original references at the review threshold. It cannot independently choose another identity. Supported observations still require a second checkpoint. ERP corrections do not automatically update the gallery.
+## Optional checks
 
-## Evaluation plan
+- **Mirror retry** uses the mirrored crop and a combined embedding. Both must support the original candidate. A successful retry can reach probable. It still needs a second checkpoint.
+- **Covered-face retry** masks the lower 40% of an aligned crop and checks both orientations. Neither retry can rescue a face the detector missed.
+- **Photo support** checks agreement across original references. It can withhold a match that relies too heavily on one enrollment image.
+- **Presentation screening** runs on eligible live crops at least 80 pixels per side. A class-1 score of 0.85 or above flags the image for inspection. This warning alone doesn't decide attendance or prove a replay.
+- **Expressions** run in a separate display. The system doesn't use facial expressions to infer attention, identity or attendance.
 
-1. Enroll volunteers using distinct reference photos. Include some unenrolled visitors in the test setting with permission.
-2. Collect a separate calibration set and later test sessions. Record the seat row, lighting, room, camera resolution and roster size for each trial. Use an independent roll call.
-3. For Settings calibration, supply a CSV with headers `label,score`. Use genuine for a verified correct candidate and impostor for a verified wrong candidate. The estimator chooses the match threshold on a 0.01 grid minimizing the average of the false rejection and false acceptance rates. Review the strong threshold and separation margin separately.
-4. Compare Fast and Balanced on the same images. Compare single and repeated checkpoints, then compare protected references alone with reviewed adaptation. Keep test sessions separate from tuning data and use updates only from earlier dates.
-5. Use `scripts/evaluate.py` to compute presence precision, recall, false marks, review rate and the count of students missed or awaiting review. Also measure latency from camera acquisition through inference and report generation on the actual Windows board.
-6. Record failure cases, including occlusion, similar-looking students, poor lighting, visitors and camera dropouts. A roster-level evaluation cannot measure every individual face detection. Use separately labeled face boxes to evaluate detector recall.
+## What we trained
 
-## Verification scope
+The locally trained component is a small regression network in `models/quality/stability.npz`. It uses nine features, including embedding norm, brightness, contrast, clipping and image detail. Two hidden ReLU layers have 16 and 8 units. The output estimates how similar a degraded embedding would be to its clean counterpart. It helps diagnose a camera view.
 
-Automated tests cover synthetic recognition decisions, roster selection, registration, duplicate rejection, update rollback, multi-camera observation counts, evidence retention and report consistency. A synthetic stress check exercised 200 roster entries and 12 views over six checkpoints. It used generated vectors and blank test images. Real recognition accuracy, physical camera reliability, email delivery and the effectiveness of adaptation remain open evaluation questions.
+The [training record](models/quality/experiment.json) has 100 training views from one person and 100 held-out views from a second person. Mean absolute error was 0.1004, compared with 0.1648 for a constant training median. Two identities are too few to generalize to a classroom.
 
-## ArcFace stability and selective retries
+The same development study tried selective mirror retries. Across 200 transformed views of ten portraits, the original method supported 87 and selective retry supported 90. The study used aligned crops and no unenrolled visitors. The variants share source images, and we used the results to choose the strategy.
 
-The stability model is a small neural regressor with nine inputs, two hidden ReLU layers of 16 and 8 units, and one output. It takes the raw ArcFace embedding norm, exposure, contrast, clipping and image detail measurements. It estimates the cosine similarity between an observed embedding and the embedding of a clean version of the same image. There is no clean counterpart available at runtime. This experimental estimate informs camera diagnostics only. It is neither an identity probability nor an attendance rule.
+## Why we kept the stricter rules optional
 
-Offline training uses deterministic synthetic degradation after face alignment. The demo split used five portraits of one person for fitting and five portraits of a different person for evaluation. Each portrait supplied 20 views including the original, with variations in resolution, blur, brightness, noise and JPEG quality. Mean absolute prediction error was 0.1004 on the second identity compared with 0.1648 for a constant training median. The data are too small to estimate performance on new classrooms. No student profiles or photo files are stored in the learned parameters.
+The [offline experiment](https://github.com/Vinchuu/Class-Sense/blob/main/REGISTER_TESTS.md#recognition-experiments) replays the same synthetic rosters and probes under different rules. Each row below uses six checkpoints, 960 scripted present cases and 240 scripted absent cases across seeds 401–412.
 
-The optional mirror retry applies to isolated candidates in the original review band. The same candidate must independently pass the match threshold and separation margin using both a mirrored embedding and the normalized sum of the original and mirrored unit embeddings. The result is capped at probable and requires another supported checkpoint. Existing strong or probable matches, ambiguous results, conflicts and unknowns bypass the retry. Technical CSV files preserve the previous score when the retry succeeds. The Compare view holds the mirror setting fixed while comparing adaptive support.
+| References | Rule | Correct present / 960 | False present / 240 | Present cases missed or pending |
+| --- | --- | ---: | ---: | ---: |
+| Originals | Standard | 625 | 10 | 335 |
+| Adaptive | Standard | 918 | 12 | 42 |
+| Adaptive | Paired | 918 | 12 | 42 |
+| Adaptive | Separated | 371 | 5 | 589 |
+| 20% of updates assigned to the wrong student | Standard | 856 | 12 | 104 |
 
-### Development experiment
+Separated avoided seven false marks relative to Standard with adaptive references. It also left 547 additional present cases unresolved. A separate mixed-reference trial prevented 30 false marks at the cost of 13 extra unresolved cases. These are trade-offs in generated data. They don't justify choosing a classroom threshold.
 
-The experiment excluded the query portrait and its derivatives from the gallery. Each identity had five portraits. The query therefore had four same-identity references and five other-identity references. One group image was skipped. These results use aligned crops, skip the live quality gate and count correct candidates meeting the 0.50 cutoff and 0.05 margin. The benchmark was used in choosing the retry strategy. It is an exploratory comparison.
+## Storage boundary
 
-| Condition | Views | Original | Mirror all | Selective retry |
-|---|---:|---:|---:|---:|
-| Clean | 10 | 10 | 10 | 10 |
-| Reduced resolution | 50 | 9 | 8 | 9 |
-| Blur | 40 | 11 | 11 | 11 |
-| Exposure | 40 | 36 | 36 | 36 |
-| Noise | 30 | 15 | 17 | 16 |
-| JPEG | 30 | 6 | 8 | 8 |
-| Total | 200 | 87 | 90 | 90 |
+A live checkpoint writes its camera views in one SQLite transaction. The protected draft includes labels, detections and JPEGs. On recovery the app checks every image, keeps the report photos in memory and transfers the remaining protected images into history. A changed draft blocks the save.
 
-These are correlated views of ten source photographs. No unenrolled probes were included. The experiment does not establish a classroom false-positive rate. Validate on separate people, sessions, lighting and cameras before enabling retries for routine attendance.
+Finalizing the database entry also retires the draft. The Word, text and CSV files live outside SQLite. The app removes newly published files on a handled save error, but a power loss between file publication and database commit can still leave an orphaned report. Check lecture history before retrying.
+
+For installation paths and retention, see [the operator guide](PROJECT_GUIDE.md#evidence-and-retention).

@@ -1,45 +1,81 @@
-# ClassSense for Windows x64
+# Running ClassSense on Windows
 
-This is an unsigned academic prototype. Run ClassSense-Setup.exe on a Windows x64 PC with .NET Framework 4.8 and at least 2 GB of free space. It installs for the current Windows account under %LOCALAPPDATA%\ClassSense. Installation runs locally and can take several minutes. Start ClassSense from the Start menu or use Launch ClassSense.cmd in that folder to see any diagnostic output.
+Use the packaged build for a demo PC. Use a source checkout if you need to change the code or run the unit tests. Both keep application state under their own working folder.
 
-Setup refuses to overwrite an existing installation. The new installation starts with no student data, settings, lecture history or mail credentials. Use one dedicated Windows account for protected records. There is no application login. The app keeps its data folder and settings.json inside its installation folder. Never delete that folder to upgrade. To retire the app, close it, preserve required records according to college policy, then remove its installation folder and Start menu shortcut when authorized. This release has no automatic upgrade or migration.
+## Install the packaged build
 
-## Verify on the target computer
+The unsigned x64 installer targets Windows with .NET Framework 4.8. Allow at least 2 GB of free space for extraction. The package includes Python and the model files.
 
-Open PowerShell in the installation folder. These checks use temporary records and a sample photo. They do not access a physical camera or send email.
+1. Sign in to the Windows account that will own the register. Run `ClassSense-Setup.exe`.
+2. Open **ClassSense** from Start. If the shortcut is missing, open `%LOCALAPPDATA%\ClassSense` in Explorer and run `Launch ClassSense.cmd`. The console shows startup errors.
+3. Run `Practice-Day-2.cmd` before entering any real records. The [practice sequence](PROJECT_GUIDE.md#practice-with-two-cameras) exercises a frozen feed and a complete outage.
 
-~~~powershell
-.\runtime\python.exe -E -s -B -X utf8 scripts\smoke_gui.py
-.\runtime\python.exe -E -s -B -X utf8 scripts\benchmark.py
-~~~
+Setup refuses an existing destination. It doesn't migrate a previous installation. If the folder already contains records, close the app and preserve the complete folder, including `data` and `settings.json`. Deleting the installation to clear that error also deletes local records.
 
-Test cameras, class sizes and network conditions separately. Keep email disabled until the recipient and evidence-sharing process are approved. Check the desktop scaling and camera resolution on the actual smartboard.
+## Run from a checkout
 
-## Analysis
+Use 64-bit Python with Tk. The packaging script requires a Python 3.14 virtual environment. From the repository root in PowerShell, run
 
-Open Dashboard → Lecture analysis and select a saved lecture. The overview filters the roster by status or text. Coverage divides each camera image into 12 regions and counts usable face detections against total detections. A usable detection passed size and blur checks and may still have no identity. Empty regions require a physical camera inspection.
+```powershell
+py -3.14 -m venv venv
+.\venv\Scripts\python.exe -m pip install -r requirements.txt
+.\venv\Scripts\python.exe -m pip check
+.\Practice-Day-2.cmd --check
+```
 
-Compare recomputes the original-only result by removing adaptive support from matching decisions. This works because approved vectors can only promote an existing review candidate. Use Export roll call, fill actual with Present or Absent using an independent roster check, preserve identifiers as text, then score the CSV. The app compares the two stored predictions on identical rows. Match accuracy cannot be established without labels. Both Review and Not detected count as unresolved for a student who was actually present.
+The practice launcher creates a disposable copy. Once the model files are in place, run `.\run_app.bat` for the regular app. The launcher expects the environment to be named `venv`.
 
-Timeline shows camera observations against each student. The images come from the original DOCX. Removing or changing that file can remove or invalidate evidence. Individual timeline links and face boxes are protected by Windows DPAPI and expire with the 15-day evidence window. Aggregate camera statistics and proposed results persist. Older lectures have only the data that was originally recorded.
+## Model files
 
-Camera health shows estimated frame rate, retries, average brightness and detail for successful captures. A camera missing at a partially successful checkpoint is listed under diagnostics. A total outage produces no evidence. Warnings are provisional and need calibration for each room.
+The repository tracks the small stability predictor in `models/quality`, the expression GIFs and two model license files. The four ONNX files are separate. Obtain the weights under their applicable terms and keep these paths relative to the project root.
 
-## Presentation checks
+| File | Used for |
+| --- | --- |
+| `models/buffalo_l/det_10g.onnx` | SCRFD face detection |
+| `models/buffalo_l/w600k_r50.onnx` | ArcFace embeddings |
+| `models/expression/facial_expression_recognition_mobilefacenet_2022july.onnx` | Optional expression display |
+| `models/anti_spoof/anti-spoof-mn3.onnx` | Live photo and screen warnings |
 
-Live recognition applies the Open Model Zoo anti-spoof-mn3 model to usable face crops of at least 80 pixels per side. The score for class 1 at or above 0.85 prompts teacher review. Flagged samples are excluded from appearance updates. The flag does not change attendance. Uploaded photos bypass this check. A low score does not prove liveness. Run controlled trials with volunteers, paper prints and screens at different distances and measure both missed attacks and false alarms. Raw scores stay in the local technical CSV.
+Recognition needs the first two files. Building the installer requires all four. Check the distribution terms before sharing a build. Keep the license files next to their respective models.
 
-Model sources and usage terms should be reviewed before distribution or college rollout. This package is intended for local academic evaluation.
+## Build and check an installer
 
-- InsightFace buffalo_l — https://github.com/deepinsight/insightface/tree/master/model_zoo
-- MobileFaceNet expressions — https://github.com/opencv/opencv_zoo/tree/main/models/facial_expression_recognition
-- Anti-spoof MN3 — https://github.com/openvinotoolkit/open_model_zoo/tree/master/models/public/anti-spoof-mn3
-- Python and package license files are under runtime. The two additional classifier licenses are in their model directories.
+The builder uses the .NET Framework x64 C# compiler and a local runtime cache. Rebuild the cache after changing Python or any dependency. The first command below refreshes the cache and exits. The second produces the installer and its SHA-256 file in `dist`.
 
-## Recognition experiments
+```powershell
+.\venv\Scripts\python.exe -B scripts\package_windows.py --runtime
+.\venv\Scripts\python.exe -B scripts\package_windows.py
+Get-FileHash .\dist\ClassSense-Setup.exe -Algorithm SHA256
+Get-Content .\dist\ClassSense-Setup.sha256
+```
 
-The bundled stability predictor estimates degradation using ArcFace and a trained neural regressor. It provides camera diagnostics only. Optional mirror retries are disabled by default. Enable them in Settings for controlled tests and view the counts in Lecture analysis → Camera health. See PROJECT_EXPLANATION.md for sample sizes and limitations.
+Compare the two hashes. Then extract to a fresh temporary folder. This avoids touching the normal installation or creating a Start menu shortcut.
 
-## On the classroom display
+```powershell
+$dest = Join-Path $env:TEMP ("ClassSense-" + [guid]::NewGuid())
+$setup = Start-Process -FilePath ".\dist\ClassSense-Setup.exe" -ArgumentList '--extract', ('"' + $dest + '"') -Wait -PassThru
+if ($setup.ExitCode -ne 0) { throw "Extraction failed" }
+if (Test-Path (Join-Path $dest 'data')) { throw "Unexpected classroom data in package" }
+Push-Location $dest
+try {
+    .\Practice-Day-2.cmd --check
+    .\runtime\python.exe -E -s -B -X utf8 scripts\smoke_gui.py
+} finally {
+    Pop-Location
+}
+```
 
-Use Preview cameras and Check framing before starting. Framing runs the face detector and size, landmark and focus checks. It never compares students against the roster. Counts are face views across cameras. Check seats with no boxes as well as amber boxes. Preview images are temporary. Hide view during the lecture keeps capture active. Checkpoints display times and camera counts. The final list is hidden until Show roster. This is a display control and provides no access restriction.
+The extracted copy stays in `$dest` for inspection. Check that the packaged `Class register.xlsx` is still blank. Never fill in the tracked template itself. The packager includes that file by name.
+
+## Troubleshooting
+
+| Symptom | First check |
+| --- | --- |
+| App closes during startup | Run the console launcher and read the first missing package or model path. Check the working copy you launched. |
+| Protected photos won't open | Use the Windows account that created them. Copying the SQLite file alone doesn't transfer the account's keys. |
+| Register prevents startup | Close ClassSense. Run `Recover register.cmd`, select the semester and verify the dated backup before confirming replacement. The tool keeps a copy of the old database. |
+| Preview lags while recognition runs | Try `ClassSense Light.cmd`. It caps inference at two threads. Check the same input with `Benchmark Light.cmd --check` before comparing timings. |
+| A camera stays offline | Check the configured line number, USB index or stream address. Close other camera apps and test each source separately. |
+| Word report is missing a photo | Check the original DOCX and the lecture date. See [evidence storage](PROJECT_GUIDE.md#evidence-and-retention). |
+
+The packaged checks use synthetic records and local sample images. A successful run leaves physical camera placement, touch behaviour on the target board and actual mail delivery untested.
