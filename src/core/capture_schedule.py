@@ -29,10 +29,11 @@ class CaptureSchedule:
         """Persist relative timing only. A manual capture can satisfy a due slot."""
         if not self.start <= now < self.end:
             raise ValueError("Capture outside the lecture.")
-        elapsed = int(now - self.start)
+        # Keep the fractional part for minimum-separation attendance rules.
+        elapsed = now - self.start
         due = self.submitted(now)
         return dict(elapsed_s=elapsed, interval_s=self.interval, duration_s=self.duration,
-                    scheduled_s=elapsed // self.interval * self.interval if due else None,
+                    scheduled_s=int(elapsed // self.interval) * self.interval if due else None,
                     manual=manual)
 
     def retry(self, now):
@@ -92,21 +93,66 @@ class Coverage:
         return f"No saved evidence at scheduled minutes {times} (every {self.interval//60} min)."
 
 
-def lecture_coverage(lecture):
-    """Count intervals with saved evidence once across cameras.
+def checkpoint_time(views):
+    """All cameras in one submission share a single monotonic timestamp."""
+    elapsed = views[0].metrics.get("elapsed_s")
+    for view in views:
+        stamp = view.metrics.get("elapsed_s")
+        if type(stamp) not in (int, float) or stamp != elapsed or not 0 <= stamp < 86400:
+            return None
+        if "duration_s" in view.metrics:
+            duration = view.metrics["duration_s"]
+            if type(duration) is not int or not stamp < duration <= 86400:
+                return None
+    return elapsed
 
-    Old drafts and single uploads have no schedule. A recovered draft can
-    establish elapsed time only up to the last saved capture.
-    """
-    points = [views[0].metrics for views in lecture.checkpoints().values()]
-    if not points or any("scheduled_s" not in row for row in points):
+
+def timing_warning(lecture, coverage):
+    if lecture.strict_timing or lecture.paired_timing:
+        invalid = sum(checkpoint_time(group) is None for group in lecture.checkpoints().values())
+        if invalid:
+            return (f"Missing or conflicting times excluded {invalid} "
+                    f"{'checkpoint' if invalid == 1 else 'checkpoints'} from timed confirmation. "
+                    "Check the original evidence.")
+    if coverage is None and any("scheduled_s" in v.metrics or "interval_s" in v.metrics
+                                for v in lecture.captures):
+        return "Schedule coverage unavailable. Check the saved camera times before recording attendance."
+    return ""
+
+
+def lecture_coverage(lecture):
+    """Use complete, consistent schedules only. Recovery stops at the last saved view."""
+    if not lecture.captures:
         return None
-    interval, duration = points[0]["interval_s"], points[0]["duration_s"]
-    elapsed = max(row["elapsed_s"] for row in points)
+    first = lecture.captures[0].metrics
+    interval, duration = first.get("interval_s"), first.get("duration_s")
+    if type(interval) is not int or type(duration) is not int or not 0 < interval <= duration <= 86400:
+        return None
+    elapsed = extras = 0
+    saved = set()
+    for views in lecture.checkpoints().values():
+        stamp = checkpoint_time(views)
+        if stamp is None:
+            return None
+        elapsed = max(elapsed, stamp)
+        slot = views[0].metrics.get("scheduled_s")
+        manual = views[0].metrics.get("manual")
+        for view in views:
+            row = view.metrics
+            if ("scheduled_s" not in row or row["scheduled_s"] != slot
+                    or type(row["scheduled_s"]) is not type(slot)
+                    or row.get("manual") is not manual or type(manual) is not bool
+                    or type(row.get("interval_s")) is not int or row["interval_s"] != interval
+                    or row.get("duration_s") != duration):
+                return None
+        if slot is None:
+            extras += 1
+        elif type(slot) is not int or slot != int(stamp // interval) * interval or slot in saved:
+            return None
+        else:
+            saved.add(slot)
     if lecture.stopped_s is not None:
         elapsed = max(elapsed, lecture.stopped_s)
-    expected = range(0, min(elapsed+1, duration), interval)
-    saved = {row["scheduled_s"] for row in points}
+    expected = range(0, min(int(elapsed)+1, duration), interval)
     missing = tuple(t for t in expected if t not in saved)
-    extras = sum(row["scheduled_s"] is None for row in points)
     return Coverage(len(expected), missing, extras, interval)

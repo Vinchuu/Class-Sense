@@ -597,3 +597,18 @@ Copies already exported or emailed follow their own retention process.
 Run `python scripts/check_recovery.py` for an offline rehearsal using rosters of 90, 100, 150
 and 200 students. It checks that every image is still readable after saving and verifies names,
 attendance proposals and report photos. It uses a temporary register and sends no mail.
+
+### Timed confirmation across cameras
+
+New live captures preserve fractional elapsed seconds. Paired and Separated compare distinct
+checkpoints at least 60 seconds apart. Separated also needs a strong match in the qualifying pair.
+Two cameras at one checkpoint contribute at most one sighting per student. Manual captures
+use the same time rule. The standard attendance rule is unchanged.
+
+A checkpoint with missing, invalid or conflicting elapsed times can still show sightings for
+review. It cannot supply timed confirmation. Other valid checkpoints can still confirm the student.
+When the schedule is incomplete or inconsistent, the review cover and reports flag the problem
+and omit the unreliable coverage count. The Word report keeps the original photo limit.
+
+Older drafts retain their recorded whole seconds. Fractional timing cannot be reconstructed
+from those records. No previously saved attendance proposals are rewritten.

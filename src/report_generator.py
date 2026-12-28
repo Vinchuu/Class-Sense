@@ -9,7 +9,7 @@ import csv
 from io import BytesIO
 from core.history import History
 from core.report_links import bookmark, internal_link, representative_faces, select_photos, matched_students
-from core.capture_schedule import lecture_coverage
+from core.capture_schedule import lecture_coverage, timing_warning
 from docx.oxml import OxmlElement
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -97,6 +97,9 @@ class ReportGenerator:
                           f"{len(set().union(*matches))} distinct roster matches in these photos. "
                           "Attendance uses all checkpoints. Verify unresolved cases before ERP entry.")
         coverage = lecture_coverage(lecture)
+        timing_note = timing_warning(lecture, coverage)
+        if timing_note:
+            doc.add_paragraph(timing_note)
         if coverage:
             doc.add_paragraph(coverage.summary())
             if coverage.missing:
@@ -205,6 +208,8 @@ class ReportGenerator:
                 if lecture.recovered:
                     print("Recovered checkpoints only. End time is the last saved capture.", file=output)
                 print(summary, file=output)
+                if timing_note:
+                    print(timing_note, file=output)
                 if coverage:
                     print(coverage.summary(), file=output)
                     if coverage.missing:

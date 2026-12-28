@@ -176,6 +176,17 @@ def check(app):
     assert lecture.results() == before
     panel.destroy()
 
+    # A corrupt timestamp must warn on the privacy cover without exposing the roster.
+    lecture.paired_timing = True
+    lecture.captures[1].metrics = dict(first, elapsed_s=0)
+    panel = ResultReview(app, lecture, lecture.results(), "Report saved locally.", None)
+    app.update()
+    labels = [child.cget("text") for child in panel.cover.winfo_children()
+              if isinstance(child, ctk.CTkLabel)]
+    assert any("conflicting capture times" in label for label in labels)
+    assert not panel.table.winfo_ismapped() and all("Example" not in label for label in labels)
+    panel.destroy()
+
 
 app = ctk.CTk()
 errors = []

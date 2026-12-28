@@ -7,7 +7,7 @@ from PIL import Image
 
 from core.attendance import explain_decision
 from core.roster import review_match, review_query
-from core.capture_schedule import lecture_coverage
+from core.capture_schedule import lecture_coverage, timing_warning
 from tabs.evidence_image import EvidenceImage
 from ui import ACCENT, INK, MUTED, RUST, SURFACE, WASH, font, keyboard_target, quiet
 
@@ -104,7 +104,10 @@ class ResultReview(ctk.CTkToplevel):
             summary += "    /    " + coverage.summary()
         ctk.CTkLabel(self.cover, text=summary, text_color=RUST if coverage and coverage.missing else MUTED,
                      font=font(14, True)).pack(pady=(14, 0))
-        if coverage and coverage.missing:
+        if timing_warning(self.lecture, coverage):
+            ctk.CTkLabel(self.cover, text="Check the report for missing or conflicting capture times.",
+                         text_color=RUST).pack()
+        elif coverage and coverage.missing:
             ctk.CTkLabel(self.cover, text="Check the report for gaps in camera evidence.",
                          text_color=RUST).pack()
         ctk.CTkLabel(self.cover, text="Student names and photos are hidden.", text_color=MUTED).pack(pady=(24, 4))

@@ -10,6 +10,8 @@ import csv
 from math import isfinite
 from typing import Callable
 
+from core.capture_schedule import checkpoint_time
+
 
 @dataclass(frozen=True)
 class Policy:
@@ -184,8 +186,10 @@ class Lecture:
         seen, strong, counts = set(), set(), Counter()
         times, anchors = {}, {}
         for group in self.checkpoints().values():
-            elapsed = group[0].metrics.get("elapsed_s")
-            usable = isinstance(elapsed, (int, float)) and isfinite(elapsed) and elapsed >= 0
+            elapsed = checkpoint_time(group) if timed else None
+            # Compare integer nanoseconds so binary float noise at exactly 60 s
+            # cannot leave an otherwise qualifying pair in Review.
+            elapsed_ns = round(elapsed * 1_000_000_000) if elapsed is not None else None
             matched = set()
             for view in group:
                 for face in view.detections:
@@ -198,17 +202,18 @@ class Lecture:
                     matched.add(key)
                     if face.decision == "strong":
                         strong.add(key)
-                        if timed and usable:
-                            anchors.setdefault(key, set()).add(elapsed)
-            if timed and usable:
+                        if elapsed_ns is not None:
+                            anchors.setdefault(key, set()).add(elapsed_ns)
+            if elapsed_ns is not None:
                 for key in matched:
-                    times.setdefault(key, set()).add(elapsed)
+                    times.setdefault(key, set()).add(elapsed_ns)
             counts.update(matched)
         if timed:
             if not self.strict_timing:
                 anchors = times
+            gap_ns = 60 * 1_000_000_000
             confirmed = {k for k, anchor in anchors.items()
-                         if max(times[k])-min(anchor) >= 60 or max(anchor)-min(times[k]) >= 60}
+                         if max(times[k])-min(anchor) >= gap_ns or max(anchor)-min(times[k]) >= gap_ns}
         else:
             confirmed = strong | {k for k, n in counts.items() if n >= 2}
         results = {key: "Present" if key in confirmed else "Review" if key in seen else "Not detected"

@@ -297,3 +297,11 @@ using the original in-memory path versus the dashboard path took median 1.082 an
 respectively over three alternating runs per path. Traced Python peak allocations fell from
 13.049 to 3.659 MiB. Each view used the same 615,732-byte 720p test JPEG. These measurements
 cover recovery with image validation only, excluding export, process memory and real cameras.
+
+### Day 11 revisit · Multi-camera timing and report coverage
+
+Preserved fractional elapsed seconds and checked all views in a checkpoint before using the time
+for Paired or Separated. Tested all 1,000 millisecond starting offsets at exactly 60 seconds
+and one microsecond below it. Added a seeded 10,000-case two-camera sweep over 59–61 second gaps
+and checks for reversed camera order, missing schedule fields, invalid times and draft recovery.
+These synthetic cases test timing decisions with scripted matches. They do not measure recognition accuracy.
