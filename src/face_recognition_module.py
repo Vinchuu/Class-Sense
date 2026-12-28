@@ -19,6 +19,7 @@ from core.inference import LocalAnalysis, Regions, embed_crops, norm_crop
 from core.quality import Stability, features, second_view, upper_face_views, check_support, supports_update
 
 from pathlib import Path
+from zipfile import BadZipFile
 from core.database import FaceDatabase
 from core.presentation import PresentationCheck
 from core.analysis import inspect_view
@@ -71,8 +72,8 @@ class FaceRecognitionModule:
             self.screen = PresentationCheck()
             try:
                 self.stability = Stability()
-            except (OSError, ValueError, KeyError):
-                logger.warning("Stability estimate unavailable", exc_info=True)
+            except (OSError, ValueError, KeyError, BadZipFile, EOFError):
+                logger.warning("Stability estimate unavailable", exc_info=experiment_root is None)
                 self.stability = None
             self.db = FaceDatabase(db_path=encodings)
             self.main_legacy = self.db.data.copy()
@@ -82,6 +83,8 @@ class FaceRecognitionModule:
             self.refresh_gallery()
             logger.info("Face Recognition Engine Initialized (InsightFace buffalo_l with Group Photo Detection)")
         except Exception as e:
+            if experiment_root is not None and type(e).__module__.startswith("onnxruntime."):
+                raise ValueError(f"Cannot initialize offline recognition models. {e}") from e
             logger.error(f"Failed to initialize Face Recognition Engine: {e}", exc_info=True)
             raise
 

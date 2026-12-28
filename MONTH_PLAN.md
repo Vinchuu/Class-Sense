@@ -277,3 +277,10 @@ The experiment and CPU benchmark now use fresh temporary galleries without chang
 paths. Both check the same bundled image before inference. The verifier checks the saved settings,
 rejects duplicate JSON fields and flags unexpected files before publication or later review.
 Older runs with only result checksums still support output verification with a settings warning.
+
+### Day 11 follow-up · Reproducing the model setup
+
+Record model file checksums before loading and compare them again before publishing. Optional
+model verification compares the local installation against a saved run. Tests cover missing,
+empty, unreadable model formats, replacements of equal size and changes to optional stability
+weights. Record Python, ONNX Runtime, thread count and Light mode for timing comparisons.

@@ -3,7 +3,6 @@ import argparse
 from collections import Counter
 import csv
 from dataclasses import asdict
-import hashlib
 from html import escape
 from pathlib import Path
 import sys
@@ -11,7 +10,7 @@ from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-from core.experiment_output import staged_run, verify_run
+from core.experiment_output import staged_run, verify_run, model_snapshot, check_models
 
 
 def write_csv(path, rows):
@@ -152,27 +151,42 @@ def main():
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--output", type=Path, default=ROOT/"experiments")
     action.add_argument("--verify", type=Path, help="Check saved output files without running inference")
+    parser.add_argument("--check-models", action="store_true",
+                        help="With --verify, also compare installed weights with the saved run")
     args = parser.parse_args()
+    if args.check_models and not args.verify:
+        parser.error("--check-models requires --verify and a saved run folder.")
+    try:
+        run(args)
+    except (ValueError, OSError) as exc:
+        parser.error(str(exc))
+
+
+def run(args):
+    models = ROOT / "models"
     if args.verify:
-        try:
-            checked_metadata = verify_run(args.verify)
-        except (ValueError, OSError) as exc:
-            parser.error(str(exc))
+        checked_metadata = verify_run(args.verify, models=models if args.check_models else None)
+        if args.check_models:
+            print("Installed recognition and stability model settings match the saved run.")
         print("All nine CSV files and the HTML report match conditions.json.")
         print("Run settings verified." if checked_metadata else
               "Legacy run. The settings have no checksum and remain unverified.")
         return
 
+    snapshot = model_snapshot(models)
     import cv2
+    import onnxruntime as ort
     import numpy as np
     import skimage
     from core.attendance import Policy
-    from core.quality import WEIGHTS
+    from core.performance import LIGHT, THREADS
     from core.experiment_manifest import manifest, load_fixture, check_results
     from core.experiments import run_trial, stress_images, distinct_visitors
     from face_recognition_module import FaceRecognitionModule
 
     metadata = manifest()
+    metadata.update(snapshot, onnxruntime=ort.__version__, inference_threads=THREADS,
+                    light_mode=LIGHT, python=sys.version.split()[0])
     seeds = metadata["seeds"]
     validation_seeds = metadata["validation_seeds"]
     visitor_seeds = metadata["visitor_seeds"]
@@ -180,9 +194,8 @@ def main():
     photo = load_fixture(Path(skimage.__file__).parent / "data/astronaut.png")
     with TemporaryDirectory() as folder:
         engine = FaceRecognitionModule(experiment_root=Path(folder) / "gallery")
-        metadata["stability_enabled"] = engine.stability is not None
-        if engine.stability is not None:
-            metadata["stability_sha256"] = hashlib.sha256(WEIGHTS.read_bytes()).hexdigest()
+        if (engine.stability is not None) != snapshot["stability_enabled"]:
+            raise ValueError("Stability model could not be loaded consistently. Check stability.npz.")
         rows = [r for seed in seeds for r in run_trial(engine, seed, 100, expanded=True)]
         summary = list(pooled(rows))
         trials = list(held_out(engine, validation_seeds))
@@ -204,10 +217,8 @@ def main():
     check_results(rows, trials, distinct, photo_trials, images)
     metadata.update(wrong_updates=20, separation_seconds=60, thresholds=asdict(Policy()),
                     numpy=np.__version__, opencv=cv2.__version__,
-                    skimage=skimage.__version__, model_sha256={})
-    for name in ("det_10g.onnx", "w600k_r50.onnx"):
-        with (ROOT/"models"/"buffalo_l"/name).open("rb") as stream:
-            metadata["model_sha256"][name] = hashlib.file_digest(stream, "sha256").hexdigest()
+                    skimage=skimage.__version__)
+    check_models(snapshot, models)
     with staged_run(args.output, metadata) as (out, final):
         write_csv(out/"trials.csv", rows)
         write_csv(out/"summary.csv", summary)

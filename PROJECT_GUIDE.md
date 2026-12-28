@@ -564,3 +564,24 @@ fixture. They skip the application configuration that creates classroom director
 gallery is refused. The regular application continues to open the configured classroom register.
 
 A forced shutdown can leave a .pending- folder. After the runner exits, discard any partial output there.
+
+### Comparing model files with a saved experiment
+
+Use the run folder printed by the experiment runner in place of the example below.
+
+```powershell
+.\venv\Scripts\python.exe scripts/experiments.py --verify experiments/trial-YYYYMMDD-HHMMSS-ffffff --check-models
+```
+
+This also compares the detector, ArcFace recognizer and optional stability weights with the
+saved settings. It reads fixed local paths and runs without inference. For an archive on a PC
+without the models, omit `--check-models`. Model comparison requires a run with a settings checksum.
+
+Experiments compare the model files before loading and after inference. If those snapshots differ,
+the runner stops before publishing results. Restore missing or damaged files from the intended
+installation before repeating the experiment. An absent optional stability model is recorded as
+disabled. If it is present but cannot load, the experiment stops to avoid an unintended comparison.
+
+Each new conditions.json includes the Python and ONNX Runtime versions, inference thread count
+and Light mode setting. Matching weight files alone cannot establish equivalent hardware,
+runtime performance or classroom accuracy.

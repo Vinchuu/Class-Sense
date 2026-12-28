@@ -34,7 +34,40 @@ def _unique_fields(pairs):
     return obj
 
 
-def verify_run(folder):
+MODEL_FILES = ("det_10g.onnx", "w600k_r50.onnx")
+
+
+def model_snapshot(models):
+    """Read only the known local model paths, never filenames supplied by a report."""
+    def digest(path):
+        if not path.is_file() or not path.stat().st_size:
+            raise ValueError(f"Missing or empty model {path.name}. Restore it in {path.parent}.")
+        with path.open("rb") as stream:
+            return hashlib.file_digest(stream, "sha256").hexdigest()
+
+    models = Path(models)
+    required = {name: digest(models / "buffalo_l" / name) for name in MODEL_FILES}
+    weights = models / "quality" / "stability.npz"
+    snapshot = dict(model_sha256=required, stability_enabled=weights.exists())
+    if snapshot["stability_enabled"]:
+        snapshot["stability_sha256"] = digest(weights)
+    return snapshot
+
+
+def check_models(expected, models):
+    actual = model_snapshot(models)
+    hashes = expected.get("model_sha256")
+    if not isinstance(hashes, dict) or set(hashes) != set(MODEL_FILES):
+        raise ValueError("Incomplete model checksums in the run settings.")
+    for name in MODEL_FILES:
+        if actual["model_sha256"][name] != hashes[name]:
+            raise ValueError(f"Model differs from the recorded run settings. Check {name}.")
+    if (expected.get("stability_enabled") is not actual["stability_enabled"]
+            or expected.get("stability_sha256") != actual.get("stability_sha256")):
+        raise ValueError("Stability model differs from the recorded run settings. Check stability.npz.")
+
+
+def verify_run(folder, *, models=None):
     """Return False for legacy runs whose output checksums exclude the settings."""
     folder = Path(folder)
     path = folder / "conditions.json"
@@ -56,6 +89,10 @@ def verify_run(folder):
     for name, value in fingerprints(folder).items():
         if expected[name] != value:
             raise ValueError(f"Experiment output changed since creation. Check {name}.")
+    if models is not None:
+        if not checked:
+            raise ValueError("Cannot compare models without a settings checksum.")
+        check_models(metadata, models)
     return checked
 
 
