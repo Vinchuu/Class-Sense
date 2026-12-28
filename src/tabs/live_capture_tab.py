@@ -106,7 +106,7 @@ class LiveCaptureTab:
         yield
         self.subject_font = font(15,True)
         self.subject_dropdown = ctk.CTkButton(options, text="", height=46, anchor="w",
-            font=self.subject_font, text_color_disabled=INK, command=self.choose_subject)
+            font=self.subject_font, text_color_disabled="white", command=self.choose_subject)
         self.set_subjects(get_all_subjects())
         self.subject_dropdown.pack(fill="x")
         self.roster_btn = quiet(options,"Select lecture roster",self.edit_roster,height=44)

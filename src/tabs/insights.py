@@ -58,6 +58,8 @@ class TimelinePreview(EvidenceImage):
     def __init__(self, parent, history, key):
         super().__init__(parent)
         self.history, self.key = history, key
+        self.align_on_paint = False
+        self.target = None
         # Dispose cycles left by closed Tk panels on the UI thread. Otherwise
         # Word XML parsing may trigger Tk font finalizers in the photo worker.
         gc.collect()
@@ -65,12 +67,14 @@ class TimelinePreview(EvidenceImage):
         self.job = self.timer = self.selection = None
         self.bind("<Destroy>", self.close_preview, add="+")
 
-    def request(self, view, student):
+    def request(self, view, student, target=None):
         identity = (view["position"], student)
         if self.selection == identity:
             return
         initial = self.selection is None
         self.selection = identity
+        self.target = target
+        self.align_on_paint = False
         self.stop_read()
         self.load(message="Loading photo…")
         # Start the first read during layout. Coalesce rapid changes after that.
@@ -95,7 +99,32 @@ class TimelinePreview(EvidenceImage):
             self.selection = None
             self.load(message="Image unavailable or expired.")
         else:
+            self.align_on_paint = bool(self.target)
             self.load(image)
+
+    def paint(self):
+        # A fast local read can finish before the canvas receives its first size.
+        if self.align_on_paint and min(self.winfo_width(), self.winfo_height()) > 1:
+            self.align_on_paint = False
+            self.locate()
+        super().paint()
+
+    def locate(self):
+        """Keep surrounding seats visible and leave ambiguous matches at full frame."""
+        if self.photo is None or not self.target:
+            return
+        left, top, right, bottom = self.target
+        if not (0 <= left < right <= self.photo.width and 0 <= top < bottom <= self.photo.height):
+            return
+        width, height = self.winfo_width(), self.winfo_height()
+        if min(width, height) <= 1:
+            return
+        target_scale = min(width/(5*(right-left)), height/(3*(bottom-top)), 4)
+        self.fit()
+        factor = target_scale / self.scale()
+        if factor > 1:
+            self.cx, self.cy = (left+right)/2, (top+bottom)/2
+            self.magnify(factor)
 
     def stop_read(self):
         if self.timer is not None:
@@ -523,6 +552,9 @@ class Insights(ctk.CTkToplevel):
                              ("−", lambda: preview.magnify(.5))):
             keyboard_target(quiet(toolbar, text, action, width=44, height=44)).pack(side="right", padx=2)
 
+        locate = keyboard_target(quiet(toolbar, "Locate", preview.locate, width=76, height=44))
+        locate.pack(side="right", padx=2)
+
         # Build the per-student lookup once, even for large overlapping camera views.
         index, checkpoints = {}, {}
         for i, view in enumerate(views):
@@ -607,7 +639,9 @@ class Insights(ctk.CTkToplevel):
                 heading = "Face " if len(numbers) == 1 else "Faces "
                 reason = f"Checkpoint {view['point']} · Camera {view['camera']} · {heading}{', '.join(map(str, numbers))}\n{reason}"
             explanation.configure(text=reason)
-            preview.request(view, student)
+            target = view["faces"][numbers[0]-1][2] if len(numbers) == 1 else None
+            preview.request(view, student, target)
+            locate.configure(state="normal" if target else "disabled")
 
         def populate(event=None, restore=None):
             nonlocal comparing

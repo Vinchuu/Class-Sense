@@ -1,7 +1,18 @@
 """Search the configured lecture subjects without changing the selection on cancel."""
+import re
 from tkinter import Misc, ttk
 import customtkinter as ctk
 from ui import font, heading, keyboard_target, quiet, MUTED, SURFACE
+
+
+def subject_matches(name, words):
+    # Match single-letter division codes as labels, not letters inside other words.
+    name = name.casefold()
+    if "division" in words:
+        for code in words:
+            if len(code) == 1 and not re.search(r"\bdivision[\s-]+" + re.escape(code) + r"\b", name):
+                return False
+    return all(word in name for word in words)
 
 
 def short_subject(title, measure, limit=205):
@@ -78,7 +89,7 @@ class SubjectPicker(ctk.CTkToplevel):
     def refresh(self, *_):
         words = self.query.get().casefold().split()
         self.visible = [str(i) for i,name in enumerate(self.subjects)
-                        if all(word in name.casefold() for word in words)]
+                        if subject_matches(name, words)]
         self.table.selection_set([])
         self.table.focus("")
         self.table.set_children("", *self.visible)

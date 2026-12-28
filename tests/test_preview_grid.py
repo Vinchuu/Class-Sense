@@ -12,6 +12,15 @@ from core.preview import PreviewGrid, framing_rows
 
 
 class PreviewTests(unittest.TestCase):
+    def test_single_camera_does_not_obscure_top_row(self):
+        frame = np.full((270,480,3), 42, np.uint8)
+        grid = PreviewGrid()
+        grid.update(1, {1:frame}, (480,270))
+        np.testing.assert_array_equal(grid.canvas, frame)
+        grid.update(2, {1:frame}, (960,270))
+        self.assertFalse(np.array_equal(grid.canvas[:32,:480], frame[:32]))
+        self.assertTrue((frame == 42).all())
+
     def test_reuse_and_resize(self):
         grid = PreviewGrid()
         frames = {1:np.ones((200,300,3),np.uint8),2:np.ones((120,200,3),np.uint8)}

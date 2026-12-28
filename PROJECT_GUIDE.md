@@ -485,3 +485,11 @@ Automatic checks still run at startup and daily while running. Text summaries, a
 Use Alt+Left or Alt+Right to switch sections and Ctrl+S to save. Switching sections keeps your edits. Before leaving Settings or closing the app, a prompt lists the changed sections. Choose Yes to save, No to discard or Cancel to continue editing. Cancel is the default. Camera addresses and passwords do not appear in this prompt.
 
 For a new subject, select **Add subject** before saving. Save checks all sections together. If validation fails, the form opens the section that needs attention. Review faculty email addresses before enabling delivery.
+
+### Day 10 · Finding a lecture and checking a numbered face
+
+On Lectures, Ctrl+F focuses search. Combine subject, time or a reference such as `#123456`. Enter opens a unique match. With several results it focuses the first card. Move with Up and Down, then press Enter or Space. Alt+Up and Alt+Down change the status filter from search. Ctrl+Page Up and Ctrl+Page Down move between pages.
+
+In the roster, enter `=077 @B` and press Enter. The timeline centers a single candidate and shows nearby seats. **Fit** restores the full image. **Locate** centers the candidate again. Multiple candidates stay in context. A highlighted box helps locate evidence and does not confirm attendance.
+
+In interrupted lectures, search by subject, start time or draft reference. Down or Enter selects a row for review. Check the times and camera count before choosing **Check draft** or **Save report**. Recovery creates a local report without sending email.

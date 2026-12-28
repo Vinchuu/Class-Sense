@@ -1,6 +1,6 @@
 import gc
 from datetime import datetime
-from ui import font, heading, line, quiet, ACCENT, INK, RUST, WASH, LINE, MUTED
+from ui import keyboard_target, font, heading, line, quiet, ACCENT, INK, RUST, WASH, LINE, MUTED
 import customtkinter as ctk
 from tkinter import messagebox
 from tabs.insights import Insights
@@ -9,6 +9,14 @@ from tabs.insights import Insights
 class DashboardTab:
     def __init__(self, app):
         self.app = app
+        self.search = None
+        app.bind("<Control-f>", self.find, add="+")
+
+    def find(self, event):
+        if self.search and self.search.winfo_exists() and self.search.winfo_ismapped() and not self.app.grab_current():
+            self.search.focus_set()
+            self.search.select_range(0, "end")
+            return "break"
 
     def recover(self, key, button, dialog=None, expected_views=None):
         tab = self.app.live_capture_tab
@@ -46,6 +54,7 @@ class DashboardTab:
         tab.run_job(export, complete, failed)
 
     def render(self, container):
+        self.search = None
         rows = self.app.history.find_lectures(show_finish=True)
         page = ctk.CTkFrame(container, fg_color="transparent")
         page.pack(fill="both", expand=True, padx=32, pady=(26,18))
@@ -61,35 +70,52 @@ class DashboardTab:
         from tabs.experiment_panel import ExperimentPanel
         quiet(header, "Research", lambda: ExperimentPanel(self.app), height=45, width=112).pack(side="right", padx=6)
         if rows:
-            quiet(header,"Analysis",lambda: inspect(None, "All"),height=45,width=145).pack(side="right",padx=10)
+            analysis = quiet(header, "Analysis", lambda: enter(None), height=45, width=145)
+            analysis.pack(side="right", padx=10)
+        for button in header.winfo_children():
+            if isinstance(button, ctk.CTkButton):
+                keyboard_target(button)
         count = self.app.history.unfinished_count()
         if count:
             row = ctk.CTkFrame(page, fg_color="#FFE8C4", corner_radius=14)
             row.pack(fill="x", pady=(0, 14))
             title = f"{count} interrupted lecture" + ("s" if count != 1 else "")
             ctk.CTkLabel(row, text=title, font=font(15, True), text_color=RUST).pack(side="left", padx=16)
-            ctk.CTkButton(row, text="Review drafts", width=145, height=40,
-                          command=self.open_drafts).pack(side="right", padx=8, pady=7)
+            drafts = ctk.CTkButton(row, text="Review drafts", width=145, height=44,
+                          command=self.open_drafts)
+            keyboard_target(drafts).pack(side="right", padx=8, pady=7)
         if not rows:
             self.first_lecture(page, len(self.app.face_recognition.get_all_students()))
             return
         tools = ctk.CTkFrame(page, fg_color="transparent")
         tools.pack(fill="x", pady=(0, 4))
-        search = ctk.CTkEntry(tools, placeholder_text="Subject, term, date, time or #ref", height=40)
+        self.search = search = ctk.CTkEntry(tools, placeholder_text="Subject, term, date, time or #ref", height=44)
         search.pack(side="left", fill="x", expand=True, padx=(0, 16))
         selection = ctk.CTkOptionMenu(tools, values=["All lectures", "Needs review", "Review",
                                                     "Not detected", "All present", "Saved place"],
-                                      height=40, width=158, font=font(14, True))
+                                      height=44, width=158, font=font(14, True))
         selection.pack(side="right")
         selection.set("All lectures")
-        clear = quiet(tools, "Reset", lambda: reset(), height=40, width=80)
-        clear.pack(side="right", padx=(0, 10))
+        clear = quiet(tools, "Reset", lambda: reset(), height=44, width=80)
+        keyboard_target(clear).pack(side="right", padx=(0, 10))
         ledger = ctk.CTkScrollableFrame(page, fg_color="#FFFEF9", corner_radius=0)
         ledger.pack(fill="both", expand=True)
         pending = None
         cards, dates = [], []
         transient = []
         last = layout = None
+        shown = 0
+        older = False
+
+        def current():
+            return last[:2] == (search.get().strip().casefold(), selection.get())
+
+        def activate(key, mode):
+            # A click may land on an old card during the short search delay.
+            if not current():
+                refresh()
+                return
+            inspect(key, mode)
 
         def inspect(key, mode):
             window = self.open_analysis(key, mode)
@@ -99,7 +125,7 @@ class DashboardTab:
             window.bind("<Destroy>", closed, add="+")
 
         def refresh(offset=0, records=None, force=False):
-            nonlocal pending, last, layout
+            nonlocal pending, last, layout, shown, older
             if pending:
                 search.after_cancel(pending)
                 pending = None
@@ -113,6 +139,8 @@ class DashboardTab:
             if not records and offset:
                 refresh(0, force=True)
                 return
+            shown, older = min(12, len(records)), len(records) > 12
+            analysis.configure(state="normal" if shown else "disabled")
             for widget in transient:
                 widget.destroy()
             transient.clear()
@@ -146,9 +174,15 @@ class DashboardTab:
                 detail = f"{span}   ·   {points} checkpoint" + ("s" if points != 1 else "")
                 detail += f"   ·   #{key[-6:]}"
                 mode = status if status in ("Needs review", "Review", "Not detected") else "All"
-                action = lambda k=key, m=mode: inspect(k, m)
+                action = lambda k=key, m=mode: activate(k, m)
                 if i == len(cards):
-                    cards.append(self.item(ledger, subject, detail, action, counts=(yes, check+unseen)))
+                    card = self.item(ledger, subject, detail, action, counts=(yes, check+unseen))
+                    cards.append(card)
+                    card._canvas.bind("<Control-Next>", lambda e: turn(12))
+                    card._canvas.bind("<Control-Prior>", lambda e: turn(-12))
+                    card._canvas.bind("<Down>", lambda e, n=i: focus_card(n+1))
+                    card._canvas.bind("<Up>", lambda e, n=i: focus_card(n-1))
+                    card._canvas.bind("<FocusIn>", lambda e, w=card: reveal(w), add="+")
                 else:
                     row = cards[i]
                     row.update_lecture(subject, detail, action, (yes, check+unseen))
@@ -159,15 +193,64 @@ class DashboardTab:
                 transient.append(pager)
                 pager.pack(fill="x", pady=12)
                 if offset:
-                    quiet(pager, "Newer lectures", lambda:refresh(offset-12), height=38).pack(side="left")
+                    keyboard_target(quiet(pager, "Newer lectures", lambda: turn(-12), height=44)).pack(side="left")
                 if len(records)>12:
-                    quiet(pager, "Older lectures", lambda:refresh(offset+12), height=38).pack(side="right")
+                    keyboard_target(quiet(pager, "Older lectures", lambda: turn(12), height=44)).pack(side="right")
 
-        def changed(event):
+        def reveal(card):
+            canvas = ledger._parent_canvas
+            top = card.winfo_rooty() - canvas.winfo_rooty()
+            bottom = top + card.winfo_height()
+            if top < 0 or bottom > canvas.winfo_height():
+                canvas.yview_moveto(card.winfo_y() / max(1, ledger.winfo_height()))
+
+        def focus_card(index):
+            if not current():
+                refresh()
+                index = 0
+            if index < 0:
+                search.focus_set()
+            elif index < shown:
+                ledger.update_idletasks()
+                cards[index]._canvas.focus_set()
+            return "break"
+
+        def turn(delta):
+            if not current():
+                refresh()
+            elif (delta > 0 and older) or (delta < 0 and last[2]):
+                refresh(last[2]+delta)
+                focus_card(0)
+            return "break"
+
+        def enter(event):
+            if not current():
+                refresh()
+            if event is None and not last[0] and last[1] == "All lectures" and not last[2]:
+                inspect(None, "All")
+            elif shown == 1 and not last[2] and not older:
+                cards[0].action()
+            elif shown:
+                focus_card(0)
+            return "break"
+
+        def cycle(delta):
+            values = selection.cget("values")
+            selection.set(values[(values.index(selection.get())+delta) % len(values)])
+            refresh()
+            return "break"
+
+        def changed(event=None):
             nonlocal pending
             if pending:
                 search.after_cancel(pending)
-            pending = search.after(140, refresh)
+                pending = None
+            if not current():
+                pending = search.after(140, refresh)
+
+        def cancel_timer(event):
+            if pending:
+                search.after_cancel(pending)
 
         def reset():
             search.delete(0, "end")
@@ -175,6 +258,15 @@ class DashboardTab:
             refresh()
 
         search.bind("<KeyRelease>", changed)
+        search.bind("<Destroy>", cancel_timer)
+        search.bind("<Down>", lambda event: focus_card(0))
+        search.bind("<Return>", enter)
+        search.bind("<Control-Next>", lambda event: turn(12))
+        search.bind("<Control-Prior>", lambda event: turn(-12))
+        search.bind("<Alt-Down>", lambda event: cycle(1))
+        search.bind("<Alt-Up>", lambda event: cycle(-1))
+        for action in ("<<Paste>>", "<<Cut>>"):
+            search.bind(action, lambda event: search.after_idle(changed))
         selection.configure(command=lambda value: refresh())
         refresh(records=rows)
 
@@ -226,6 +318,7 @@ class DashboardTab:
                      text_color=MUTED).grid(row=0, column=4, rowspan=2, padx=16)
         row._canvas.configure(takefocus=1)
         row._canvas.bind("<Return>", lambda e:row.action())
+        row._canvas.bind("<space>", lambda e:row.action())
         row._canvas.bind("<FocusIn>", lambda e:row.configure(fg_color=WASH))
         row._canvas.bind("<FocusOut>", lambda e:row.configure(fg_color=bg))
         for widget in [row, *row.winfo_children()]:

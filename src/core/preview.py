@@ -53,7 +53,9 @@ class PreviewGrid:
                 x,y = (480-w)//2,(270-h)//2
                 cv2.resize(source,(w,h),dst=tile[y:y+h,x:x+w])
                 self.sources[index] = ref(source)
-            cv2.putText(tile,label,(8,24),cv2.FONT_HERSHEY_SIMPLEX,.65,(255,255,255),2)
+            if count > 1 or source is None:
+                cv2.putText(tile,label,(8,24),cv2.FONT_HERSHEY_SIMPLEX,.65,(0,0,0),4)
+                cv2.putText(tile,label,(8,24),cv2.FONT_HERSHEY_SIMPLEX,.65,(255,255,255),2)
         return changed
 
 

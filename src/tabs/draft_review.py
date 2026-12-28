@@ -1,7 +1,7 @@
 """Review draft metadata without showing student names or photographs."""
 from tkinter import ttk
 import customtkinter as ctk
-from ui import font, quiet, ACCENT, MUTED, RUST, SURFACE
+from ui import keyboard_target, font, quiet, ACCENT, MUTED, RUST, SURFACE
 
 
 class DraftReview(ctk.CTkToplevel):
@@ -20,17 +20,23 @@ class DraftReview(ctk.CTkToplevel):
             anchor="w", padx=22, pady=(16, 0))
         ctk.CTkLabel(self, text="Save a local report using the available checkpoints. No email will be sent.",
                      text_color=MUTED).pack(anchor="w", padx=22, pady=(0, 8))
-        self.search = ctk.CTkEntry(self, height=38, placeholder_text="Search subject, term, date, time or draft reference")
+        self.search = ctk.CTkEntry(self, height=44, placeholder_text="Search subject, term, date, time or draft reference")
         self.search.pack(fill="x", padx=20, pady=(0, 10))
         self.search.bind("<KeyRelease>", self.filter)
+        self.search.bind("<Down>", self.focus_rows)
+        self.search.bind("<Return>", self.focus_rows)
+        for action in ("<<Paste>>", "<<Cut>>"):
+            self.search.bind(action, lambda event: self.after_idle(self.filter))
         footer = ctk.CTkFrame(self, fg_color="transparent")
         footer.pack(side="bottom", fill="x", padx=20, pady=16)
-        self.save = ctk.CTkButton(footer, text="Save report", height=42, command=self.submit)
+        self.save = ctk.CTkButton(footer, text="Save report", height=44, command=self.submit)
         self.save.pack(side="right")
-        self.check = quiet(footer, "Check draft", self.verify, height=42, width=126)
+        self.check = quiet(footer, "Check draft", self.verify, height=44, width=126)
         self.check.pack(side="right", padx=(10, 0))
-        self.back = quiet(footer, "Cancel", self.cancel, height=42, width=100)
+        self.back = quiet(footer, "Cancel", self.cancel, height=44, width=100)
         self.back.pack(side="right", padx=10)
+        for button in (self.save, self.check, self.back):
+            keyboard_target(button)
         self.count = ctk.CTkLabel(footer, text="", text_color=MUTED)
         self.count.pack(side="left")
         self.result = ctk.CTkLabel(self, text="", text_color=MUTED, wraplength=620)
@@ -44,6 +50,8 @@ class DraftReview(ctk.CTkToplevel):
         widths = {"Subject / term": 180, "Date": 100, "Start": 84, "Last saved": 96, "Checks": 68, "Views": 62, "Draft": 94}
         self.table = ttk.Treeview(body, columns=list(widths), show="headings", selectmode="browse")
         scale = body._get_widget_scaling()
+        ttk.Style(self).configure("Draft.Treeview", rowheight=round(44*scale))
+        self.table.configure(style="Draft.Treeview")
         for name, width in widths.items():
             self.table.heading(name, text=name, anchor="w")
             self.table.column(name, width=round(width*scale), stretch=name=="Subject / term")
@@ -53,14 +61,33 @@ class DraftReview(ctk.CTkToplevel):
         self.table.pack(fill="both", expand=True)
         self.table.tag_configure("unavailable", foreground=RUST)
         self.table.bind("<<TreeviewSelect>>", self.choose)
+        self.last_query = None
         self.filter()
         self.grab_set()
-        self.search.focus_set()
+        self.bind("<Map>", self.focus_search, add="+")
+
+    def focus_search(self, event):
+        if event.widget is self:
+            self.after_idle(self.search.focus_set)
+
+    def focus_rows(self, event):
+        self.filter()
+        rows = self.table.get_children()
+        if not self.locked and rows:
+            iid = (self.table.selection() or rows)[0]
+            self.table.focus(iid)
+            self.table.selection_set(iid)
+            self.table.see(iid)
+            self.table.focus_set()
+        return "break"
 
     def filter(self, event=None):
         if self.locked:
             return
         words = self.search.get().casefold().split()
+        if words == self.last_query:
+            return
+        self.last_query = words
         self.table.delete(*self.table.get_children())
         for i, row in enumerate(self.records):
             title = " · ".join(filter(None, (row["subject"], row["term"])))
@@ -98,6 +125,7 @@ class DraftReview(ctk.CTkToplevel):
 
     def lock_selection(self):
         tab = self.dashboard.app.live_capture_tab
+        self.filter()
         row = self.choose()
         if not row or tab.busy or tab.lecture:
             return

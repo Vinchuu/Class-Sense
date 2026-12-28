@@ -100,6 +100,9 @@ with tempfile.TemporaryDirectory() as work:
     tab.subject_dropdown.invoke()
     app.update()
     picker = app.grab_current()
+    picker.query.set("Division B")
+    app.update()
+    assert picker.visible == ["1"] and picker.detail.cget("text") == names[1]
     picker.query.set("unknown")
     app.update()
     assert not picker.visible and picker.confirm.cget("state") == "disabled"

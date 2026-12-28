@@ -72,6 +72,17 @@ def check(app, root, worker):
     dialog.table.selection_set(dialog.table.get_children()[0])
     app.update()
     assert "Available until" in dialog.result.cget("text")
+    dialog.search.insert("end", " nosuchsubject")
+    with patch.object(dashboard, "recover") as recover:
+        dialog.submit()
+        assert not recover.called and not dialog.locked and not dialog.table.selection()
+    dialog.search.delete(0, "end")
+    dialog.search.insert(0, "#"+keys[0][:8])
+    dialog.search.focus_force()
+    app.update()
+    dialog.search.event_generate("<Down>")
+    app.update()
+    assert app.focus_get() == dialog.table and dialog.choose()["key"] == keys[0]
     with history.connect() as db:
         db.execute("UPDATE draft_views SET image=? WHERE draft=? AND checkpoint=1 AND camera=2",
                    (b"damaged", keys[0]))
@@ -132,10 +143,23 @@ def check(app, root, worker):
     search = next(w for w in widgets(pane) if isinstance(w, ctk.CTkEntry))
     mode = next(w for w in widgets(pane) if isinstance(w, ctk.CTkOptionMenu))
     first = next(w for w in widgets(pane) if hasattr(w, "update_lecture"))
+    search.insert(0, "nonexistent")
+    with patch.object(dashboard, "open_analysis") as open_analysis:
+        first.action()
+        assert not open_analysis.called
+    search.delete(0, "end")
     search.insert(0, "09:00 networks")
     mode.set("Not detected")
     mode.cget("command")("Not detected")
     app.update()
+    search.focus_force()
+    app.update()
+    search.event_generate("<Return>")
+    app.update()
+    assert app.grab_current() is None and app.focus_get() == first._canvas
+    first._canvas.event_generate("<Down>")
+    app.update()
+    assert app.focus_get() != first._canvas
     button("Older lectures").invoke()
     app.update()
     assert first.winfo_ismapped()

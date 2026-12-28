@@ -25,7 +25,7 @@ Use the numbered days below as a schedule. Work through these tasks in priority 
 
 ### 2. Teacher workflow and failure handling
 
-- [ ] Script two subject and division workflows. Count actions and time page transitions separately from simulated input delays.
+- [x] Script two subject and division workflows. Count actions and time page transitions separately from simulated input delays.
 - [ ] Check simulated scaling with long names, two divisions and disconnected cameras. Record clipped controls.
 - [ ] Disconnect a camera during a checkpoint, reconnect and end during processing. Compare expected versus saved checkpoints. Missing images must be distinguishable from an empty room. Recover two interrupted lectures with the same subject and verify their times.
 - [ ] Time a disputed case from search to the correct numbered image. Check missing and expired evidence, email failure, manual resend and the final ERP handoff. Confirm that the teacher can finish without network access. Record the exact files sent in a controlled test.
@@ -234,3 +234,20 @@ Reports rehearsal in scripts/check_reports.py uses 1,003 temporary exports, simi
 Retention rehearsal uses scripts/check_retention.py at 740 × 560 logical pixels with simulated app scales 1, 1.25 and 1.5. Tested database-only expiry, cancellation and a changed preview. Unit tests use temporary folders to check fixed cutoffs, file changes, locked file retries and preservation of recent evidence and historical attendance.
 
 Settings rehearsal at 990 × 590 logical pixels with simulated app scales 1, 1.25 and 1.5 covers long subject titles, invalid recipients below the visible area, unfinished subject entries, keyboard shortcuts and successful saves. The navigation rehearsal covers save, discard and cancel, including cancellation of an app close and keeping a stream address out of the confirmation.
+
+### Day 10 · Classroom workflow baseline
+
+Freeze the primary navigation, live controls, review layout and supported minimum window for the model evaluation phase. Keep fixing reproducible defects. No teacher, physical smartboard or real student participated.
+
+Compared commit `cf96196` with the Day 10 layout on one Windows desktop at 125% scaling. The same script alternated Database Systems A and Computer Networks B three times each. Both saved rosters contained 100 synthetic students with the same rolls. The first run includes initial page setup. All 12 scripted runs selected the intended roster and verified the student ID, face number and highlight in the saved photo.
+
+| Task | Day 9 runs in ms | Day 10 runs in ms | Median change |
+|---|---|---|---|
+| Start through first checkpoint | 519, 427, 453, 427, 411, 426 | 558, 422, 466, 501, 438, 401 | 427 to 452 ms |
+| Find evidence from Lectures | 657, 749, 727, 710, 722, 752 | 706, 656, 781, 648, 591, 612 | 724.5 to 652 ms |
+
+Starting took six scripted actions. Open a new lecture, open the chooser, enter the subject and division, confirm, preview and start. Finding evidence took four actions after focusing the lecture search. Enter a reference, click the matching card or press Enter, enter the roll and division in the roster and press Enter. The harness focuses the roster field directly. The stop and export between tasks is outside both timings. Simulated detections and generated frames replace camera and inference delays. Text entry is instantaneous. There are no simulated thinking delays. Results vary across runs and do not establish human performance against the 30 and 45 second targets.
+
+Most important fixes were rejecting stale lecture and draft selections, distinguishing single-letter divisions and centering a unique face candidate with surrounding context. A single-camera preview leaves the top row unobstructed. The active subject stays readable. No change to recognition or attendance rules.
+
+Run `python scripts/check_workflow.py --output previews/day10-repeat` with a new directory name for window screenshots and timings. The original local comparisons are in `previews/day10-final-before` and `previews/day10-final-after`. Screenshots stay out of version control.
