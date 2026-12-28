@@ -292,3 +292,15 @@ class AuditTests(TestCase):
             self.assertEqual(dict(db.execute("SELECT id,recorded FROM lectures")), stamps)
             self.assertEqual(db.execute("SELECT COUNT(*) FROM review_places").fetchone()[0], 3)
         self.assertEqual(utc_stamp(now), utc_stamp(now.astimezone()))
+
+    def test_camera_scheme_warnings_and_health(self):
+        from core.cameras import parse_sources, plaintext_streams, Camera
+        from threading import Lock
+        self.assertFalse(plaintext_streams(parse_sources("0\nhttps://example.invalid\nrtsps://example.invalid")))
+        for scheme in ("rtsp", "HTTP"):
+            self.assertTrue(plaintext_streams(parse_sources(scheme + "://example.invalid/live")))
+        with self.assertRaises(ValueError):
+            parse_sources("999999999999")
+        camera = Camera.__new__(Camera)
+        camera.fps, camera.retries, camera.lock = 0.0, 0, Lock()
+        self.assertEqual(camera.health()["fps"], 0.0)

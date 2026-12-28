@@ -1,6 +1,7 @@
 """Read-only checks. Return aggregated counts without exposing face data or names."""
 import json
 import cv2
+import pywintypes
 import numpy as np
 from core.protection import PREFIX, unprotect
 
@@ -20,9 +21,9 @@ def check_register(registry,history=None,legacy=()):
         bad_images = bad_vectors = 0
         for image, in db.execute("SELECT image FROM originals"):
             try:
-                if not image.startswith(PREFIX) or cv2.imdecode(np.frombuffer(unprotect(image),np.uint8),1) is None:
+                if not isinstance(image, bytes) or not image.startswith(PREFIX) or cv2.imdecode(np.frombuffer(unprotect(image),np.uint8),1) is None:
                     bad_images += 1
-            except Exception:
+            except (ValueError, TypeError, cv2.error, pywintypes.error):
                 bad_images += 1
         for blob, in db.execute("SELECT vector FROM originals UNION ALL SELECT vector FROM adaptations"):
             try:
@@ -31,7 +32,7 @@ def check_register(registry,history=None,legacy=()):
                 vector = np.frombuffer(unprotect(blob),np.float32)
                 if vector.shape!=(512,) or not np.isclose(np.linalg.norm(vector),1,atol=.001):
                     bad_vectors += 1
-            except Exception:
+            except (ValueError, TypeError, cv2.error, pywintypes.error):
                 bad_vectors += 1
         counts["Unreadable photos"] = bad_images
         counts["Invalid embeddings"] = bad_vectors

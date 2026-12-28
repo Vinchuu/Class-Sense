@@ -100,6 +100,20 @@ with tempfile.TemporaryDirectory() as work:
         app.show_dashboard()
         app.update()
         ask.assert_not_called()
+    app.show_settings()
+    app.update()
+    settings = app.settings_tab
+    settings.select_section("Lecture")
+    settings.sources.delete("1.0", "end")
+    settings.sources.insert("1.0", "rtsp://camera.invalid/fixture")
+    revision = app.settings_manager.revision
+    with patch("tabs.settings_tab.messagebox.askyesno", return_value=False) as warning:
+        assert not settings.save_settings(notify=False)
+        assert warning.called and "camera.invalid" not in str(warning.call_args)
+        assert app.settings_manager.revision == revision
+        warning.return_value = True
+        assert settings.save_settings(notify=False)
+        assert "camera.invalid" not in settings_manager.SETTINGS_FILE.read_text()
     assert not errors, errors
     app.close_window()
     print(f"Settings shortcuts, long subjects and validation passed at {scale:.0%}")

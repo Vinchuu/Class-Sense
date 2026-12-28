@@ -17,6 +17,8 @@ def parse_sources(text):
             continue
         if value.isdecimal():
             source = int(value)
+            if source > 2147483647:
+                raise ValueError("Camera index is too large.")
         elif urlsplit(value).scheme in ("rtsp", "rtsps", "http", "https") and urlsplit(value).hostname:
             source = value
         else:
@@ -27,6 +29,11 @@ def parse_sources(text):
     if not sources:
         raise ValueError("Configure at least one camera.")
     return sources
+
+
+def plaintext_streams(sources):
+    return any(isinstance(source, str) and urlsplit(source).scheme in ("http", "rtsp")
+               for source in sources)
 
 
 def parse_zones(text, count):
@@ -101,7 +108,7 @@ class Camera:
 
     def health(self):
         with self.lock:
-            return dict(retries=self.retries, fps=round(self.fps,1) if self.fps else None)
+            return dict(retries=self.retries, fps=round(self.fps,1) if self.fps is not None else None)
 
     def snapshot(self):
         with self.lock:

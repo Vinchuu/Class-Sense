@@ -1,12 +1,12 @@
 import logging
 import re
 from core.inputs import valid_email, filename_part
-from tkinter import Misc, messagebox, filedialog
+from tkinter import TclError, Misc, messagebox, filedialog
 from dataclasses import asdict
 from core.attendance import Policy, calibration_curve, best_cutoff
 import csv
 from core.capture_schedule import schedule_minutes, describe_schedule
-from core.cameras import parse_sources, parse_zones
+from core.cameras import parse_sources, parse_zones, plaintext_streams
 import customtkinter as ctk
 from ui import OptionMenu
 
@@ -358,7 +358,7 @@ class SettingsTab:
             try:
                 if entry.winfo_exists():
                     self.current_subjects[sub] = entry.get().strip()
-            except Exception:
+            except TclError:
                 pass
         
         for child in self.subject_list_frame.winfo_children():
@@ -422,7 +422,7 @@ class SettingsTab:
                 try:
                     if entry.winfo_exists():
                         self.current_subjects[sub] = entry.get().strip()
-                except Exception:
+                except TclError:
                     pass
             self.current_subjects.pop(target_sub, None)
             self.fac_entries.pop(target_sub, None)
@@ -500,7 +500,15 @@ class SettingsTab:
                     raise ValueError(f"Check the faculty email for {subject}.")
             values.update(faculty_emails=fac_map, subjects_configured=True,
                           sender_email=sender, sender_password=password)
+            if sources != self.original_sources and plaintext_streams(cameras):
+                if not messagebox.askyesno("Unencrypted camera stream",
+                        "HTTP and RTSP can expose video and credentials on the network. "
+                        "Prefer HTTPS or RTSPS. Save this source for use on a trusted network?",
+                        default="no", parent=self.app):
+                    self.select_section("Lecture")
+                    return False
             self.app.settings_manager.update(values)
+            self.original_sources = sources
             self.app.email_automation.sender_email = sender
             self.app.email_automation.sender_password = password
             config.TIMETABLE = fac_map
@@ -520,6 +528,6 @@ class SettingsTab:
                 self.body.update_idletasks()
                 field.focus_set()
         except Exception as e:
-            logger.error(f"Settings save error: {e}")
-            messagebox.showerror("Error", f"Could not save settings. {str(e)}")
+            logger.error("Settings save failed (%s)", type(e).__name__)
+            messagebox.showerror("Error", "Could not save settings. Check the Windows account and folder permissions.")
         return False

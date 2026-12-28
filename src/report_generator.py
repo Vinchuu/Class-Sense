@@ -25,13 +25,13 @@ logger = logging.getLogger(__name__)
 
 
 class ReportGenerator:
-    """Attendance report banane wali class"""
+    """Generate attendance documents and evidence links."""
     
     def __init__(self):
         pass
     
     def _format_student_name(self, student_id):
-        """Student ID ko dhang se format karte hai"""
+        """Format a legacy student identifier."""
         try:
             parts = student_id.split('_')
             if len(parts) >= 2:
@@ -257,16 +257,14 @@ class ReportGenerator:
 
     def generate_report(self, attendance, emotion_summary, subject, time_start, time_end, report_format='both', image_path=None):
         """
-        Report generate karne ka function
+        Export the legacy attendance format.
         """
         report_files = []
         
         try:
-            # Filename banate hai timestamp ke saath
             timestamp = datetime.now().strftime(REPORT_TIMESTAMP_FORMAT)
-            base_filename = f"{subject}_{timestamp}"
+            base_filename = f"{filename_part(subject)}_{timestamp}"
             
-            # TXT report chahiye kya?
             if report_format in ['txt', 'both']:
                 txt_file = self._generate_txt_report(
                     attendance, emotion_summary, subject,
@@ -275,7 +273,6 @@ class ReportGenerator:
                 if txt_file:
                     report_files.append(txt_file)
             
-            # DOCX report chahiye kya?
             if report_format in ['docx', 'both']:
                 docx_file = self._generate_docx_report(
                     attendance, emotion_summary, subject,
@@ -284,11 +281,11 @@ class ReportGenerator:
                 if docx_file:
                     report_files.append(docx_file)
             
-            logger.info(f"{len(report_files)} reports ban gayi")
+            logger.info(f"{len(report_files)} reports created")
             return report_files
             
         except Exception as e:
-            logger.error(f"Report banane me error aaya: {e}")
+            logger.error(f"Report generation failed: {e}")
             return []
     
     def _generate_txt_report(self, attendance, emotion_summary, subject, time_start, time_end, base_filename):
@@ -296,14 +293,12 @@ class ReportGenerator:
         try:
             filepath = os.path.join(REPORTS_DIR, f"{base_filename}.txt")
             
-            # Data prepare karte hai
             date_str = datetime.now().strftime("%Y-%m-%d")
             present = [name for name, status in attendance.items() if status == "Present"]
             absent = [name for name, status in attendance.items() if status == "Absent"]
             total = len(attendance)
             attendance_rate = (len(present) / total * 100) if total > 0 else 0
             
-            # Likhte hai file me
             with open(filepath, 'w', encoding='utf-8') as f:
                 f.write("=" * 70 + "\n")
                 f.write(f"ATTENDANCE REPORT\n")
@@ -331,7 +326,7 @@ class ReportGenerator:
                         formatted_name = self._format_student_name(name)
                         f.write(f"{i}. {formatted_name}\n")
                 else:
-                    f.write("Koi nahi aaya (No students present)\n")
+                    f.write("No students present\n")
                 
                 f.write("\n")
                 f.write("-" * 70 + "\n")
@@ -343,7 +338,7 @@ class ReportGenerator:
                         formatted_name = self._format_student_name(name)
                         f.write(f"{i}. {formatted_name}\n")
                 else:
-                    f.write("Sab present hai (No students absent)\n")
+                    f.write("No students absent\n")
                 
                 # Emotion summary
                 f.write("\n")
@@ -356,15 +351,15 @@ class ReportGenerator:
                         bar = "█" * int(percentage / 5)
                         f.write(f"{emotion:12} {percentage:5.1f}%  {bar}\n")
                 else:
-                    f.write("Data nahi hai (manual upload)\n")
+                    f.write("Unavailable for manual uploads\n")
                 
                 f.write("\n")
                 f.write("=" * 70 + "\n")
                 f.write(f"Generated on: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n")
-                f.write("Smart System by Om Bhamare\n")
+                f.write("ClassSense\n")
                 f.write("=" * 70 + "\n")
             
-            logger.info(f"TXT report ban gayi: {filepath}")
+            logger.info(f"TXT report saved")
             return filepath
             
         except Exception as e:
@@ -376,10 +371,8 @@ class ReportGenerator:
         try:
             filepath = os.path.join(REPORTS_DIR, f"{base_filename}.docx")
             
-            # Document create karte hai
             doc = Document()
             
-            # Font set karte hai
             style = doc.styles['Normal']
             font = style.font
             font.name = 'Calibri'
@@ -399,13 +392,12 @@ class ReportGenerator:
             metadata.add_run(f"Time: ").bold = True
             metadata.add_run(f"{time_start} – {time_end}")
             
-            # Class Photo agar hai toh
             if image_path and os.path.exists(image_path):
                 doc.add_heading('Class Capture', 1)
                 try:
                     doc.add_picture(image_path, width=Inches(6.0))
                 except Exception as e:
-                    logger.warning(f"Photo add nahi kar paye: {e}")
+                    logger.warning(f"Photo unavailable: {e}")
             
             # Summary
             doc.add_heading('Attendance Summary', 1)
@@ -454,18 +446,18 @@ class ReportGenerator:
                     p.add_run(f"{emotion}: ").bold = True
                     p.add_run(f"{percentage:.1f}%")
             else:
-                doc.add_paragraph("Data nahi hai (manual upload)")
+                doc.add_paragraph("Unavailable for manual uploads")
             
             # Footer
             doc.add_paragraph()
             footer = doc.add_paragraph()
             footer.add_run(f"Generated on: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n").italic = True
-            footer.add_run("Smart System by Om Bhamare").italic = True
+            footer.add_run("ClassSense").italic = True
             footer.alignment = WD_ALIGN_PARAGRAPH.CENTER
             
             # Save document
             doc.save(filepath)
-            logger.info(f"DOCX report ban gayi: {filepath}")
+            logger.info(f"DOCX report saved")
             return filepath
             
         except Exception as e:

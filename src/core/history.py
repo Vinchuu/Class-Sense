@@ -8,6 +8,8 @@ from hashlib import sha256
 from functools import partial
 from PIL import Image
 import sqlite3
+import pywintypes
+
 import json
 from dataclasses import asdict
 from core.attendance import Lecture, Policy, Capture, Detection
@@ -15,12 +17,15 @@ from core.protection import PREFIX, protect, unprotect
 from core.retention import EvidenceFile, PreviewChanged, expired_files, preview
 
 
+_RECORD_ERRORS = (ValueError, TypeError, AttributeError, KeyError, IndexError, OSError, OverflowError, pywintypes.error)
+
+
 def protected_json(value):
     return protect(json.dumps(value, allow_nan=False).encode("utf8"))
 
 
 def decode(blob):
-    if not blob.startswith(PREFIX):
+    if not isinstance(blob, bytes) or not blob.startswith(PREFIX):
         raise ValueError("Unprotected recovery record")
     return unprotect(blob)
 
@@ -172,12 +177,12 @@ class History:
                 data = json.loads(decode(header))
                 try:
                     last = json.loads(decode(details))[0]
-                except Exception:
+                except _RECORD_ERRORS:
                     last = "Check"
                 record.update(subject=data["subject"], term=data.get("term", ""),
                               day=data["day"], start=data["start"], last=last,
                               size=len(data["roster"]), readable=True)
-            except Exception:
+            except _RECORD_ERRORS:
                 # An unreadable draft must not block independent sessions.
                 record.update(subject="Unavailable", term="", day=created[:10],
                               start=created[11:19], last="—", size=None, readable=False)
@@ -205,7 +210,7 @@ class History:
                 data["roster"] = tuple(data["roster"])
                 data["policy"] = Policy(**data["policy"])
                 lecture = Lecture(**data, draft_id=key, recovered=True)
-            except Exception as exc:
+            except _RECORD_ERRORS as exc:
                 raise ValueError("Cannot read this draft under the current Windows account.") from exc
             digest = sha256(row[0])
             for point, camera, details, image in draft_rows(db, key, digest):
@@ -227,7 +232,7 @@ class History:
                                                         camera, point, extra[0] if extra else {}, reader))
                     if missing:
                         lecture.missing[point] = ", ".join(map(str, missing))
-                except Exception as exc:
+                except _RECORD_ERRORS as exc:
                     raise ValueError(f"Cannot read checkpoint {point}, camera {camera}. "
                                      "The draft was kept. Check the original Windows account or backup.") from exc
         if expected_views is not None and count != expected_views:
@@ -337,7 +342,7 @@ class History:
                 student, position = json.loads(decode(row[0]))
                 if isinstance(student, str) and isinstance(position, int) and position > 0:
                     return student, position
-            except Exception:
+            except _RECORD_ERRORS:
                 # A damaged or unreadable optional bookmark must not block analysis.
                 return None
         return None
@@ -403,7 +408,7 @@ class History:
             for position,point,camera,stamp,metrics,faces,expired in rows:
                 try:
                     details = json.loads(decode(faces)) if faces else None
-                except Exception:
+                except _RECORD_ERRORS:
                     details = None
                 result.append(dict(position=position, point=point, camera=camera, time=stamp,
                                    faces=details, **json.loads(metrics)))

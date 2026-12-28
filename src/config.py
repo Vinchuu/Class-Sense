@@ -45,10 +45,10 @@ IMAGE_QUALITY = 95  # Quality mast honi chahiye
 # FACE RECOGNITION
 # ====================================================================
 
-# Face detection model: 'hog' (fast hai) ya 'cnn' (bhaari hai)
+# Legacy compatibility settings. Live recognition uses SCRFD and ArcFace.
 FACE_DETECTION_MODEL = 'hog'
 
-# Face recognition tolerance (jitna kam, utna strict, default: 0.6)
+# Lower tolerance requires a closer match.
 FACE_RECOGNITION_TOLERANCE = 0.6
 
 # DeepFace Model: 'VGG-Face', 'Facenet', 'Facenet512', 'ArcFace'
@@ -253,7 +253,7 @@ def get_faculty_email(subject):
         saved = sm.get("faculty_emails")
         if saved and isinstance(saved, dict) and subject in saved and saved[subject]:
             return saved[subject]
-    except Exception:
+    except (RuntimeError, OSError, ValueError):
         pass
     return TIMETABLE.get(subject, DEFAULT_FACULTY_EMAIL)
 
@@ -265,7 +265,7 @@ def get_all_subjects():
         saved = sm.get("faculty_emails")
         if isinstance(saved, dict) and (saved or sm.get("subjects_configured")):
             return list(saved.keys())
-    except Exception:
+    except (RuntimeError, OSError, ValueError):
         pass
     return list(TIMETABLE.keys())
 
@@ -287,9 +287,9 @@ APP_DESCRIPTION = "Classroom attendance and faculty review"
 
 # Status messages
 STATUS_READY = "Ready"
-STATUS_PROCESSING = "Kaam chalu hai..."
-STATUS_COMPLETE = "Ho gaya"
-STATUS_ERROR = "Lagg gaye (Error)"
+STATUS_PROCESSING = "Processing..."
+STATUS_COMPLETE = "Complete"
+STATUS_ERROR = "Error"
 
 # ====================================================================
 # EXPORT ALL

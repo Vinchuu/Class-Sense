@@ -1,4 +1,5 @@
 import json
+import pywintypes
 from tempfile import NamedTemporaryFile
 import os
 import logging
@@ -20,7 +21,7 @@ DEFAULT_SETTINGS = {
 }
 
 class SettingsManager:
-    """Settings sambhalne wala class"""
+    """Persist local settings under the current Windows account."""
     
     def __init__(self):
         self.revision = 0
@@ -28,20 +29,22 @@ class SettingsManager:
         self.load_settings()
 
     def load_settings(self):
-        """JSON file se settings uthate hai"""
+        """Load and validate the stored settings."""
         if os.path.exists(SETTINGS_FILE):
             try:
                 with open(SETTINGS_FILE, 'r', encoding='utf-8-sig') as f:
                     data = json.load(f)
+                    if not isinstance(data, dict):
+                        raise ValueError("Expected a settings object.")
                     for key in ("sender_password", "sources"):
                         if key in data:
                             data[key] = decode_setting(data[key])
                     self.settings.update(data)
-            except Exception as e:
+            except (ValueError, TypeError, OSError, pywintypes.error) as e:
                 raise RuntimeError("Could not load settings. Use the original Windows account or restore settings.json.") from e
 
     def save_settings(self):
-        """Settings ko JSON me save karte hai"""
+        """Replace the file only after the write succeeds."""
         data = dict(self.settings)
         for key in ("sender_password", "sources"):
             if key in data:
@@ -55,11 +58,11 @@ class SettingsManager:
             temp.unlink(missing_ok=True)
 
     def get(self, key):
-        """Value nikalo"""
+        """Read a value or its default."""
         return self.settings.get(key, DEFAULT_SETTINGS.get(key))
 
     def set(self, key, value):
-        """Value set karo aur save bhi karo"""
+        """Save one setting."""
         self.update({key: value})
 
     def update(self, values):
