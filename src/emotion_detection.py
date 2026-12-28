@@ -7,7 +7,7 @@ import cv2
 import numpy as np
 import onnxruntime as ort
 from core.performance import session_options
-from insightface.utils.face_align import norm_crop
+from core.inference import norm_crop
 
 MODEL = Path(__file__).resolve().parents[1] / "models" / "expression" / "facial_expression_recognition_mobilefacenet_2022july.onnx"
 LABELS = ("Angry", "Disgust", "Fearful", "Happy", "Neutral", "Sad", "Surprised")

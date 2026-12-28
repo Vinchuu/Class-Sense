@@ -8,7 +8,20 @@ from core.performance import LIGHT, THREADS, session_options
 from insightface.app import FaceAnalysis
 from insightface.model_zoo.arcface_onnx import ArcFaceONNX
 from insightface.model_zoo.scrfd import SCRFD
-from insightface.utils.face_align import norm_crop
+from insightface.app.face_analysis import Face
+from insightface.utils.face_align import arcface_src
+from skimage.transform import SimilarityTransform
+
+
+def norm_crop(img, landmark):
+    """Align to the single 112px ArcFace template used by the bundled models."""
+    if np.shape(landmark) != (5, 2) or not np.isfinite(landmark).all():
+        raise ValueError("Expected five finite landmark pairs.")
+    transform = SimilarityTransform.from_estimate(landmark, arcface_src[0])
+    if not transform or not np.isfinite(transform.params).all():
+        raise ValueError("Cannot align these face landmarks.")
+    return cv2.warpAffine(img, transform.params[:2], (112, 112), borderValue=0.0)
+
 
 Region = namedtuple("Region", "bbox kps det_score")
 
@@ -27,6 +40,22 @@ class LocalAnalysis(FaceAnalysis):
         self.det_model = load(SCRFD, "det_10g.onnx")
         self.models = {"detection": self.det_model,
                        "recognition": load(ArcFaceONNX, "w600k_r50.onnx")}
+
+
+    def get(self, img, max_num=0):
+        """Use the same alignment in single-image trials and live capture."""
+        boxes, points = self.det_model.detect(img, threshold=self.det_thresh, max_num=max_num)
+        model = self.models["recognition"]
+        faces = []
+        for index, box in enumerate(boxes):
+            vector = model.get_feat(norm_crop(img, points[index])).flatten()
+            length = np.linalg.norm(vector)
+            if not np.isfinite(length) or length == 0:
+                raise ValueError("Invalid face embedding.")
+            faces.append(Face(bbox=box[:4], kps=points[index], det_score=box[4],
+                              embedding=vector, embedding_norm=length, normed_embedding=vector/length,
+                              gender=None, age=None))
+        return faces
 
 
 class Regions:
