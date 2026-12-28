@@ -33,11 +33,14 @@ def check(size):
             view = Capture(f"09:{point*10:02}",matches,image,1,point+1)
             history.checkpoint(lecture,[view],[])
         start = perf_counter()
-        recovered = History(directory).recover(lecture.draft_id)
+        recovered = History(directory).recover(lecture.draft_id, release_images=True)
+        assert all(view.image is None for view in recovered.captures)
         loaded = perf_counter()
         with patch("report_generator.REPORTS_DIR",directory):
             doc, text = ReportGenerator().lecture_report(recovered,"10:00")
         saved = perf_counter()
+        assert sum(view.image is not None for view in recovered.captures) == 2
+        assert all(view.image_bytes() == image for view in recovered.captures)
         assert not history.unfinished()
         assert len(history.month(lecture.day[:7])) == size
         document = Document(doc)

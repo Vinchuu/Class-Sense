@@ -26,7 +26,7 @@ class DashboardTab:
         tab.busy = True
 
         def export():
-            lecture = self.app.history.recover(key, verify_images=True, expected_views=expected_views)
+            lecture = self.app.history.recover(key, release_images=True, expected_views=expected_views)
             self.app.report_generator.lecture_report(lecture, lecture.captures[-1].time)
             return (lecture.subject, lecture.day, lecture.start, len(lecture.checkpoints()))
 

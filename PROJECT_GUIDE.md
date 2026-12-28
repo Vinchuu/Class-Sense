@@ -288,7 +288,7 @@ A quiet classroom can trigger this warning. Motion in the top or bottom tenth of
 
 The Word roster includes a **Photo / face** column. A link such as **2 / 3** opens photo 2 and points you to the number 3 drawn on that image. **Browse** starts at the first photo if there is no candidate. Use **Back to roster** from any photo page. The numbers also work as printed references. The plain text roster lists the same references.
 
-The faculty DOCX lists the full roster once and includes at most three photos. With more than three views, the app starts with the most distinct matched students, then favors photos that add different students. A third photo is included when it adds matches or review candidates. Each heading shows the number of distinct roster matches. Unknown faces cannot increase that count.
+The faculty DOCX lists the full roster once and includes at most three photos. With more than three views, the app starts with the most distinct matched students, then checks whether a different pair of additional photos would cover more students. Only the remaining two slots are optimized. The first overview stays fixed. A third photo is included when it adds matches or review candidates. Each heading shows the number of distinct roster matches. Unknown faces cannot increase that count.
 
 All checkpoints still contribute to attendance. **In app** indicates a candidate outside the selected photos. The Timeline can retrieve omitted views from protected local storage for the same 15-day period. Keep the original report available for the included photos. Existing reports keep their original photo order.
 
@@ -585,3 +585,15 @@ disabled. If it is present but cannot load, the experiment stops to avoid an uni
 Each new conditions.json includes the Python and ONNX Runtime versions, inference thread count
 and Light mode setting. Matching weight files alone cannot establish equivalent hardware,
 runtime performance or classroom accuracy.
+
+### Recovering multi-camera lectures
+
+Review drafts verifies every saved image before export. Recovery reads images one at a time and
+reloads selected photos for the report. Other protected photos move directly into local history.
+If a saved checkpoint changes during recovery, the app cancels the export and keeps the draft.
+Reopen the dashboard to review the latest saved version. Expired drafts cannot be exported.
+Copies already exported or emailed follow their own retention process.
+
+Run `python scripts/check_recovery.py` for an offline rehearsal using rosters of 90, 100, 150
+and 200 students. It checks that every image is still readable after saving and verifies names,
+attendance proposals and report photos. It uses a temporary register and sends no mail.

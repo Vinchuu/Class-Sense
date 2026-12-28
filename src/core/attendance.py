@@ -155,6 +155,7 @@ class Lecture:
     paired_timing: bool = False
     roster_check: bool = False
     photo_consensus: bool = False
+    draft_digest: bytes | None = field(default=None, repr=False, compare=False)
 
     def checkpoints(self):
         groups = {}

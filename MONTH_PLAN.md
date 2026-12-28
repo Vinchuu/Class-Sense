@@ -284,3 +284,16 @@ Record model file checksums before loading and compare them again before publish
 model verification compares the local installation against a saved run. Tests cover missing,
 empty, unreadable model formats, replacements of equal size and changes to optional stability
 weights. Record Python, ONNX Runtime, thread count and Light mode for timing comparisons.
+
+### Day 11 revisit · Compact reports and draft recovery from Days 2–3
+
+Kept the first overview and checked complementary pairs for the remaining two DOCX slots.
+A constructed 12-student example now covers 12 instead of 11 in three photos with the same
+attendance decisions. Recovery checks expiry again before saving and compares protected draft
+contents to catch changes even when the count of views stays the same.
+
+On a synthetic 200-student draft with 18 camera views across six checkpoints, verified recovery
+using the original in-memory path versus the dashboard path took median 1.082 and 1.135 seconds
+respectively over three alternating runs per path. Traced Python peak allocations fell from
+13.049 to 3.659 MiB. Each view used the same 615,732-byte 720p test JPEG. These measurements
+cover recovery with image validation only, excluding export, process memory and real cameras.

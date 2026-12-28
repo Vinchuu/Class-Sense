@@ -4,6 +4,7 @@ from contextlib import closing, contextmanager
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from io import BytesIO
+from hashlib import sha256
 from functools import partial
 from PIL import Image
 import sqlite3
@@ -22,6 +23,17 @@ def decode(blob):
     if not blob.startswith(PREFIX):
         raise ValueError("Unprotected recovery record")
     return unprotect(blob)
+
+
+def draft_rows(db, key, digest):
+    """Fingerprint the protected rows as they stream, without retaining the photos."""
+    for point, camera, details, image in db.execute(
+            """SELECT checkpoint,camera,details,image FROM draft_views WHERE draft=?
+               ORDER BY checkpoint,camera""", (key,)):
+        digest.update(f"{point},{camera},{len(details)},{len(image)}:".encode())
+        digest.update(details)
+        digest.update(image)
+        yield point, camera, details, image
 
 
 class History:
@@ -76,10 +88,12 @@ class History:
 
     def draft_photo(self, draft, point, camera):
         with self.connect() as db:
-            row = db.execute("SELECT image FROM draft_views WHERE draft=? AND checkpoint=? AND camera=?",
-                             (draft, point, camera)).fetchone()
+            cutoff = (datetime.now() - timedelta(days=15)).isoformat()
+            row = db.execute("""SELECT image FROM draft_views JOIN drafts ON id=draft
+                                WHERE draft=? AND checkpoint=? AND camera=? AND created>=?""",
+                             (draft, point, camera, cutoff)).fetchone()
         if not row:
-            raise ValueError("Saved checkpoint photo missing.")
+            raise ValueError("Saved checkpoint photo missing or expired.")
         return decode(row[0])
 
     def checkpoint(self, lecture, captures, missing, *, release_images=False):
@@ -149,14 +163,15 @@ class History:
             summaries.append(record)
         return summaries
 
-    def recover(self, key, *, verify_images=False, expected_views=None):
-        return self._read_draft(key, expected_views, verify_images, check_only=False)
+    def recover(self, key, *, verify_images=False, expected_views=None, release_images=False):
+        return self._read_draft(key, expected_views, verify_images or release_images,
+                                check_only=False, release_images=release_images)
 
     def check_draft(self, key, expected_views):
         """Check one view at a time without retaining its image or publishing a report."""
         return self._read_draft(key, expected_views, verify_images=True, check_only=True)
 
-    def _read_draft(self, key, expected_views, verify_images, check_only):
+    def _read_draft(self, key, expected_views, verify_images, check_only, release_images=False):
         points = set()
         count = 0
         with self.connect() as db:
@@ -171,9 +186,8 @@ class History:
                 lecture = Lecture(**data, draft_id=key, recovered=True)
             except Exception as exc:
                 raise ValueError("Cannot read this draft under the current Windows account.") from exc
-            for point, camera, details, image in db.execute(
-                    """SELECT checkpoint,camera,details,image FROM draft_views WHERE draft=?
-                       ORDER BY checkpoint,camera""", (key,)):
+            digest = sha256(row[0])
+            for point, camera, details, image in draft_rows(db, key, digest):
                 try:
                     timestamp, faces, missing, *extra = json.loads(decode(details))
                     detections = [Detection(tuple(f[0]), *f[1:4], spoof=f[4] if len(f)>4 else None,
@@ -187,8 +201,9 @@ class History:
                     count += 1
                     points.add(point)
                     if not check_only:
-                        lecture.captures.append(Capture(timestamp, detections, raw, camera, point,
-                                                        extra[0] if extra else {}))
+                        reader = partial(self.draft_photo, key, point, camera) if release_images else None
+                        lecture.captures.append(Capture(timestamp, detections, None if reader else raw,
+                                                        camera, point, extra[0] if extra else {}, reader))
                     if missing:
                         lecture.missing[point] = ", ".join(map(str, missing))
                 except Exception as exc:
@@ -200,21 +215,26 @@ class History:
             raise ValueError("No saved checkpoints found.")
         if check_only:
             return count, len(lecture.missing), max(points) - len(points)
+        lecture.draft_digest = digest.digest()
         return lecture
 
     def save(self, key, lecture, end, now, report_photos=None):
         results, counts = lecture.assess()
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
+            draft = db.execute("SELECT created,header FROM drafts WHERE id=?", (lecture.draft_id,)).fetchone()
+            if draft and draft[0] < (datetime.now() - timedelta(days=15)).isoformat():
+                raise ValueError("This lecture draft expired. Reopen the dashboard.")
             if lecture.recovered:
-                count = db.execute("SELECT COUNT(*) FROM draft_views WHERE draft=?",
-                                   (lecture.draft_id,)).fetchone()[0]
-                if count != len(lecture.captures):
+                if not draft:
                     raise ValueError("Saved checkpoints changed. Reopen the dashboard.")
-            created = db.execute("SELECT created FROM drafts WHERE id=?", (lecture.draft_id,)).fetchone()
+                digest = sha256(draft[1])
+                count = sum(1 for _ in draft_rows(db, lecture.draft_id, digest))
+                if count != len(lecture.captures) or digest.digest() != lecture.draft_digest:
+                    raise ValueError("Saved checkpoints changed. Reopen the dashboard.")
             db.execute("INSERT INTO lectures VALUES(?,?,?,?,?,?,?)",
                        (key, lecture.day, lecture.subject, lecture.start, end,
-                        len(lecture.checkpoints()), created[0] if created else now.isoformat()))
+                        len(lecture.checkpoints()), draft[0] if draft else now.isoformat()))
             if lecture.term:
                 db.execute("INSERT INTO lecture_terms VALUES(?,?)",(key,lecture.term))
             db.executemany("INSERT INTO observations VALUES(?,?,?,?,?)",

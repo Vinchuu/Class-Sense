@@ -1,8 +1,11 @@
 """Compact exports keep full decisions and preserve camera view identity."""
 from datetime import datetime, timedelta
 from io import BytesIO
+from itertools import combinations
+from random import Random
 from pathlib import Path
 import sys
+import sqlite3
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -33,6 +36,104 @@ class CompactReportTests(unittest.TestCase):
         self.assertEqual(select_photos(self.lecture), [2, 4, 5])
         self.lecture.captures[4].detections = []
         self.assertEqual(select_photos(self.lecture), [2, 4])
+
+    def test_complementary_views_cover_every_student_in_three_photos(self):
+        self.lecture.roster = tuple("ABCDEFGHIJKL")
+        self.lecture.captures = self.lecture.captures[:4]
+        for view, names in zip(self.lecture.captures, ("ABCDEF", "GHIJ", "GHK", "IJL")):
+            view.detections = [Detection((1, 2, 4, 8), k, .8, "strong") for k in names]
+        before = self.lecture.assess()
+        self.assertEqual(select_photos(self.lecture), [1, 3, 4])
+        with TemporaryDirectory() as folder:
+            directory = Path(folder) / "reports"
+            history = History(directory)
+            history.checkpoint(self.lecture, self.lecture.captures, [])
+            recovered = history.recover(self.lecture.draft_id, release_images=True)
+            self.assertTrue(all(view.image is None for view in recovered.captures))
+            with patch("report_generator.REPORTS_DIR", directory):
+                path, _ = ReportGenerator().lecture_report(recovered, "10:00")
+            doc = Document(path)
+            self.assertEqual(len(doc.inline_shapes), 3)
+            self.assertEqual(len(doc.tables[0].rows), 13)
+            self.assertTrue(all(row.cells[3].text != "In app" for row in doc.tables[0].rows[1:]))
+            self.assertEqual([v["report_photo"] for v in history.views(Path(path).stem)],
+                             [1, None, 2, 3])
+            self.assertEqual(recovered.assess(), before)
+            self.assertEqual([v.image_bytes() for v in recovered.captures],
+                             [v.image for v in self.lecture.captures])
+
+    def test_best_match_and_review_coverage_for_fixed_overview(self):
+        rng = Random(11)
+        for _ in range(100):
+            for view in self.lecture.captures:
+                view.detections = [Detection((), key, .7, rng.choice(("strong", "review")))
+                                   for key in self.lecture.roster if rng.random() < .45]
+            def coverage(indices):
+                faces = [f for i in indices for f in self.lecture.captures[i].detections]
+                return (len({f.student for f in faces if f.decision == "strong"}),
+                        len({f.student for f in faces}))
+            selected = [i-1 for i in select_photos(self.lecture)]
+            others = set(range(len(self.lecture.captures))) - {selected[0]}
+            expected = max(coverage((selected[0], a, b)) for a, b in combinations(others, 2))
+            self.assertEqual(coverage(selected), expected)
+            self.assertEqual(len(set(selected)), len(selected))
+            self.assertIn(len(selected), (2, 3))
+
+    def test_failed_local_photo_transfer_can_retry_without_losing_evidence(self):
+        with TemporaryDirectory() as folder:
+            directory = Path(folder) / "reports"
+            history = History(directory)
+            history.checkpoint(self.lecture, self.lecture.captures, [])
+            recovered = history.recover(self.lecture.draft_id, release_images=True)
+            expected = [v.image for v in self.lecture.captures]
+            with history.connect() as db:
+                db.execute("""CREATE TRIGGER failed BEFORE INSERT ON local_photos
+                              BEGIN SELECT RAISE(ABORT, 'write failed'); END""")
+            with patch("report_generator.REPORTS_DIR", directory):
+                with self.assertRaises(sqlite3.IntegrityError):
+                    ReportGenerator().lecture_report(recovered, "10:00")
+                self.assertEqual(history.unfinished_count(), 1)
+                self.assertFalse(history.sessions())
+                self.assertEqual([v.image_bytes() for v in recovered.captures], expected)
+                with history.connect() as db:
+                    db.execute("DROP TRIGGER failed")
+                ReportGenerator().lecture_report(recovered, "10:00")
+            self.assertEqual(history.unfinished_count(), 0)
+            self.assertEqual(len(history.sessions()), 1)
+            self.assertEqual(len(list(directory.glob("*.docx"))), 1)
+            self.assertEqual([v.image_bytes() for v in recovered.captures], expected)
+
+    def test_changed_draft_with_same_count_rolls_back_export(self):
+        with TemporaryDirectory() as folder:
+            directory = Path(folder) / "reports"
+            history = History(directory)
+            history.checkpoint(self.lecture, self.lecture.captures, [])
+            recovered = history.recover(self.lecture.draft_id, release_images=True)
+            with history.connect() as db:
+                db.execute("UPDATE draft_views SET image=(SELECT image FROM draft_views "
+                           "WHERE checkpoint=2) WHERE checkpoint=1")
+            with patch("report_generator.REPORTS_DIR", directory), self.assertRaisesRegex(
+                    ValueError, "checkpoints changed"):
+                ReportGenerator().lecture_report(recovered, "10:00")
+            self.assertEqual(history.unfinished_count(), 1)
+            self.assertFalse(history.sessions())
+            self.assertFalse([p for p in directory.rglob("*") if p.is_file()])
+
+    def test_expiry_after_opening_blocks_photo_and_export(self):
+        with TemporaryDirectory() as folder:
+            directory = Path(folder) / "reports"
+            history = History(directory)
+            history.checkpoint(self.lecture, self.lecture.captures, [], release_images=True)
+            recovered = history.recover(self.lecture.draft_id)
+            with history.connect() as db:
+                db.execute("UPDATE drafts SET created='2000-01-01'")
+            with self.assertRaises(ValueError):
+                self.lecture.captures[0].image_bytes()
+            with patch("report_generator.REPORTS_DIR", directory), self.assertRaisesRegex(
+                    ValueError, "expired"):
+                ReportGenerator().lecture_report(recovered, "10:00")
+            self.assertFalse(history.sessions())
+            self.assertFalse([p for p in directory.rglob("*") if p.is_file()])
 
     def test_photo_quality_breaks_ties_without_losing_coverage(self):
         duplicate = self.lecture.captures[5]

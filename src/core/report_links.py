@@ -1,4 +1,6 @@
 """Internal Word bookmarks and one representative photo per roster entry."""
+from itertools import combinations
+
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import RGBColor
@@ -30,6 +32,7 @@ def select_photos(lecture):
         matches = matched_students(view, roster)
         candidates = {face.student for face in view.detections if face.student in roster}
         pool[pos] = (matches, candidates, len(view.detections), photo_quality(view))
+    available = pool.copy()
     selected, covered, seen = [], set(), set()
     while pool and len(selected) < 3:
         def rank(pos):
@@ -43,6 +46,33 @@ def select_photos(lecture):
         selected.append(position)
         covered.update(matches)
         seen.update(candidates)
+    if len(selected) < 3 or all(m <= covered and c <= seen for m, c, _, _ in pool.values()):
+        return selected
+
+    # Keep the strongest overview. Two complementary photos can cover more
+    # people together than choosing the next largest group twice.
+    first = selected[0]
+    primary, visible = available[first][:2]
+    bits = {student: 1 << i for i, student in enumerate(lecture.roster)}
+    options = {}
+    for pos, (matches, candidates, faces, quality) in available.items():
+        new_matches = matches - primary
+        new_candidates = candidates - visible
+        if not (new_matches or new_candidates):
+            continue
+        masks = (sum(bits[k] for k in new_matches), sum(bits[k] for k in new_candidates))
+        priority = (len(new_matches), len(new_candidates), len(matches), quality, faces, -pos)
+        if masks not in options or priority > options[masks][0]:
+            options[masks] = (priority, pos)
+    best = (len(covered - primary), len(seen - visible))
+    for left, right in combinations(options, 2):
+        score = ((left[0] | right[0]).bit_count(), (left[1] | right[1]).bit_count())
+        if score > best:
+            best = score
+            pair = sorted((options[left], options[right]), reverse=True)
+            selected = [first, pair[0][1], pair[1][1]]
+            if best[0] + len(primary) == len(roster):
+                break
     return selected
 
 
