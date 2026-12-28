@@ -211,6 +211,9 @@ if __name__=="__main__":
             dest = Path(folder)
             shutil.copytree(Path(__file__).resolve().parents[1]/"src",dest/"src",
                             ignore=shutil.ignore_patterns("__pycache__","*.pyc"))
+            (dest/"assets").mkdir()
+            shutil.copyfile(Path(__file__).resolve().parents[1]/"assets/ClassSense.ico",
+                            dest/"assets/ClassSense.ico")
             shutil.copyfile(__file__,dest/"practice.py")
             if "--day-two" in sys.argv:
                 shutil.copyfile(Path(__file__).with_name("practice_camera.py"),dest/"practice_camera.py")

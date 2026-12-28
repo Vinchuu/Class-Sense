@@ -1,5 +1,7 @@
 """Build an offline Windows x64 installer from the validated local runtime."""
 from pathlib import Path
+import argparse
+import re
 import hashlib
 import os
 import shutil
@@ -29,12 +31,6 @@ def add(zipper, path, dest):
     for f in files:
         if not f.is_file() or f.is_symlink() or f.suffix.lower() in {".pyc",".pyo",".whl"}:
             continue
-        # Standalone utilities have separate dependencies and are never launched by ClassSense.
-        if f.parent == ROOT / "src" and f.name in {
-            "create_demo_data.py", "data_cleanup.py", "image_capture.py",
-            "realtime_emotion_monitor.py", "custom_dialogs.py",
-        }:
-            continue
         sub = f.relative_to(path)
         if any(x in sub.parts for x in ("__pycache__","tests","test","idlelib","ensurepip","site-packages")):
             continue
@@ -60,17 +56,44 @@ def runtime(target):
                     add(z, path, dest/path.name)
 
 
+def check_payload(names):
+    for name in names:
+        parts = name.replace("\\", "/").lower().split("/")
+        if (".." in parts or parts[0] in ("", "data", "docs", "experiments", "previews")
+                or parts[-1].endswith((".sqlite", ".sqlite-wal", ".sqlite-shm", ".pkl", ".csreg",
+                                        ".vectors", ".db", "settings.json", "lecture_rosters.json"))):
+            raise RuntimeError(f"Private or unexpected file in installer payload: {name}")
+
+
+def sign_release(exe, thumbprint, timestamp):
+    if not re.fullmatch("[0-9a-fA-F]{40}", thumbprint or ""):
+        raise ValueError("Provide the publisher certificate thumbprint in CLASSSENSE_SIGN_CERT.")
+    if not timestamp or not timestamp.startswith("https://"):
+        raise ValueError("Provide an HTTPS timestamp service in CLASSSENSE_TIMESTAMP_URL.")
+    tool = shutil.which("signtool.exe")
+    if not tool:
+        raise RuntimeError("Run from a Windows SDK developer shell with SignTool available.")
+    subprocess.run([tool, "sign", "/sha1", thumbprint, "/fd", "SHA256",
+                    "/tr", timestamp, "/td", "SHA256", str(exe)], check=True)
+    subprocess.run([tool, "verify", "/pa", "/all", "/tw", str(exe)], check=True)
+
+
 def build():
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--runtime", action="store_true")
+    mode.add_argument("--release", action="store_true", help="Require a verified publisher signature")
+    args = parser.parse_args()
     if sys.platform != "win32" or sys.version_info[:2] != (3,14) or sys.prefix == sys.base_prefix:
         raise RuntimeError("Build with the development Python 3.14 venv on Windows.")
     BUILD.mkdir(exist_ok=True)
     OUT.mkdir(exist_ok=True)
     cache = BUILD/"runtime.zip"
-    if "--runtime" in sys.argv or not cache.exists():
+    if args.runtime or not cache.exists():
         runtime(BUILD/"runtime.partial")
         (BUILD/"runtime.partial").replace(cache)
     print("Runtime ready",cache.stat().st_size,flush=True)
-    if "--runtime" in sys.argv:
+    if args.runtime:
         return
     payload = BUILD/"ClassSense.zip"
     shutil.copyfile(cache,payload)
@@ -85,18 +108,19 @@ def build():
             if not (ROOT/name).exists():
                 raise FileNotFoundError(name)
             add(z, ROOT/name, Path(name))
-        for name in z.namelist():
-            lower = name.lower()
-            if lower.startswith("data/") or lower.endswith((".sqlite", ".pkl", ".csreg", ".vectors", "settings.json")):
-                raise RuntimeError(f"Private file in installer payload: {name}")
+        check_payload(z.namelist())
     csc = Path(os.environ["WINDIR"])/"Microsoft.NET/Framework64/v4.0.30319/csc.exe"
-    exe = OUT/"ClassSense-Setup.exe"
+    staged = BUILD/"ClassSense-Setup.exe"
+    exe = OUT/("ClassSense-Release.exe" if args.release else "ClassSense-Setup.exe")
     subprocess.run([str(csc),"/nologo","/target:winexe","/win32icon:"+str(ROOT/"assets/ClassSense.ico"),"/platform:x64","/r:System.Windows.Forms.dll",
                     "/r:System.IO.Compression.dll","/r:System.IO.Compression.FileSystem.dll",
-                    "/resource:ClassSense.zip,payload","/out:"+str(exe),str(ROOT/"scripts/Setup.cs")],cwd=BUILD,check=True)
+                    "/resource:ClassSense.zip,payload","/out:"+str(staged),str(ROOT/"scripts/Setup.cs")],cwd=BUILD,check=True)
+    if args.release:
+        sign_release(staged, os.getenv("CLASSSENSE_SIGN_CERT"), os.getenv("CLASSSENSE_TIMESTAMP_URL"))
+    staged.replace(exe)
     with exe.open("rb") as f:
         digest = hashlib.file_digest(f,"sha256").hexdigest()
-    (OUT/"ClassSense-Setup.sha256").write_text(digest+"  "+exe.name+"\n")
+    exe.with_suffix(".sha256").write_text(digest+"  "+exe.name+"\n")
     print(exe,exe.stat().st_size,digest)
 
 

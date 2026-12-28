@@ -192,6 +192,9 @@ if __name__ == "__main__":
             root = Path(work)
             shutil.copytree(Path(__file__).resolve().parents[1]/"src",root/"src",
                             ignore=shutil.ignore_patterns("__pycache__","*.pyc"))
+            (root/"assets").mkdir()
+            shutil.copyfile(Path(__file__).resolve().parents[1]/"assets/ClassSense.ico",
+                            root/"assets/ClassSense.ico")
             shutil.copyfile(__file__, root/"run.py")
             subprocess.run([sys.executable,"-E","-s","-B","-X","utf8","run.py","--child",
                             str(args.output.resolve()) if args.output else "",str(args.rounds)],cwd=root,check=True)

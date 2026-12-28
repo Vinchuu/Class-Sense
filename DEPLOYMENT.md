@@ -90,3 +90,32 @@ network without transport encryption. Use approved camera networks and check the
 | Word report is missing a photo | Check the original DOCX and the lecture date. See [evidence storage](PROJECT_GUIDE.md#evidence-and-retention). |
 
 The packaged checks use synthetic records and local sample images. A successful run leaves physical camera placement, touch behaviour on the target board and actual mail delivery untested.
+
+## Publisher builds
+
+The default build creates an unsigned local installer for classroom rehearsals. For
+distribution, use a Windows SDK shell with SignTool and a trusted code-signing
+certificate in the current user's personal store. Set `CLASSSENSE_SIGN_CERT` to the
+certificate thumbprint and `CLASSSENSE_TIMESTAMP_URL` to the publisher's HTTPS
+timestamp endpoint. No private key belongs in this repository.
+
+```powershell
+.\venv\Scripts\python.exe scripts/package_windows.py --release
+Get-AuthenticodeSignature .\dist\ClassSense-Release.exe
+```
+
+The release build signs the staged installer with SHA-256, checks the timestamp
+and verifies the signature before replacing the previous release. A failed build
+leaves the old release intact. Check the command exit status before distributing it.
+
+## Camera and retention settings
+
+Use HTTPS or RTSPS where supported. Saving a changed HTTP or RTSP source asks for
+confirmation because the local Windows encryption does not protect network traffic.
+An existing feed remains available. Keep older CCTV hardware on a trusted network.
+
+New lecture and draft retention timestamps use UTC. The 15-day period starts with
+the first saved checkpoint when one exists. The dashboard and cleanup preview show
+local time. Older timestamps without an offset use the Windows local time zone.
+If historical files came from a different time zone, review the cleanup preview
+on the original PC before migration. Invalid timestamps require manual inspection.

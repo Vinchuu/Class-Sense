@@ -110,7 +110,12 @@ def set_windows_icon(root):
     if sys.platform != "win32":
         return
     path = str(Path(__file__).resolve().parents[1] / "assets" / "ClassSense.ico")
-    root.wm_iconbitmap(default=path)
+    from tkinter import TclError
+    try:
+        root.wm_iconbitmap(default=path)
+    except TclError:
+        # A missing cosmetic resource must not prevent register recovery.
+        return
 
     def set_child(event):
         if isinstance(event.widget, ctk.CTkToplevel):
