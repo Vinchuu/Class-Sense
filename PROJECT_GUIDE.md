@@ -493,3 +493,38 @@ On Lectures, Ctrl+F focuses search. Combine subject, time or a reference such as
 In the roster, enter `=077 @B` and press Enter. The timeline centers a single candidate and shows nearby seats. **Fit** restores the full image. **Locate** centers the candidate again. Multiple candidates stay in context. A highlighted box helps locate evidence and does not confirm attendance.
 
 In interrupted lectures, search by subject, start time or draft reference. Down or Enter selects a row for review. Check the times and camera count before choosing **Check draft** or **Save report**. Recovery creates a local report without sending email.
+
+## Day 11 · Fixture manifest and deletion checklist
+
+Run `Run Experiments.cmd --check` on Windows. Each successful run writes a snapshot of the
+experiment inputs to `experiments/trial-*/conditions.json`. The runner verifies the bundled
+image checksum before inference. If it differs, check the installed scikit-image package and
+review the source before changing the pinned value. Never substitute a student image.
+
+| Source | Intended use | Expected data |
+|---|---|---|
+| Generated NumPy vectors, seeds 401–412 | Main comparison | 12 rosters × 12 comparisons |
+| Generated vectors, seeds 901–924 | Returning visitor | 24 rosters × 9 comparisons |
+| Generated vectors, seeds 1801–1840 | Distinct visitors | 40 rosters × 4 comparisons |
+| Generated vectors, seeds 2101–2140 | Permanent photo support | 40 rosters × 4 comparisons |
+| Bundled scikit-image data/astronaut.png | Image sensitivity only | One 512 × 512 source, 11 conditions × 3 modes |
+
+In every synthetic roster S000–S079 are present and S080–S099 are absent. Visitors are outside
+the roster. Each scenario reuses the same seed across paired conditions. Count each roster once
+per condition. The runner checks each trial for 80 present and 20 absent outcomes before writing
+a report. The image reference and transformed probes share a source. Exclude them from independent
+accuracy estimates and calibration. No classroom register, camera or teacher labels are required.
+
+### After each experiment
+
+- [ ] Check the run folder for the HTML report, conditions JSON and nine CSVs. The runner keeps
+  synthetic vectors and image derivatives in memory and uses a temporary gallery removed on normal exit.
+  It leaves the original package fixture and installed models in place.
+- [ ] Keep only the aggregate runs needed to reproduce the submitted results. After assessment,
+  delete unneeded trial folders and any separately exported copies. Verify the selected folders are gone.
+  Custom output directories and backups need separate checks.
+- [ ] For any separately conducted teacher evaluation, keep labeled CSVs private. Check for
+  duplicate identifiers and conflicting columns before scoring. Delete working copies when review ends.
+- [ ] The 15-day lecture cleanup is separate. Preview expired entries in the app before confirming
+  removal. Check exported reports, email attachments and backups separately. For a disposable
+  rehearsal run `python scripts/check_retention.py` from the development checkout.

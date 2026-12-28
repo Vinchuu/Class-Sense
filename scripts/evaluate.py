@@ -11,7 +11,7 @@ COLUMNS = ["session", "student", "proposed", "observations", "actual"]
 
 
 def export(directory, destination, key):
-    database = Path(directory) / "lectures.sqlite"
+    database = Path(directory).resolve() / "lectures.sqlite"
     if not database.is_file():
         raise ValueError("Complete a lecture before exporting.")
     with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True)) as db:
@@ -39,8 +39,13 @@ def evaluate(path):
         reader = csv.DictReader(file)
         if not set(COLUMNS).issubset(reader.fieldnames or ()):
             raise ValueError("Expected CSV columns " + ", ".join(COLUMNS))
-        for index, row in enumerate(reader, 2):
-            identity = (row["session"], row["student"])
+        if len(reader.fieldnames) != len(set(reader.fieldnames)):
+            raise ValueError("Duplicate CSV column names. Keep one copy of each column.")
+        for row in reader:
+            index = reader.line_num
+            if None in row or any(row[key] is None for key in COLUMNS):
+                raise ValueError(f"Unexpected number of CSV fields on line {index}.")
+            identity = (row["session"].strip(), row["student"].strip())
             if not all(identity) or identity in seen:
                 raise ValueError(f"Missing or duplicate student/session on line {index}.")
             seen.add(identity)
@@ -89,7 +94,7 @@ def main():
             print(f"Exported {total} rows. Fill actual with Present or Absent for each row.")
         else:
             display(evaluate(args.score))
-    except (ValueError, OSError, sqlite3.Error) as exc:
+    except (ValueError, OSError, sqlite3.Error, csv.Error) as exc:
         parser.error(str(exc))
 
 

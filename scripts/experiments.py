@@ -1,4 +1,4 @@
-"""Offline ClassSense experiment runner. Output contains only aggregate counts."""
+"""Offline ClassSense experiment runner. Outputs aggregate attendance and single-source image measurements."""
 import argparse
 from collections import Counter
 import csv
@@ -19,6 +19,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 import config
 from core.attendance import Policy
+from core.quality import WEIGHTS
+from core.experiment_manifest import manifest, load_fixture, check_results
 from core.experiments import metrics, run_trial, stress_images, distinct_visitors
 from face_recognition_module import FaceRecognitionModule
 
@@ -143,7 +145,9 @@ per roster with a visitor reference. All rows use paired checkpoints and roster-
 An undefined rate is shown as N/A.</p><article><h2>Image stress test</h2>
 <p>SCRFD and ArcFace on the bundled scikit-image astronaut photograph and ten transformations.
 Masked retry checks a borderline candidate with the bottom 40% of the aligned face hidden in two orientations. Balanced adds one fixed crop (15% from the left, 0% from the top, 65% wide and high). The reference and probes share the same source. This tests sensitivity only. Scores are cosine similarities.
-A dash means no named candidate. Timings are single observations.</p>
+A dash means no named candidate. If Detected is positive and Embedded is zero, a face was found
+but no usable embedding reached matching. Timings are single observations. See conditions.json for
+source fingerprints, expected labels and seeds.</p>
 <table><thead><tr><th>Condition</th><th>Mode</th><th>Detected</th><th>Embedded</th><th>Score</th><th>Proposal</th><th>Retries</th><th>Supported</th><th>Masked embeddings</th><th>ms</th></tr></thead><tbody>"""
     for row in images:
         html += "<tr>" + "".join(f"<td>{escape(str(v)) if v is not None else '—'}</td>" for v in row.values()) + "</tr>"
@@ -154,15 +158,19 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=ROOT/"experiments")
     args = parser.parse_args()
-    seeds = list(range(401, 413))
-    validation_seeds = list(range(901, 925))
-    visitor_seeds = list(range(1801, 1841))
-    photo = cv2.imdecode(np.fromfile(Path(skimage.__file__).parent / "data/astronaut.png",
-                                    dtype=np.uint8), cv2.IMREAD_COLOR)
+    metadata = manifest()
+    seeds = metadata["seeds"]
+    validation_seeds = metadata["validation_seeds"]
+    visitor_seeds = metadata["visitor_seeds"]
+    support_seeds = metadata["support_seeds"]
+    photo = load_fixture(Path(skimage.__file__).parent / "data/astronaut.png")
     with TemporaryDirectory() as folder:
         config.DATA_DIR = Path(folder)
         config.ENCODINGS_FILE = Path(folder)/"empty.pkl"
         engine = FaceRecognitionModule()
+        metadata["stability_enabled"] = engine.stability is not None
+        if engine.stability is not None:
+            metadata["stability_sha256"] = hashlib.sha256(WEIGHTS.read_bytes()).hexdigest()
         rows = [r for seed in seeds for r in run_trial(engine, seed, 100, expanded=True)]
         summary = list(pooled(rows))
         trials = list(held_out(engine, validation_seeds))
@@ -172,7 +180,6 @@ def main():
         for row in visitors:
             row["false_marks_prevented"] = visitors[0]["false_marks"]-row["false_marks"]
             row["extra_misses"] = visitors[0]["true_marks"]-row["true_marks"]
-        support_seeds = list(range(2101, 2141))
         photo_trials = [r for mixed in (False, True) for seed in support_seeds
                         for r in distinct_visitors(engine, seed, mixed=mixed)]
         support = list(pooled(photo_trials))
@@ -182,10 +189,11 @@ def main():
             row["false_marks_prevented"] = control["false_marks"] - row["false_marks"]
             row["extra_misses"] = control["true_marks"] - row["true_marks"]
         images = list(stress_images(engine, photo))
+    check_results(rows, trials, distinct, photo_trials, images)
     out = args.output / datetime.now().strftime("trial-%Y%m%d-%H%M%S-%f")
     out.mkdir(parents=True)
-    metadata = dict(support_seeds=support_seeds, seeds=seeds, visitor_seeds=visitor_seeds, validation_seeds=validation_seeds, roster=100, present=80, wrong_updates=20, separation_seconds=60, thresholds=asdict(Policy()),
-                    fixture="scikit-image astronaut.png", numpy=np.__version__, opencv=cv2.__version__,
+    metadata.update(wrong_updates=20, separation_seconds=60, thresholds=asdict(Policy()),
+                    numpy=np.__version__, opencv=cv2.__version__,
                     skimage=skimage.__version__, model_sha256={})
     for name in ("det_10g.onnx", "w600k_r50.onnx"):
         with (ROOT/"models"/"buffalo_l"/name).open("rb") as stream:

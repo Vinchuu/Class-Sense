@@ -33,7 +33,7 @@ Use the numbered days below as a schedule. Work through these tasks in priority 
 
 ### 3. Recognition and research contribution
 
-- [ ] Document fixture sources, storage and deletion. Verify local evidence expires. Keep exported copies separate.
+- [x] Document fixture sources, storage and deletion. Verify local evidence expires. Keep exported copies separate.
 - [ ] Define expected attendance in fixture manifests before running the simulation. Keep test inputs separate from calibration.
 - [ ] Compare one capture with six checkpoints, then Fast with Balanced using the same images. Compare five references alone against teacher-approved updates. Evaluate mirror retry separately. Keep all other settings fixed for each comparison.
 - [ ] Include unknown people, same-roll students in another division, side views, glare, masks and partial occlusion. Record false presence, missed presence and unresolved cases by seat zone. Include the count behind every percentage.
@@ -251,3 +251,15 @@ Starting took six scripted actions. Open a new lecture, open the chooser, enter 
 Most important fixes were rejecting stale lecture and draft selections, distinguishing single-letter divisions and centering a unique face candidate with surrounding context. A single-camera preview leaves the top row unobstructed. The active subject stays readable. No change to recognition or attendance rules.
 
 Run `python scripts/check_workflow.py --output previews/day10-repeat` with a new directory name for window screenshots and timings. The original local comparisons are in `previews/day10-final-before` and `previews/day10-final-after`. Screenshots stay out of version control.
+
+## Day 11 · Offline evaluation inputs
+
+The experiment manifest in `src/core/experiment_manifest.py` defines the source checksum, synthetic
+labels, seed groups and expected comparisons before inference. Each successful run includes a
+`conditions.json` snapshot. See the deletion checklist in PROJECT_GUIDE.md.
+
+Checked 680 synthetic comparison rows across four experiment groups and 33 image measurements
+from one source. The counts include paired comparisons of the same rosters. On the blurred sample,
+all three modes detected a face but produced zero usable embeddings. Keep this case in the next
+scale and blur study. No matching thresholds changed. Isolated retention testing covered preview,
+cancellation, a changed selection and confirmed removal of expired items.
