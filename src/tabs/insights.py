@@ -10,6 +10,7 @@ from core.inputs import checked_picture, MAX_BYTES, csv_safe
 from posixpath import normpath
 from xml.etree import ElementTree as ET
 import customtkinter as ctk
+from ui import OptionMenu
 from PIL import Image, ImageDraw
 
 from core.attendance import explain_decision
@@ -391,7 +392,7 @@ class Insights(ctk.CTkToplevel):
                              corner_radius=10, font=ctk.CTkFont(size=15, weight="bold")).grid(
                                  row=r, column=c, sticky="nsew", padx=4, pady=4)
         choices = [f"Camera {n}" for n in cameras]
-        ctk.CTkOptionMenu(self.box, values=choices, command=draw).pack(anchor="w", pady=8)
+        OptionMenu(self.box, values=choices, command=draw).pack(anchor="w", pady=8)
         note(self.box, "Green means at least 75% passed image quality checks. Amber suggests checking focus and camera placement. Rows run from top to bottom.")
         guidance = note(self.box, "")
         grid.pack(fill="both", expand=True)
@@ -838,7 +839,7 @@ class Insights(ctk.CTkToplevel):
 
         inspect_button = quiet(filters, "View evidence", inspect, height=44, state="disabled")
         keyboard_target(inspect_button).pack(side="right")
-        mode = ctk.CTkOptionMenu(filters,height=44,values=["All","Needs review","Present","Review","Not detected","Present (1–2 hits)","Update changed"],command=refresh)
+        mode = OptionMenu(filters,height=44,values=["All","Needs review","Present","Review","Not detected","Present (1–2 hits)","Update changed"],command=refresh)
         mode.set(self.initial_status)
         self.initial_status = "All"
         mode.pack(side="right",padx=8)

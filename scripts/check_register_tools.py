@@ -87,7 +87,7 @@ with tempfile.TemporaryDirectory() as work:
     click(app.main_frame,"Clear")
     assert len(table.get_children())==10
     click(app.main_frame,"Select all")
-    with patch("tkinter.simpledialog.askstring",return_value="C"), patch("tabs.students_tab.messagebox.askyesno",return_value=True), patch("tabs.students_tab.messagebox.showinfo"):
+    with patch("ui.ask_text",return_value="C"), patch("tabs.students_tab.messagebox.askyesno",return_value=True), patch("tabs.students_tab.messagebox.showinfo"):
         click(app.main_frame,"Transfer")
     assert {s.division for s in eng.registry.students().values()}=={"C"}
     click(app.main_frame,"Register tools")

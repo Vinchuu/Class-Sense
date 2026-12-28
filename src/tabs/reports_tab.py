@@ -308,8 +308,8 @@ class ReportsTab:
 
     def generate_monthly_summary(self):
         from docx import Document
-        from tkinter.simpledialog import askstring
-        month = askstring("Monthly summary", "Month (YYYY-MM)", initialvalue=datetime.now().strftime("%Y-%m"))
+        from ui import ask_text
+        month = ask_text("Monthly summary", "Month (YYYY-MM)", parent=self.app, initialvalue=datetime.now().strftime("%Y-%m"))
         if not month:
             return
         try:

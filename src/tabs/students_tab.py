@@ -3,6 +3,7 @@ import re
 from core.roster import register_query, matches_register
 from tkinter import messagebox, ttk
 import customtkinter as ctk
+from ui import OptionMenu
 from ui import keyboard_target, heading, quiet, ACCENT, MUTED, font
 
 
@@ -114,7 +115,7 @@ class StudentsTab:
         empty = ctk.CTkLabel(body, text="", text_color=MUTED, fg_color="#FFFEF9", font=font(15))
         students = engine.registry.students()
         divisions = sorted({s.division for s in students.values()})
-        division = ctk.CTkOptionMenu(toolbar, values=["All divisions", *divisions],
+        division = OptionMenu(toolbar, values=["All divisions", *divisions],
                                     width=135, height=44, dynamic_resizing=False, command=lambda _:refresh())
         division.pack(side="right",padx=(0,10))
 
@@ -223,8 +224,8 @@ class StudentsTab:
             if len(selection)>1:
                 if not all(k in students for k in selection):
                     return
-                from tkinter.simpledialog import askstring
-                target = askstring("Transfer students",f"Destination division for {len(selection)} students",parent=self.app)
+                from ui import ask_text
+                target = ask_text("Transfer students",f"Destination division for {len(selection)} students",parent=self.app)
                 if not target:
                     return
                 selected = [students[k] for k in selection]

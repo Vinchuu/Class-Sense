@@ -2,6 +2,7 @@ import gc
 from datetime import datetime
 from ui import keyboard_target, font, heading, line, quiet, ACCENT, INK, RUST, WASH, LINE, MUTED
 import customtkinter as ctk
+from ui import OptionMenu
 from tkinter import messagebox
 from tabs.insights import Insights
 
@@ -93,7 +94,7 @@ class DashboardTab:
         tools.pack(fill="x", pady=(0, 4))
         self.search = search = ctk.CTkEntry(tools, placeholder_text="Subject, term, date, time or #ref", height=44)
         search.pack(side="left", fill="x", expand=True, padx=(0, 16))
-        selection = ctk.CTkOptionMenu(tools, values=["All lectures", "Needs review", "Review",
+        selection = OptionMenu(tools, values=["All lectures", "Needs review", "Review",
                                                     "Not detected", "All present", "Saved place"],
                                       height=44, width=158, font=font(14, True))
         selection.pack(side="right")

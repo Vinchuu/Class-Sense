@@ -6,6 +6,7 @@ import os
 from tkinter import messagebox
 
 import customtkinter as ctk
+from ui import OptionMenu
 import win32api
 import win32gui
 from PIL import ImageGrab
@@ -107,7 +108,7 @@ class BoardCheck(ctk.CTkToplevel):
                                  hover_color="#F2B778",command=lambda i=index:self.tap(i))
             keyboard_target(target).pack(side="left",padx=(10,0))
             self.targets.append(target)
-        self.touch = ctk.CTkOptionMenu(bar,values=["Touch untested","Touch reliable","Missed taps","Mouse only"],height=42,width=170)
+        self.touch = OptionMenu(bar,values=["Touch untested","Touch reliable","Missed taps","Mouse only"],height=42,width=170)
         self.touch.pack(side="right")
         footer = ctk.CTkFrame(panel,fg_color="transparent")
         footer.pack(side="bottom",fill="x",padx=24,pady=(6,14))
@@ -121,7 +122,7 @@ class BoardCheck(ctk.CTkToplevel):
         self.last_display = None
 
     def menu(self,grid,values,row,col):
-        pick=ctk.CTkOptionMenu(grid,values=list(values),height=40,width=154,dynamic_resizing=False)
+        pick=OptionMenu(grid,values=list(values),height=40,width=154,dynamic_resizing=False)
         pick.grid(row=row,column=col,padx=5,pady=3)
         return pick
 

@@ -20,6 +20,7 @@ from datetime import datetime
 from PIL import Image
 from tkinter import Canvas, Misc, messagebox, filedialog, ttk
 import customtkinter as ctk
+from ui import OptionMenu
 from core.performance import LIGHT
 
 from config import (
@@ -437,7 +438,7 @@ class LiveCaptureTab:
         controls.pack(fill="x", padx=12, pady=10)
         search = ctk.CTkEntry(controls, placeholder_text="Name, =001 or @A",height=44)
         search.pack(side="left", fill="x", expand=True, padx=(0, 8))
-        division = ctk.CTkOptionMenu(controls, values=["All divisions", *model.divisions],height=44,
+        division = OptionMenu(controls, values=["All divisions", *model.divisions],height=44,
                                     command=lambda _: refresh())
         division.pack(side="right")
         toolbar = ctk.CTkFrame(dialog, fg_color="transparent")

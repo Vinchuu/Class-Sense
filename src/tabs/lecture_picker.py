@@ -1,6 +1,7 @@
 """A paged lecture selector. Only the chosen session opens student records."""
 from tkinter import ttk
 import customtkinter as ctk
+from ui import OptionMenu
 from ui import keyboard_target, font, quiet, MUTED, SURFACE
 
 
@@ -22,7 +23,7 @@ class LecturePicker(ctk.CTkToplevel):
             anchor="w", padx=20)
         tools = ctk.CTkFrame(self, fg_color="transparent")
         tools.pack(fill="x", padx=20, pady=(0, 12))
-        self.status = ctk.CTkOptionMenu(tools, values=["All lectures", "Needs review", "Review",
+        self.status = OptionMenu(tools, values=["All lectures", "Needs review", "Review",
                                                      "Not detected", "All present", "Saved place"],
                                         height=44, width=155, command=lambda value: self.refresh())
         self.status.pack(side="right", padx=(10, 0))

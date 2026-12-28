@@ -4,6 +4,7 @@ from tkinter import filedialog, messagebox
 
 import cv2
 import customtkinter as ctk
+from ui import OptionMenu
 from core.performance import LIGHT
 from core.roster import register_query, matches_register
 import numpy as np
@@ -82,7 +83,7 @@ class EnrollmentTab:
         self.search.bind("<Escape>", self.clear_pending_search)
         self.search.bind("<Down>", lambda event: self.next_pending())
         self.search.bind("<Up>", lambda event: self.next_pending(-1))
-        self.register = ctk.CTkOptionMenu(form, height=44,dynamic_resizing=False,values=["Individual registration"], command=self.select)
+        self.register = OptionMenu(form, height=44,dynamic_resizing=False,values=["Individual registration"], command=self.select)
         self.register.pack(fill="x", padx=15, pady=8)
         yield
         self.next_button = quiet(form,"Next pending",self.next_pending,height=44)

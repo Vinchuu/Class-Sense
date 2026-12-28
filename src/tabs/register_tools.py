@@ -4,6 +4,7 @@ from datetime import date
 from queue import SimpleQueue, Empty
 from tkinter import messagebox, ttk
 import customtkinter as ctk
+from ui import OptionMenu
 
 from core.diagnostics import check_register
 from core.register_backup import save_backup, restore_backup, snapshots, verify_backup
@@ -102,7 +103,7 @@ class RegisterTools(ctk.CTkToplevel):
         terms = self.engine.terms
         self.note("Each semester has its own students, lecture rosters and backups. Switching keeps previous reports and lecture history available.")
         row = self.bar()
-        current = ctk.CTkOptionMenu(row,values=terms.names(),width=245,height=40)
+        current = OptionMenu(row,values=terms.names(),width=245,height=40)
         current.set(self.registry.term or MAIN)
         current.pack(side="left")
 
@@ -118,7 +119,7 @@ class RegisterTools(ctk.CTkToplevel):
         year.insert(0,str(date.today().year))
         year.pack(side="left",padx=(10,25))
         ctk.CTkLabel(row,text="Semester").pack(side="left")
-        semester = ctk.CTkOptionMenu(row,values=[str(i) for i in range(1,13)],height=39,width=90)
+        semester = OptionMenu(row,values=[str(i) for i in range(1,13)],height=39,width=90)
         semester.pack(side="left",padx=10)
         carry = ctk.CTkCheckBox(self.body,text="Copy active students and their original photos")
         carry.pack(anchor="w",pady=10)

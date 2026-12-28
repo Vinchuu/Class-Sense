@@ -212,13 +212,13 @@ with tempfile.TemporaryDirectory() as work:
         assert len(grid.selection()) == 2
         key(grid, "<Control-a>")
         assert len(grid.selection()) == 2
-        with patch("tkinter.simpledialog.askstring", return_value="C"), \
+        with patch("ui.ask_text", return_value="C"), \
              patch("tabs.students_tab.messagebox.showwarning") as warning, \
              patch("tabs.students_tab.messagebox.askyesno") as confirm:
             actions["Edit profile"].invoke()
             assert warning.called and "001" in warning.call_args.args[1] and not confirm.called
         directory.insert("end", " @A")
-        with patch("tkinter.simpledialog.askstring") as destination:
+        with patch("ui.ask_text") as destination:
             actions["Edit profile"].invoke()
             assert not destination.called and not grid.selection()
         assert grid.get_children() == (sample[2].student_id,)

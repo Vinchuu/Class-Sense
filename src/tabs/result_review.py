@@ -3,6 +3,7 @@ from io import BytesIO
 from tkinter import Misc, ttk
 
 import customtkinter as ctk
+from ui import OptionMenu
 from PIL import Image
 
 from core.attendance import explain_decision
@@ -118,7 +119,7 @@ class ResultReview(ctk.CTkToplevel):
     def build_roster(self):
         tools = ctk.CTkFrame(self.roster, fg_color="transparent")
         tools.pack(fill="x", padx=16, pady=12)
-        self.mode = ctk.CTkOptionMenu(tools, values=["All", "To check", "Review", "Not detected", "Present", "Present (1–2 hits)"] + (["Roster conflict"] if self.conflicts else [])
+        self.mode = OptionMenu(tools, values=["All", "To check", "Review", "Not detected", "Present", "Present (1–2 hits)"] + (["Roster conflict"] if self.conflicts else [])
                                        + (["Weak support"] if self.weak else []),
                                        height=44, command=self.refresh)
         self.mode.pack(side="right", padx=(10, 0))

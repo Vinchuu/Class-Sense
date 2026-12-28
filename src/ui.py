@@ -37,7 +37,90 @@ def line(parent, color=LINE):
     ctk.CTkFrame(parent, height=2, corner_radius=0, fg_color=color).pack(fill="x")
 
 
+class OptionMenu(ctk.CTkOptionMenu):
+    """Keep CTk selection and keyboard behavior, with a DPI-sized vector arrow."""
+
+    def destroy(self):
+        # CTk 5.2 leaves the native menu registered for future DPI changes.
+        menu = self._dropdown_menu
+        ctk.ScalingTracker.remove_widget(menu._set_scaling, menu)
+        super().destroy()
+
+    def _draw(self, no_color_updates=False):
+        super()._draw(no_color_updates)
+        canvas = self._canvas
+        canvas.itemconfigure("dropdown_arrow", state="hidden")
+        scale = self._get_widget_scaling()
+        x = (self._current_width - self._current_height / 2) * scale
+        y = self._current_height * scale / 2
+        radius = max(3, round(min(5, self._current_height / 6) * scale))
+        color = self._text_color_disabled if self._state == "disabled" else self._text_color
+        canvas.delete("classsense_arrow")
+        canvas.create_line(x-radius, y-radius/2, x, y+radius/2, x+radius, y-radius/2,
+                           width=max(2, round(1.8*scale)), capstyle="round", joinstyle="round",
+                           fill=self._apply_appearance_mode(color), tags="classsense_arrow")
+
+
+def ask_text(title, prompt, *, parent, initialvalue=""):
+    """Modal single-line input. Restore a nested dialog's grab on return."""
+    previous = parent.grab_current()
+    window = ctk.CTkToplevel(parent)
+    window.withdraw()
+    window.title(title)
+    window.transient(parent)
+    window.resizable(False, False)
+    ctk.CTkLabel(window, text=prompt, anchor="w", wraplength=350,
+                 font=font(16, True)).pack(fill="x", padx=22, pady=(20, 10))
+    entry = ctk.CTkEntry(window, width=350, height=44)
+    entry.pack(padx=22)
+    entry.insert(0, initialvalue)
+    entry.select_range(0, "end")
+    result = None
+
+    def accept(event=None):
+        nonlocal result
+        result = entry.get()
+        window.destroy()
+
+    actions = ctk.CTkFrame(window, fg_color="transparent")
+    actions.pack(fill="x", padx=22, pady=18)
+    keyboard_target(ctk.CTkButton(actions, text="Continue", height=44,
+                                  command=accept)).pack(side="right")
+    quiet(actions, "Cancel", window.destroy, height=44).pack(side="left")
+    window.bind("<Escape>", lambda event: window.destroy())
+    entry.bind("<Return>", accept)
+    window.update_idletasks()
+    x = parent.winfo_rootx() + (parent.winfo_width()-window.winfo_reqwidth())//2
+    y = parent.winfo_rooty() + (parent.winfo_height()-window.winfo_reqheight())//2
+    window.geometry(f"+{max(0,x)}+{max(0,y)}")
+    window.deiconify()
+    window.grab_set()
+    window.after(100, entry.focus_set)
+    try:
+        parent.wait_window(window)
+    finally:
+        if previous is not None and previous.winfo_exists():
+            previous.grab_set()
+    return result
+
+
+def set_windows_icon(root):
+    from pathlib import Path
+    import sys
+    if sys.platform != "win32":
+        return
+    path = str(Path(__file__).resolve().parents[1] / "assets" / "ClassSense.ico")
+    root.wm_iconbitmap(default=path)
+
+    def set_child(event):
+        if isinstance(event.widget, ctk.CTkToplevel):
+            event.widget.wm_iconbitmap(path)
+
+    root.bind_class("Toplevel", "<Map>", set_child, add="+")
+
+
 def setup(root):
+    set_windows_icon(root)
     theme = ctk.ThemeManager.theme
     root.configure(fg_color=PAPER)
     theme["CTkFrame"].update(corner_radius=16,fg_color=SURFACE,top_fg_color=SOFT)

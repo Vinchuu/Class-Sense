@@ -8,6 +8,7 @@ import csv
 from core.capture_schedule import schedule_minutes, describe_schedule
 from core.cameras import parse_sources, parse_zones
 import customtkinter as ctk
+from ui import OptionMenu
 
 import config
 from ui import keyboard_target, font, heading, MUTED, quiet, ACCENT, RUST
@@ -197,7 +198,7 @@ class SettingsTab:
             keyboard_target(reveal_btn).pack(anchor="w",padx=20,pady=4)
         ctk.CTkLabel(gen_card, text="Fast uses the whole frame. Balanced also checks overlapping zones.").pack(
             anchor="w", padx=20)
-        self.mode = ctk.CTkOptionMenu(gen_card, values=["Fast", "Balanced"])
+        self.mode = OptionMenu(gen_card, values=["Fast", "Balanced"])
         self.mode.set(self.app.settings_manager.get("mode") or "Fast")
         self.mode.pack(anchor="w", padx=20, pady=8)
         ctk.CTkLabel(gen_card, text="Optional zones | Camera (1-based), left %, top %, width %, height %").pack(
@@ -248,7 +249,7 @@ class SettingsTab:
         ctk.CTkLabel(gen_card, text="Uses permanent references outside the roster locally. Tied or stronger outside matches go to review. "
                      "Only roster students appear in results.", wraplength=465, justify="left").pack(
                          anchor="w", padx=20, pady=4)
-        self.confirmation = ctk.CTkOptionMenu(gen_card, values=["Standard", "Paired", "Separated"], width=180)
+        self.confirmation = OptionMenu(gen_card, values=["Standard", "Paired", "Separated"], width=180)
         self.confirmation.set("Separated" if self.app.settings_manager.get("strict_timing") else
                               "Paired" if self.app.settings_manager.get("paired_timing") else "Standard")
         self.confirmation.pack(anchor="w", padx=20)
