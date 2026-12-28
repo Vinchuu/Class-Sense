@@ -263,3 +263,10 @@ from one source. The counts include paired comparisons of the same rosters. On t
 all three modes detected a face but produced zero usable embeddings. Keep this case in the next
 scale and blur study. No matching thresholds changed. Isolated retention testing covered preview,
 cancellation, a changed selection and confirmed removal of expired items.
+
+### Day 11 follow-up · Review coverage and interrupted experiments
+
+An optional comparison with the untouched lecture export checks coverage and original predictions
+before scoring. Observation counts must be non-negative integers. Experiment runs publish only after
+all ten outputs and the checksum manifest are written. Tests cover interrupted writes, missing files,
+edited results, reordered reviews and incomplete or substituted rows. See PROJECT_GUIDE.md for commands.

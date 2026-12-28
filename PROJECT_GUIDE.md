@@ -223,11 +223,23 @@ Export the latest lecture. To select an older one, add `--session` followed by i
 .\venv\Scripts\python.exe scripts/evaluate.py --export data/trial.csv
 ```
 
-Enter Present or Absent in the actual column for every row using an independent roll call. Leave the session and student keys unchanged. Use the division, roll and name column to find each student. The evaluator rejects duplicate session/student rows and missing labels.
+Keep the export untouched. Copy it to a separate file and fill in the actual column of the copy
+using an independent roll call. Use Present or Absent for every student. Leave the session,
+student, proposed and observations fields unchanged. Sorting whole rows is safe.
 
 ```powershell
-.\venv\Scripts\python.exe scripts/evaluate.py --score data/trial.csv
+Copy-Item data/trial.csv data/review.csv -Confirm
 ```
+
+After completing the copy, compare both files before scoring.
+
+```powershell
+.\venv\Scripts\python.exe scripts/evaluate.py --score data/review.csv --against data/trial.csv
+```
+
+The comparison detects missing or unexpected students, changed proposals and changed counts.
+It cannot verify whether a human label is correct. Scoring without `--against` still works and
+prints a coverage warning. Delete both private CSVs after the review period.
 
 See [Project explanation](PROJECT_EXPLANATION.md) for the decision rules, experimental limitations and calibration procedure.
 
@@ -528,3 +540,18 @@ accuracy estimates and calibration. No classroom register, camera or teacher lab
 - [ ] The 15-day lecture cleanup is separate. Preview expired entries in the app before confirming
   removal. Check exported reports, email attachments and backups separately. For a disposable
   rehearsal run `python scripts/check_retention.py` from the development checkout.
+
+### Checking saved experiment results
+
+The runner stages files in a temporary folder and publishes a trial folder only after all outputs
+have been written. To verify a saved run, replace the example folder with the path printed by the runner.
+
+```powershell
+.\venv\Scripts\python.exe scripts/experiments.py --verify experiments/trial-YYYYMMDD-HHMMSS-ffffff
+```
+
+Verification uses the Python standard library and reads the nine CSVs and HTML report. It compares
+their checksums with conditions.json. Keep that file with its run. This detects accidental changes
+and missing results. Anyone who can replace both files and checksums can change the run.
+Earlier runs without checksums are still readable. Rerun the experiment to produce a verifiable copy.
+A forced shutdown can leave a .pending- folder. After the runner exits, discard any partial output there.

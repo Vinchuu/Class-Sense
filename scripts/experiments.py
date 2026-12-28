@@ -4,25 +4,14 @@ from collections import Counter
 import csv
 from dataclasses import asdict
 import hashlib
-import json
-from datetime import datetime
 from html import escape
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 
-import cv2
-import numpy as np
-import skimage
-
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-import config
-from core.attendance import Policy
-from core.quality import WEIGHTS
-from core.experiment_manifest import manifest, load_fixture, check_results
-from core.experiments import metrics, run_trial, stress_images, distinct_visitors
-from face_recognition_module import FaceRecognitionModule
+from core.experiment_output import staged_run, verify_run
 
 
 def write_csv(path, rows):
@@ -33,6 +22,8 @@ def write_csv(path, rows):
 
 
 def pooled(rows):
+    from core.experiments import metrics
+
     groups = {}
     for row in rows:
         key = row["checkpoints"], row["gallery"], row["rule"]
@@ -51,6 +42,8 @@ def pooled(rows):
 
 def held_out(engine, seeds):
     """Paired scenarios on new rosters. Only the visitor duration varies within each seed."""
+    from core.experiments import run_trial
+
     groups = {n: [] for n in (1, 2, 6)}
     for seed in seeds:
         for row in run_trial(engine, seed, 100, validation=True, variable_visitor=True):
@@ -156,8 +149,28 @@ source fingerprints, expected labels and seeds.</p>
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", type=Path, default=ROOT/"experiments")
+    action = parser.add_mutually_exclusive_group()
+    action.add_argument("--output", type=Path, default=ROOT/"experiments")
+    action.add_argument("--verify", type=Path, help="Check saved output files without running inference")
     args = parser.parse_args()
+    if args.verify:
+        try:
+            verify_run(args.verify)
+        except (ValueError, OSError) as exc:
+            parser.error(str(exc))
+        print("All nine CSV files and the HTML report match conditions.json.")
+        return
+
+    import cv2
+    import numpy as np
+    import skimage
+    import config
+    from core.attendance import Policy
+    from core.quality import WEIGHTS
+    from core.experiment_manifest import manifest, load_fixture, check_results
+    from core.experiments import run_trial, stress_images, distinct_visitors
+    from face_recognition_module import FaceRecognitionModule
+
     metadata = manifest()
     seeds = metadata["seeds"]
     validation_seeds = metadata["validation_seeds"]
@@ -190,26 +203,24 @@ def main():
             row["extra_misses"] = control["true_marks"] - row["true_marks"]
         images = list(stress_images(engine, photo))
     check_results(rows, trials, distinct, photo_trials, images)
-    out = args.output / datetime.now().strftime("trial-%Y%m%d-%H%M%S-%f")
-    out.mkdir(parents=True)
     metadata.update(wrong_updates=20, separation_seconds=60, thresholds=asdict(Policy()),
                     numpy=np.__version__, opencv=cv2.__version__,
                     skimage=skimage.__version__, model_sha256={})
     for name in ("det_10g.onnx", "w600k_r50.onnx"):
         with (ROOT/"models"/"buffalo_l"/name).open("rb") as stream:
             metadata["model_sha256"][name] = hashlib.file_digest(stream, "sha256").hexdigest()
-    (out/"conditions.json").write_text(json.dumps(metadata, indent=2), encoding="utf8")
-    write_csv(out/"trials.csv", rows)
-    write_csv(out/"summary.csv", summary)
-    write_csv(out/"images.csv", images)
-    write_csv(out/"validation_trials.csv", trials)
-    write_csv(out/"validation.csv", validation)
-    write_csv(out/"support.csv", support)
-    write_csv(out/"support_trials.csv", photo_trials)
-    write_csv(out/"visitors.csv", visitors)
-    write_csv(out/"visitor_trials.csv", distinct)
-    (out/"report.html").write_text(report(summary, images, validation, visitors, support), encoding="utf8")
-    print(out.resolve())
+    with staged_run(args.output, metadata) as (out, final):
+        write_csv(out/"trials.csv", rows)
+        write_csv(out/"summary.csv", summary)
+        write_csv(out/"images.csv", images)
+        write_csv(out/"validation_trials.csv", trials)
+        write_csv(out/"validation.csv", validation)
+        write_csv(out/"support.csv", support)
+        write_csv(out/"support_trials.csv", photo_trials)
+        write_csv(out/"visitors.csv", visitors)
+        write_csv(out/"visitor_trials.csv", distinct)
+        (out/"report.html").write_text(report(summary, images, validation, visitors, support), encoding="utf8")
+    print(final.resolve())
 
 
 if __name__ == "__main__":

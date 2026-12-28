@@ -32,11 +32,10 @@ def export(directory, destination, key):
     return len(rows)
 
 
-def evaluate(path):
-    totals = Counter()
-    seen = set()
+def _records(path, *, original=False):
+    records = {}
     with Path(path).open(encoding="utf-8-sig", newline="") as file:
-        reader = csv.DictReader(file)
+        reader = csv.DictReader(file, strict=True)
         if not set(COLUMNS).issubset(reader.fieldnames or ()):
             raise ValueError("Expected CSV columns " + ", ".join(COLUMNS))
         if len(reader.fieldnames) != len(set(reader.fieldnames)):
@@ -46,19 +45,37 @@ def evaluate(path):
             if None in row or any(row[key] is None for key in COLUMNS):
                 raise ValueError(f"Unexpected number of CSV fields on line {index}.")
             identity = (row["session"].strip(), row["student"].strip())
-            if not all(identity) or identity in seen:
+            if not all(identity) or identity in records:
                 raise ValueError(f"Missing or duplicate student/session on line {index}.")
-            seen.add(identity)
             truth = (row["actual"] or "").strip().lower()
             status = row["proposed"]
-            if truth not in {"present", "absent"}:
+            count = row["observations"].strip()
+            if not count.isascii() or not count.isdecimal():
+                raise ValueError(f"Expected a non-negative observation count on line {index}.")
+            if original and truth:
+                raise ValueError("Use the original export with blank actual labels for --against.")
+            if not original and truth not in {"present", "absent"}:
                 raise ValueError(f"Enter Present or Absent in actual on line {index}.")
             if status not in {"Present", "Review", "Not detected"}:
                 raise ValueError(f"Unknown proposed status on line {index}.")
-            totals[(truth, status)] += 1
-    if not seen:
-        raise ValueError("No verified observations found.")
-    return totals
+            records[identity] = status, int(count), truth
+    if not records:
+        raise ValueError("No observations found.")
+    return records
+
+
+def evaluate(path, against=None):
+    records = _records(path)
+    if against is not None:
+        expected = _records(against, original=True)
+        missing = expected.keys() - records.keys()
+        extra = records.keys() - expected.keys()
+        if missing or extra:
+            raise ValueError(f"Review differs from export. {len(missing)} missing, {len(extra)} unexpected.")
+        changed = sum(records[key][:2] != row[:2] for key, row in expected.items())
+        if changed:
+            raise ValueError(f"Proposal or observation count changed in {changed} rows.")
+    return Counter((truth, status) for status, _, truth in records.values())
 
 
 def display(totals):
@@ -69,7 +86,7 @@ def display(totals):
     false_marks = totals["absent", "Present"]
     all_present = sum(count for (actual, _), count in totals.items() if actual == "present")
     reviews = sum(count for (_, status), count in totals.items() if status == "Review")
-    print("Teacher-verified student sessions", sum(totals.values()))
+    print("Labeled student sessions", sum(totals.values()))
     print("                         Present     Review   Not detected")
     for actual in ("present", "absent"):
         print(f"Actual {actual:<12} {totals[actual, 'Present']:>12} {totals[actual, 'Review']:>10}"
@@ -87,13 +104,21 @@ def main():
     action.add_argument("--export", type=Path, help="New CSV path for the most recent lecture")
     action.add_argument("--score", type=Path, help="CSV with teacher-verified actual column")
     parser.add_argument("--session", help="Lecture report filename without extension")
+    parser.add_argument("--against", type=Path, help="Untouched CSV export to check before scoring")
     args = parser.parse_args()
+    if args.export and args.against:
+        parser.error("--against requires --score.")
+    if args.score and args.session is not None:
+        parser.error("--session selects a lecture for export only.")
     try:
         if args.export:
             total = export(ROOT / "data", args.export, args.session)
-            print(f"Exported {total} rows. Fill actual with Present or Absent for each row.")
+            print(f"Exported {total} rows. Keep this export and fill actual in a separate copy.")
         else:
-            display(evaluate(args.score))
+            totals = evaluate(args.score, args.against)
+            print("All rows and proposals match the original export." if args.against else
+                  "Coverage unchecked. Supply --against with the original export to check for missing rows.")
+            display(totals)
     except (ValueError, OSError, sqlite3.Error, csv.Error) as exc:
         parser.error(str(exc))
 
