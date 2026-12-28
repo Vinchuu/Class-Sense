@@ -155,16 +155,17 @@ def main():
     args = parser.parse_args()
     if args.verify:
         try:
-            verify_run(args.verify)
+            checked_metadata = verify_run(args.verify)
         except (ValueError, OSError) as exc:
             parser.error(str(exc))
         print("All nine CSV files and the HTML report match conditions.json.")
+        print("Run settings verified." if checked_metadata else
+              "Legacy run. The settings have no checksum and remain unverified.")
         return
 
     import cv2
     import numpy as np
     import skimage
-    import config
     from core.attendance import Policy
     from core.quality import WEIGHTS
     from core.experiment_manifest import manifest, load_fixture, check_results
@@ -178,9 +179,7 @@ def main():
     support_seeds = metadata["support_seeds"]
     photo = load_fixture(Path(skimage.__file__).parent / "data/astronaut.png")
     with TemporaryDirectory() as folder:
-        config.DATA_DIR = Path(folder)
-        config.ENCODINGS_FILE = Path(folder)/"empty.pkl"
-        engine = FaceRecognitionModule()
+        engine = FaceRecognitionModule(experiment_root=Path(folder) / "gallery")
         metadata["stability_enabled"] = engine.stability is not None
         if engine.stability is not None:
             metadata["stability_sha256"] = hashlib.sha256(WEIGHTS.read_bytes()).hexdigest()

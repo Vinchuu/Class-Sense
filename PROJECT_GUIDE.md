@@ -550,8 +550,17 @@ have been written. To verify a saved run, replace the example folder with the pa
 .\venv\Scripts\python.exe scripts/experiments.py --verify experiments/trial-YYYYMMDD-HHMMSS-ffffff
 ```
 
-Verification uses the Python standard library and reads the nine CSVs and HTML report. It compares
-their checksums with conditions.json. Keep that file with its run. This detects accidental changes
-and missing results. Anyone who can replace both files and checksums can change the run.
-Earlier runs without checksums are still readable. Rerun the experiment to produce a verifiable copy.
+Verification uses the Python standard library. It checks the nine CSVs, HTML report and recorded
+settings in conditions.json. Keep the original eleven files together. Unexpected files or folders
+fail verification so you can check for unrelated material before sharing. The verifier leaves
+them untouched. Save notes or edited copies outside the run folder.
+
+These checks detect accidental edits. Anyone who can replace both data and checksums can change
+the run. Older runs with output checksums alone get an explicit warning about unverified settings.
+For older runs without any checksums, rerun the experiment to produce a verifiable copy.
+
+Both Run Experiments and Benchmark Light use a new temporary gallery and the same checked image
+fixture. They skip the application configuration that creates classroom directories. A pre-existing
+gallery is refused. The regular application continues to open the configured classroom register.
+
 A forced shutdown can leave a .pending- folder. After the runner exits, discard any partial output there.

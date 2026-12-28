@@ -1,5 +1,6 @@
 """Regression checks for CSV scoring and the offline experiment manifest."""
 import csv
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -115,6 +116,40 @@ class ManifestTests(TestCase):
                 check_trials([rows[0], dict(rows[1], **change)], [401, 402], cases)
 
 
+class ExperimentStorageTests(TestCase):
+    def test_import_and_offline_gallery_skip_classroom_config(self):
+        code = """
+import sys
+from pathlib import Path
+from unittest.mock import patch
+sys.path.insert(0, sys.argv[1])
+sys.modules["config"] = None
+from face_recognition_module import FaceRecognitionModule
+root = Path.cwd() / "gallery"
+with patch("face_recognition_module.LocalAnalysis"), patch("face_recognition_module.Stability"):
+    engine = FaceRecognitionModule(experiment_root=root)
+    assert engine.terms.root == root
+    assert engine.db.db_path.parent == root
+    assert Path(engine.database_path).parent == root
+    assert not engine.db.data
+    assert set(Path.cwd().iterdir()) == {root}
+"""
+        with TemporaryDirectory() as folder:
+            result = subprocess.run([sys.executable, "-B", "-c", code, str(ROOT / "src")],
+                                    cwd=folder, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_existing_gallery_refused_before_model_load(self):
+        from face_recognition_module import FaceRecognitionModule
+        with TemporaryDirectory() as folder, patch("face_recognition_module.LocalAnalysis") as model:
+            marker = Path(folder) / "students.sqlite"
+            marker.write_bytes(b"existing")
+            with self.assertRaises(FileExistsError):
+                FaceRecognitionModule(experiment_root=Path(folder))
+            model.assert_not_called()
+            self.assertEqual(marker.read_bytes(), b"existing")
+
+
 class ExperimentOutputTests(TestCase):
     def test_interruption_and_partial_output(self):
         with TemporaryDirectory() as folder:
@@ -157,3 +192,44 @@ class ExperimentOutputTests(TestCase):
             (final / "conditions.json").write_text("{}")
             with self.assertRaisesRegex(ValueError, "checksum"):
                 verify_run(final)
+
+    def test_changed_settings_missing_digest_and_legacy_warning(self):
+        with TemporaryDirectory() as folder:
+            with staged_run(folder, {"roster": 100}) as (out, final):
+                for name in OUTPUTS:
+                    (out / name).write_text("result")
+            path = final / "conditions.json"
+            meta = json.loads(path.read_text())
+            self.assertTrue(verify_run(final))
+            path.write_text(json.dumps(dict(meta, roster=10)))
+            with self.assertRaisesRegex(ValueError, "settings"):
+                verify_run(final)
+            del meta["settings_sha256"]
+            path.write_text(json.dumps(meta))
+            with self.assertRaisesRegex(ValueError, "Missing settings"):
+                verify_run(final)
+            del meta["checksum_version"]
+            path.write_text(json.dumps(meta))
+            self.assertFalse(verify_run(final))
+
+    def test_unexpected_files_block_publication_and_verification(self):
+        with TemporaryDirectory() as folder:
+            with self.assertRaisesRegex(ValueError, "Unexpected"):
+                with staged_run(folder, {}) as (out, final):
+                    for name in OUTPUTS:
+                        (out / name).write_text("result")
+                    (out / "unrelated.csv").write_text("extra")
+            self.assertFalse(final.exists())
+            with staged_run(folder, {}) as (out, final):
+                for name in OUTPUTS:
+                    (out / name).write_text("result")
+            (final / "extra").mkdir()
+            with self.assertRaisesRegex(ValueError, "Unexpected"):
+                verify_run(final)
+            self.assertTrue((final / "extra").exists())
+
+    def test_duplicate_metadata_fields_rejected(self):
+        with TemporaryDirectory() as folder:
+            (Path(folder) / "conditions.json").write_text('{"roster":100,"roster":10}')
+            with self.assertRaisesRegex(ValueError, "Duplicate"):
+                verify_run(folder)

@@ -10,7 +10,7 @@ import numpy as np
 import skimage
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-import config
+from core.experiment_manifest import load_fixture
 from face_recognition_module import FaceRecognitionModule
 from core.attendance import Detection, Lecture, Policy
 from core.registry import unit
@@ -52,9 +52,8 @@ def scene_benchmark(photo):
 
 
 def benchmark(root):
-    config.DATA_DIR = root
-    config.ENCODINGS_FILE = root / "empty.pkl"
-    engine = FaceRecognitionModule()
+    photo = load_fixture(Path(skimage.__file__).parent / "data/astronaut.png")
+    engine = FaceRecognitionModule(experiment_root=root / "gallery")
     import win32api
     import win32process
 
@@ -81,11 +80,6 @@ def benchmark(root):
     measure("100 probes / 200 students", lambda: engine.db.rank_batch(probes, roster), 20)
     if hasattr(engine.db, "candidates"):
         measure("Decision shortlist", lambda: engine.db.candidates(probes, roster), 20)
-    # Read the bundled fixture directly so offline runs never trigger a download.
-    photo = cv2.imdecode(np.fromfile(Path(skimage.__file__).parent / "data/astronaut.png",
-                                    dtype=np.uint8), cv2.IMREAD_COLOR)
-    if photo is None:
-        raise ValueError("Cannot read the offline benchmark fixture.")
     scene_benchmark(photo)
     tile = cv2.resize(photo[:300, 75:375], (270, 270))
     frame = np.tile(tile, (3, 4, 1))

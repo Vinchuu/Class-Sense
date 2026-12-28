@@ -18,7 +18,7 @@ from typing import Any, Tuple, List
 from core.inference import LocalAnalysis, Regions, embed_crops, norm_crop
 from core.quality import Stability, features, second_view, upper_face_views, check_support, supports_update
 
-import config
+from pathlib import Path
 from core.database import FaceDatabase
 from core.presentation import PresentationCheck
 from core.analysis import inspect_view
@@ -45,13 +45,25 @@ class FaceRecognitionModule:
     InsightFace (buffalo_l: SCRFD + ArcFace) engine for face recognition.
     """
 
-    def __init__(self, ctx_id: int = 0, det_size: Tuple[int, int] = (640, 640)):
-        self.database_path = str(config.STUDENT_DATASET_DIR)
-
+    def __init__(self, ctx_id: int = 0, det_size: Tuple[int, int] = (640, 640), *,
+                 experiment_root: Path | None = None):
+        if experiment_root is None:
+            import config
+            data_dir = config.DATA_DIR
+            encodings = config.ENCODINGS_FILE
+            self.database_path = str(config.STUDENT_DATASET_DIR)
+            base = config.BASE_DIR
+        else:
+            # An offline trial must never reuse a register, even after a failed run.
+            data_dir = Path(experiment_root)
+            data_dir.mkdir(exist_ok=False)
+            encodings = data_dir / "empty.pkl"
+            self.database_path = str(data_dir / "student_dataset")
+            base = Path(__file__).resolve().parents[1]
 
         try:
             # Initialize InsightFace FaceAnalysis directly (SCRFD + ArcFace)
-            self.app = LocalAnalysis(config.BASE_DIR / "models" / "buffalo_l")
+            self.app = LocalAnalysis(base / "models" / "buffalo_l")
             self.app.prepare(ctx_id=ctx_id, det_size=det_size)
             
             # Initialize Multi-Embedding Database
@@ -62,9 +74,9 @@ class FaceRecognitionModule:
             except (OSError, ValueError, KeyError):
                 logger.warning("Stability estimate unavailable", exc_info=True)
                 self.stability = None
-            self.db = FaceDatabase(db_path=config.ENCODINGS_FILE)
+            self.db = FaceDatabase(db_path=encodings)
             self.main_legacy = self.db.data.copy()
-            self.terms = Terms(config.DATA_DIR)
+            self.terms = Terms(data_dir)
             self.registry = self.terms.active()
             self.legacy = {} if self.registry.term else self.main_legacy
             self.refresh_gallery()

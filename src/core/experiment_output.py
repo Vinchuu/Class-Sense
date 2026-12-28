@@ -22,15 +22,41 @@ def fingerprints(folder):
     return values
 
 
+def _settings_digest(snapshot):
+    encoded = json.dumps(snapshot, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    return hashlib.sha256(encoded.encode("utf8")).hexdigest()
+
+
+def _unique_fields(pairs):
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise ValueError("Duplicate field in conditions.json.")
+    return obj
+
+
 def verify_run(folder):
+    """Return False for legacy runs whose output checksums exclude the settings."""
     folder = Path(folder)
-    metadata = json.loads((folder / "conditions.json").read_text(encoding="utf8"))
+    path = folder / "conditions.json"
+    if path.is_symlink() or not path.is_file():
+        raise ValueError("Missing or invalid conditions.json.")
+    if any(p.name not in (*OUTPUTS, "conditions.json") for p in folder.iterdir()):
+        raise ValueError("Unexpected files or folders in the run. Keep unrelated copies separate.")
+    metadata = json.loads(path.read_text(encoding="utf8"), object_pairs_hook=_unique_fields)
     expected = metadata.get("output_sha256") if isinstance(metadata, dict) else None
     if not isinstance(expected, dict) or set(expected) != set(OUTPUTS):
         raise ValueError("No complete output checksum list in conditions.json.")
+    checked = "settings_sha256" in metadata
+    if checked:
+        digest = metadata.pop("settings_sha256")
+        if digest != _settings_digest(metadata):
+            raise ValueError("Run settings or output checksums changed in conditions.json.")
+    elif "checksum_version" in metadata:
+        raise ValueError("Missing settings checksum in conditions.json.")
     for name, value in fingerprints(folder).items():
         if expected[name] != value:
             raise ValueError(f"Experiment output changed since creation. Check {name}.")
+    return checked
 
 
 @contextmanager
@@ -43,7 +69,9 @@ def staged_run(parent, metadata):
         pending.mkdir()
         final = parent / datetime.now().strftime("trial-%Y%m%d-%H%M%S-%f")
         yield pending, final
-        snapshot = dict(metadata, output_sha256=fingerprints(pending))
+        snapshot = dict(metadata, output_sha256=fingerprints(pending), checksum_version=1)
+        snapshot["settings_sha256"] = _settings_digest(snapshot)
         (pending / "conditions.json").write_text(
             json.dumps(snapshot, indent=2, allow_nan=False), encoding="utf8")
+        verify_run(pending)
         pending.rename(final)

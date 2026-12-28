@@ -270,3 +270,10 @@ An optional comparison with the untouched lecture export checks coverage and ori
 before scoring. Observation counts must be non-negative integers. Experiment runs publish only after
 all ten outputs and the checksum manifest are written. Tests cover interrupted writes, missing files,
 edited results, reordered reviews and incomplete or substituted rows. See PROJECT_GUIDE.md for commands.
+
+### Day 11 follow-up · Storage isolation and result checks
+
+The experiment and CPU benchmark now use fresh temporary galleries without changing classroom
+paths. Both check the same bundled image before inference. The verifier checks the saved settings,
+rejects duplicate JSON fields and flags unexpected files before publication or later review.
+Older runs with only result checksums still support output verification with a settings warning.
