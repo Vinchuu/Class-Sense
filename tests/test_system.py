@@ -26,7 +26,7 @@ def test_imports():
         'cv2': 'opencv-python',
         'PIL': 'Pillow',
         'docx': 'python-docx',
-        'schedule': 'schedule',
+        'skimage': 'scikit-image',
         'insightface': 'insightface',
         'onnxruntime': 'onnxruntime',
         'openpyxl': 'openpyxl',
@@ -132,13 +132,13 @@ def test_modules():
     print_header("Testing System Modules")
     
     modules = [
-        'image_capture',
+        'core.cameras',
         'face_recognition_module',
         'core.history',
         'core.registry',
         'report_generator',
         'email_automation',
-        'data_cleanup'
+        'core.retention'
     ]
     
     all_passed = True
@@ -156,7 +156,7 @@ def test_modules():
 def run_all_tests():
     """Run all system tests"""
     print("\n" + "=" * 60)
-    print("AI ATTENDANCE SYSTEM - SYSTEM TEST")
+    print("ClassSense - SYSTEM TEST")
     print("=" * 60)
     
     tests = [

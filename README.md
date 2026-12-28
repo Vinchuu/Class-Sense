@@ -47,5 +47,5 @@ Keep filled registers, face images, reports, credentials and backups out of Git.
 
 ## Historical files
 
-\`attendance_figma_prototype.html\` is an old, untracked wireframe. Its figures and controls are
+\`docs/archive/attendance_figma_prototype.html\` is an old, untracked wireframe. Its figures and controls are
 mock data. The desktop build starts at \`src/main.py\` and has no dependency on the wireframe.
