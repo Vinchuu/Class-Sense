@@ -77,7 +77,7 @@ class TimelinePreview(EvidenceImage):
         self.target = None
         # Dispose cycles left by closed Tk panels on the UI thread. Otherwise
         # Word XML parsing may trigger Tk font finalizers in the photo worker.
-        gc.collect()
+        gc.collect(0)
         self.worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="timeline")
         self.job = self.timer = self.selection = None
         self.bind("<Destroy>", self.close_preview, add="+")

@@ -1018,7 +1018,7 @@ class LiveCaptureTab:
         # Release cycles from closed Tk dialogs on the UI thread before the
         # allocation-heavy Word export can trigger font finalizers on its worker.
         def submit_export():
-            gc.collect()
+            gc.collect(0)
             self.run_job(export, self.report_complete, lambda error: self.report_failed(error, send))
         self.app.after_idle(submit_export)
 

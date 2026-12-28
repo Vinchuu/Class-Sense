@@ -272,3 +272,23 @@ class AuditTests(TestCase):
             insights.Insights.health(Mock(views=rows))
             calls = table.return_value.insert.call_args_list
             self.assertEqual([call.kwargs["values"][3] for call in calls], [0.0, "-"])
+
+    def test_retention_mixed_clocks_without_rewriting_old_records(self):
+        from datetime import timezone, timedelta
+        from core.history import utc_stamp
+        history = History(self.root / "reports")
+        now = datetime.now(timezone.utc)
+        edge = now - timedelta(days=15)
+        stamps = {"old": (edge - timedelta(hours=1)).astimezone(timezone(timedelta(hours=8))).isoformat(),
+                  "new": (edge + timedelta(hours=1)).astimezone(timezone(timedelta(hours=-7))).isoformat(),
+                  "legacy": datetime.now().isoformat(), "bad": "invalid"}
+        with history.connect() as db:
+            for key, value in stamps.items():
+                db.execute("INSERT INTO lectures(id,recorded) VALUES(?,?)", (key,value))
+                db.execute("INSERT INTO review_places VALUES(?,?)", (key,b"x"))
+        self.assertEqual(history.retention_preview().places, (("old",),))
+        history.purge()
+        with history.connect() as db:
+            self.assertEqual(dict(db.execute("SELECT id,recorded FROM lectures")), stamps)
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM review_places").fetchone()[0], 3)
+        self.assertEqual(utc_stamp(now), utc_stamp(now.astimezone()))

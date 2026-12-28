@@ -34,7 +34,7 @@ class CleanupTab:
             note("Could not check local evidence. Check folder access and refresh.", True)
             return
         plan = self.preview
-        cutoff = datetime.fromisoformat(plan.cutoff).strftime("%d %b %Y at %H:%M")
+        cutoff = datetime.fromisoformat(plan.cutoff).astimezone().strftime("%d %b %Y at %H:%M")
         note(f"Older than 15 days   ·   Recorded before {cutoff}", True)
         grid = ctk.CTkFrame(panel, fg_color=SOFT, corner_radius=14)
         grid.pack(fill="x", padx=20, pady=7)

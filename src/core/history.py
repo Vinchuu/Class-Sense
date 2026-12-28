@@ -1,7 +1,7 @@
 """Store the proposed attendance independently of the exported documents."""
 from collections import Counter
 from contextlib import closing, contextmanager
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from io import BytesIO
 from hashlib import sha256
@@ -34,6 +34,22 @@ def draft_rows(db, key, digest):
         digest.update(details)
         digest.update(image)
         yield point, camera, details, image
+
+
+def utc_stamp(value):
+    """Legacy naive values represent the Windows local clock. Never rewrite them."""
+    try:
+        stamp = datetime.fromisoformat(value) if isinstance(value, str) else value
+        if not isinstance(stamp, datetime):
+            return None
+        return stamp.astimezone(timezone.utc).isoformat(timespec="microseconds")
+    except (ValueError, OverflowError, OSError):
+        # An invalid date cannot authorize either access or deletion.
+        return None
+
+
+def retention_cutoff(days=15):
+    return utc_stamp(datetime.now(timezone.utc) - timedelta(days=days))
 
 
 class History:
@@ -84,6 +100,7 @@ class History:
     @contextmanager
     def connect(self):
         with closing(sqlite3.connect(self.path)) as db:
+            db.create_function("utc_stamp", 1, utc_stamp)
             db.execute("PRAGMA foreign_keys=ON")
             db.execute("PRAGMA secure_delete=ON")
             with db:
@@ -91,9 +108,9 @@ class History:
 
     def draft_photo(self, draft, point, camera):
         with self.connect() as db:
-            cutoff = (datetime.now() - timedelta(days=15)).isoformat()
+            cutoff = retention_cutoff()
             row = db.execute("""SELECT image FROM draft_views JOIN drafts ON id=draft
-                                WHERE draft=? AND checkpoint=? AND camera=? AND created>=?""",
+                                WHERE draft=? AND checkpoint=? AND camera=? AND utc_stamp(created)>=?""",
                              (draft, point, camera, cutoff)).fetchone()
         if not row:
             raise ValueError("Saved checkpoint photo missing or expired.")
@@ -114,7 +131,7 @@ class History:
             return
         with self.connect() as db:
             db.execute("INSERT OR IGNORE INTO drafts VALUES(?,?,?)",
-                       (lecture.draft_id, datetime.now().isoformat(), protected_json(header)))
+                       (lecture.draft_id, utc_stamp(datetime.now(timezone.utc)), protected_json(header)))
             db.executemany("INSERT INTO draft_views VALUES(?,?,?,?,?)", rows)
         # A failed commit must leave every JPEG in memory for the report.
         if release_images:
@@ -124,32 +141,33 @@ class History:
 
     def unfinished_count(self):
         """Only check for the first saved view of each draft on the dashboard."""
-        cutoff = (datetime.now() - timedelta(days=15)).isoformat()
+        cutoff = retention_cutoff()
         with self.connect() as db:
-            return db.execute("""SELECT COUNT(*) FROM drafts WHERE created>=?
+            return db.execute("""SELECT COUNT(*) FROM drafts WHERE utc_stamp(created)>=?
                 AND EXISTS (SELECT 1 FROM draft_views WHERE draft=id)""", (cutoff,)).fetchone()[0]
 
     def unfinished(self):
-        cutoff = (datetime.now() - timedelta(days=15)).isoformat()
+        cutoff = retention_cutoff()
         with self.connect() as db:
             return db.execute("""SELECT id, created, COUNT(DISTINCT checkpoint)
-                FROM drafts JOIN draft_views ON draft=id WHERE created>=?
-                GROUP BY id ORDER BY created DESC""", (cutoff,)).fetchall()
+                FROM drafts JOIN draft_views ON draft=id WHERE utc_stamp(created)>=?
+                GROUP BY id ORDER BY utc_stamp(created) DESC""", (cutoff,)).fetchall()
 
     def draft_summaries(self):
         """Read protected headers and final timestamps without loading camera images."""
-        cutoff = (datetime.now() - timedelta(days=15)).isoformat()
+        cutoff = retention_cutoff()
         with self.connect() as db:
             rows = db.execute("""
                 SELECT id, created, header, COUNT(DISTINCT checkpoint), COUNT(*),
                        (SELECT details FROM draft_views WHERE draft=id
                         ORDER BY checkpoint DESC, camera LIMIT 1)
-                FROM drafts JOIN draft_views ON draft=id WHERE created>=?
-                GROUP BY id ORDER BY created DESC, id DESC""", (cutoff,)).fetchall()
+                FROM drafts JOIN draft_views ON draft=id WHERE utc_stamp(created)>=?
+                GROUP BY id ORDER BY utc_stamp(created) DESC, id DESC""", (cutoff,)).fetchall()
         summaries = []
         for key, created, header, points, views, details in rows:
+            created = datetime.fromisoformat(created).astimezone().isoformat()
             record = dict(key=key, created=created, points=points, views=views,
-                          expires=datetime.fromisoformat(created) + timedelta(days=15))
+                          expires=(datetime.fromisoformat(utc_stamp(created)) + timedelta(days=15)).astimezone())
             try:
                 data = json.loads(decode(header))
                 try:
@@ -178,8 +196,8 @@ class History:
         points = set()
         count = 0
         with self.connect() as db:
-            cutoff = (datetime.now() - timedelta(days=15)).isoformat()
-            row = db.execute("SELECT header FROM drafts WHERE id=? AND created>=?", (key, cutoff)).fetchone()
+            cutoff = retention_cutoff()
+            row = db.execute("SELECT header FROM drafts WHERE id=? AND utc_stamp(created)>=?", (key, cutoff)).fetchone()
             if not row:
                 raise ValueError("This lecture was saved or expired.")
             try:
@@ -226,7 +244,7 @@ class History:
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             draft = db.execute("SELECT created,header FROM drafts WHERE id=?", (lecture.draft_id,)).fetchone()
-            if draft and draft[0] < (datetime.now() - timedelta(days=15)).isoformat():
+            if draft and (utc_stamp(draft[0]) or "") < retention_cutoff():
                 raise ValueError("This lecture draft expired. Reopen the dashboard.")
             if lecture.recovered:
                 if not draft:
@@ -237,7 +255,7 @@ class History:
                     raise ValueError("Saved checkpoints changed. Reopen the dashboard.")
             db.execute("INSERT INTO lectures VALUES(?,?,?,?,?,?,?)",
                        (key, lecture.day, lecture.subject, lecture.start, end,
-                        len(lecture.checkpoints()), draft[0] if draft else now.isoformat()))
+                        len(lecture.checkpoints()), utc_stamp(draft[0] if draft else now)))
             if lecture.term:
                 db.execute("INSERT INTO lecture_terms VALUES(?,?)",(key,lecture.term))
             db.executemany("INSERT INTO observations VALUES(?,?,?,?,?)",
@@ -283,10 +301,10 @@ class History:
             view.image_reader = partial(self.local_photo, key, pos) if view.image is None else None
 
     def local_photo(self, key, position):
-        cutoff = (datetime.now() - timedelta(days=15)).isoformat()
+        cutoff = retention_cutoff()
         with self.connect() as db:
             row = db.execute("""SELECT image FROM local_photos JOIN lectures ON id=lecture
-                                WHERE lecture=? AND position=? AND recorded>=?""",
+                                WHERE lecture=? AND position=? AND utc_stamp(recorded)>=?""",
                              (key, position, cutoff)).fetchone()
         if not row:
             raise ValueError("Photo missing or expired.")
@@ -294,7 +312,7 @@ class History:
 
     def save_place(self, key, student, position):
         """Keep only the selected identifiers. The lecture sets the expiry date."""
-        cutoff = (datetime.now() - timedelta(days=15)).isoformat()
+        cutoff = retention_cutoff()
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             available = db.execute("""
@@ -302,7 +320,7 @@ class History:
                 JOIN observations o ON o.lecture=l.id
                 JOIN camera_views v ON v.lecture=l.id
                 WHERE l.id=? AND o.student=? AND v.position=? AND v.faces IS NOT NULL
-                AND l.recorded>=?""", (key, student, position, cutoff)).fetchone()
+                AND utc_stamp(l.recorded)>=?""", (key, student, position, cutoff)).fetchone()
             if not available:
                 raise ValueError("The selected view is unavailable or expired.")
             db.execute("""INSERT INTO review_places VALUES(?,?)
@@ -310,10 +328,10 @@ class History:
                        (key, protected_json([student, position])))
 
     def review_place(self, key):
-        cutoff = (datetime.now() - timedelta(days=15)).isoformat()
+        cutoff = retention_cutoff()
         with self.connect() as db:
             row = db.execute("""SELECT place FROM review_places JOIN lectures ON lecture=id
-                                WHERE id=? AND recorded>=?""", (key, cutoff)).fetchone()
+                                WHERE id=? AND utc_stamp(recorded)>=?""", (key, cutoff)).fetchone()
         if row:
             try:
                 student, position = json.loads(decode(row[0]))
@@ -334,14 +352,14 @@ class History:
                  FROM lectures LEFT JOIN lecture_terms ON session_id=id """
         with self.connect() as db:
             if key is None:
-                return db.execute(sql + "ORDER BY recorded DESC LIMIT 1").fetchone()
+                return db.execute(sql + "ORDER BY utc_stamp(recorded) DESC, recorded DESC, id DESC LIMIT 1").fetchone()
             return db.execute(sql + "WHERE id=?", (key,)).fetchone()
 
     def sessions(self):
         with self.connect() as db:
             return db.execute("""SELECT id,day,start,subject || coalesce(' · ' || term,''),captures
                 FROM lectures LEFT JOIN lecture_terms ON session_id=id
-                ORDER BY recorded DESC""").fetchall()
+                ORDER BY utc_stamp(recorded) DESC, recorded DESC, id DESC""").fetchall()
 
     def trends(self, key):
         """Up to eight lectures through this one, matching subject, semester and student IDs."""
@@ -353,17 +371,17 @@ class History:
                     LEFT JOIN lecture_terms t ON t.session_id=l.id
                     LEFT JOIN lecture_terms a ON a.session_id=anchor.id
                     WHERE coalesce(t.term,'')=coalesce(a.term,'')
-                    AND (l.day,l.start,l.recorded,l.id) <=
-                        (anchor.day,anchor.start,anchor.recorded,anchor.id)
+                    AND (l.day,l.start,utc_stamp(l.recorded),l.id) <=
+                        (anchor.day,anchor.start,utc_stamp(anchor.recorded),anchor.id)
                     AND NOT EXISTS (SELECT student FROM observations WHERE lecture=l.id
                                     EXCEPT SELECT student FROM observations WHERE lecture=anchor.id)
                     AND NOT EXISTS (SELECT student FROM observations WHERE lecture=anchor.id
                                     EXCEPT SELECT student FROM observations WHERE lecture=l.id)
-                    ORDER BY l.day DESC,l.start DESC,l.recorded DESC,l.id DESC LIMIT 8)
+                    ORDER BY l.day DESC,l.start DESC,utc_stamp(l.recorded) DESC,l.id DESC LIMIT 8)
                 SELECT id,day,start,count(*),sum(status='Present'),sum(status='Review'),
                        sum(status='Not detected')
                 FROM recent JOIN observations ON lecture=id GROUP BY id
-                ORDER BY day DESC,start DESC,recorded DESC,id DESC""", (key,)).fetchall()
+                ORDER BY day DESC,start DESC,utc_stamp(recorded) DESC,id DESC""", (key,)).fetchall()
 
     def paired(self, key):
         with self.connect() as db:
@@ -376,10 +394,10 @@ class History:
             return db.execute("SELECT COUNT(*) FROM camera_views WHERE lecture=?", (key,)).fetchone()[0]
 
     def views(self, key, *, include_faces=True):
-        cutoff = (datetime.now() - timedelta(days=15)).isoformat()
+        cutoff = retention_cutoff()
         with self.connect() as db:
             rows = db.execute("""SELECT position,point,camera,stamp,metrics,
-                CASE WHEN ? AND recorded>=? THEN faces END, recorded<? FROM camera_views JOIN lectures ON id=lecture
+                CASE WHEN ? AND utc_stamp(recorded)>=? THEN faces END, COALESCE(utc_stamp(recorded)<?,1) FROM camera_views JOIN lectures ON id=lecture
                 WHERE id=? ORDER BY position""", (include_faces, cutoff, cutoff, key))
             result = []
             for position,point,camera,stamp,metrics,faces,expired in rows:
@@ -402,8 +420,8 @@ class History:
             rows = db.execute("""
                 SELECT day, start, subject || coalesce(' · ' || term,''), captures, SUM(status='Present'),
                        SUM(status='Review'), SUM(status='Not detected'), id
-                FROM (SELECT * FROM lectures ORDER BY recorded DESC LIMIT 12) LEFT JOIN lecture_terms ON session_id=id
-                JOIN observations ON id=lecture GROUP BY id ORDER BY recorded DESC""").fetchall()
+                FROM (SELECT * FROM lectures ORDER BY utc_stamp(recorded) DESC, recorded DESC, id DESC LIMIT 12) LEFT JOIN lecture_terms ON session_id=id
+                JOIN observations ON id=lecture GROUP BY id ORDER BY utc_stamp(recorded) DESC, recorded DESC, id DESC""").fetchall()
             return today, rows if include_keys else [r[:-1] for r in rows]
 
     def find_lectures(self, query="", unresolved=False, offset=0, *, status=None, show_finish=False):
@@ -423,8 +441,8 @@ class History:
                        AND status IN ('Review','Not detected'))""" if status == "All present" else ""
         params = (offset,)
         if status == "Saved place":
-            complete = "AND recorded>=? AND EXISTS (SELECT 1 FROM review_places WHERE lecture=id)"
-            params = ((datetime.now() - timedelta(days=15)).isoformat(), offset)
+            complete = "AND utc_stamp(recorded)>=? AND EXISTS (SELECT 1 FROM review_places WHERE lecture=id)"
+            params = (retention_cutoff(), offset)
         terms = query.casefold().split()
         search = "matches_lecture(subject,term,day,start,finish,id) AND" if terms else ""
         extra = "finish," if show_finish else ""
@@ -440,12 +458,12 @@ class History:
                     FROM lectures LEFT JOIN lecture_terms ON session_id=id
                     WHERE {search} EXISTS (SELECT 1 FROM observations WHERE lecture=id {condition})
                     {complete}
-                    ORDER BY day DESC, start DESC, recorded DESC, id DESC LIMIT 13 OFFSET ?
+                    ORDER BY day DESC, start DESC, utc_stamp(recorded) DESC, id DESC LIMIT 13 OFFSET ?
                 )
                 SELECT day, start, {extra} title, captures, SUM(status='Present'),
                        SUM(status='Review'), SUM(status='Not detected'), id
                 FROM page JOIN observations ON lecture=id
-                GROUP BY id ORDER BY day DESC, start DESC, recorded DESC, id DESC
+                GROUP BY id ORDER BY day DESC, start DESC, utc_stamp(recorded) DESC, id DESC
                 """, params).fetchall()
 
     def month(self, month):
@@ -453,7 +471,7 @@ class History:
             return db.execute("""
                 WITH ranked AS (
                     SELECT subject, term, student, status, FIRST_VALUE(label) OVER (
-                        PARTITION BY subject, term, student ORDER BY day DESC, start DESC, recorded DESC, id DESC
+                        PARTITION BY subject, term, student ORDER BY day DESC, start DESC, utc_stamp(recorded) DESC, id DESC
                     ) AS latest
                     FROM lectures JOIN observations ON id=lecture LEFT JOIN lecture_terms ON session_id=id
                     WHERE day BETWEEN ? AND ?)
@@ -463,19 +481,19 @@ class History:
                 """, (month + "-01", month + "-31")).fetchall()
 
     def expired(self, days=15):
-        cutoff = (datetime.now() - timedelta(days=days)).isoformat()
+        cutoff = retention_cutoff(days)
         with self.connect() as db:
             files = list(expired_files(db, self.reports, cutoff))
         return (item.path for item in files)
 
     def retention_preview(self):
-        cutoff = (datetime.now() - timedelta(days=15)).isoformat()
+        cutoff = retention_cutoff()
         with self.connect() as db:
             db.execute("BEGIN")
             return preview(db, self.reports, cutoff)
 
     def purge(self, *, confirmed=None):
-        cutoff = (datetime.now() - timedelta(days=15)).isoformat()
+        cutoff = retention_cutoff()
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             if confirmed is not None:
@@ -483,13 +501,13 @@ class History:
                     raise PreviewChanged("Expired evidence changed. Review the updated counts before removing it.")
                 cutoff = confirmed.cutoff
                 files = confirmed.files
-            db.execute("DELETE FROM drafts WHERE created < ?", (cutoff,))
+            db.execute("DELETE FROM drafts WHERE utc_stamp(created)<?", (cutoff,))
             db.execute("""DELETE FROM review_places WHERE lecture IN
-                        (SELECT id FROM lectures WHERE recorded < ?)""", (cutoff,))
+                        (SELECT id FROM lectures WHERE utc_stamp(recorded)<?)""", (cutoff,))
             db.execute("""DELETE FROM local_photos WHERE lecture IN
-                        (SELECT id FROM lectures WHERE recorded < ?)""", (cutoff,))
+                        (SELECT id FROM lectures WHERE utc_stamp(recorded)<?)""", (cutoff,))
             db.execute("""UPDATE camera_views SET faces=NULL WHERE faces IS NOT NULL AND lecture IN
-                        (SELECT id FROM lectures WHERE recorded < ?)""", (cutoff,))
+                        (SELECT id FROM lectures WHERE utc_stamp(recorded)<?)""", (cutoff,))
         if confirmed is None:
             with self.connect() as db:
                 files = list(expired_files(db, self.reports, cutoff))

@@ -25,7 +25,7 @@ class EvidenceFile:
 
 def expired_files(db, reports, cutoff):
     # Enumerate actual files once. Never construct paths from database IDs.
-    keys = {key for key, in db.execute("SELECT id FROM lectures WHERE recorded < ?", (cutoff,))}
+    keys = {key for key, in db.execute("SELECT id FROM lectures WHERE utc_stamp(recorded)<?", (cutoff,))}
     if not keys or reports.is_symlink() or getattr(reports, "is_junction", lambda: False)():
         return
     for folder, suffix in ((reports, ".docx"), (reports / "scores", ".csv")):
@@ -79,11 +79,11 @@ def preview(db, reports, cutoff):
         cutoff,
         tuple(sorted(expired_files(db, reports, cutoff), key=lambda item: item.path)),
         records("""SELECT lecture, position FROM local_photos JOIN lectures ON lecture=id
-                   WHERE recorded < ? ORDER BY lecture, position"""),
+                   WHERE utc_stamp(recorded)<? ORDER BY lecture, position"""),
         records("""SELECT lecture, position FROM camera_views JOIN lectures ON lecture=id
-                   WHERE recorded < ? AND faces IS NOT NULL ORDER BY lecture, position"""),
+                   WHERE utc_stamp(recorded)<? AND faces IS NOT NULL ORDER BY lecture, position"""),
         records("""SELECT lecture FROM review_places JOIN lectures ON lecture=id
-                   WHERE recorded < ? ORDER BY lecture"""),
+                   WHERE utc_stamp(recorded)<? ORDER BY lecture"""),
         records("""SELECT id, created, COUNT(draft) FROM drafts LEFT JOIN draft_views ON draft=id
-                   WHERE created < ? GROUP BY id, created ORDER BY id"""),
+                   WHERE utc_stamp(created)<? GROUP BY id, created ORDER BY id"""),
     )
