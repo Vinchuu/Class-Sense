@@ -17,8 +17,14 @@ def photo_quality(view):
     flagged = sum(face.flagged for face in view.detections)
     stability = view.metrics.get("stability")
     detail = view.metrics.get("detail")
+    regions = (view.metrics.get("region_quality") or {}).values()
+    seen = sum(cell.get("seen", 0) for cell in regions)
+    # Focus and exposure may both fail on the same face. Keep the rates separate.
+    usable = sum(cell.get("usable", 0) for cell in regions) / seen if seen else -1
+    exposed = 1 - sum(cell.get("dark", 0) + cell.get("bright", 0)
+                      for cell in regions) / seen if seen else -1
     # Cap detail so noisy images cannot dominate once both are clear enough.
-    return (-flagged, -warnings, stability if stability is not None else -1,
+    return (-flagged, usable, exposed, -warnings, stability if stability is not None else -1,
             min(detail, 100) if detail is not None else -1)
 
 

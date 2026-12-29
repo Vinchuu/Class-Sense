@@ -31,6 +31,16 @@ class CompactReportTests(unittest.TestCase):
             faces = [Detection((1, 2, 4, 8), key, .8, "strong") for key in names]
             self.lecture.captures.append(Capture("09:00", faces, img.getvalue(), 1, i))
 
+    def test_report_prefers_clear_seats_over_a_sharp_background(self):
+        first, other = self.lecture.captures[1], self.lecture.captures[5]
+        first.metrics.update(detail=100, region_quality={"A1": {"seen":5, "usable":4}})
+        other.metrics.update(detail=60, region_quality={"C1": {"seen":5, "usable":5}})
+        self.assertEqual(select_photos(self.lecture), [6, 4, 5])
+        first.metrics["region_quality"]["A1"].update(usable=5, dark=2)
+        self.assertEqual(select_photos(self.lecture), [6, 4, 5])
+        other.detections.pop()
+        self.assertEqual(select_photos(self.lecture), [2, 4, 5])
+
     def test_maximizes_new_students_not_raw_face_count(self):
         self.lecture.captures[0].detections.extend([Detection((), None, 0, "unknown")]*30)
         self.assertEqual(select_photos(self.lecture), [2, 4, 5])
