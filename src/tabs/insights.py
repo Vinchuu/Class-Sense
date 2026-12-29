@@ -794,6 +794,14 @@ class Insights(ctk.CTkToplevel):
         dup = sum(bool(v.get("duplicates")) for v in self.views)
         scope = str(dup) if all("duplicates" in v for v in self.views) else "unavailable"
         note(self.box, f"Views with duplicate candidates   {scope}     ·     Presentation flags   {flagged} of {checked} checks")
+        overlaps = [v["camera_overlap"] for v in self.views if "camera_overlap" in v]
+        if overlaps:
+            shared = sum(item["shared"] for item in overlaps)
+            unique = sum(item["unique"] for item in overlaps)
+            extra = sum(item["redundant"] for item in overlaps)
+            note(self.box, f"Camera overlap across {len(overlaps)} checkpoints   ·   "
+                 f"{shared} shared matches, {unique-shared} on one camera only. "
+                 f"{extra} extra sightings counted once with the original match.")
         repeated = sum(len(v.get("duplicate_feeds", ())) for v in self.views)
         if repeated:
             note(self.box, f"Repeated views across cameras skipped   {repeated}   ·   Check the camera source settings.")

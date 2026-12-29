@@ -41,6 +41,18 @@ class CompactReportTests(unittest.TestCase):
         other.detections.pop()
         self.assertEqual(select_photos(self.lecture), [2, 4, 5])
 
+    def test_overlap_deduplicates_by_camera_and_checkpoint(self):
+        views = self.lecture.captures
+        for v, camera in zip(views, (1, 2, 3, 1)):
+            v.camera, v.checkpoint = camera, 1
+        views[0].detections *= 2
+        views[1].detections[2].decision = "review"
+        # A and B on three cameras, C on one, D E F G on one each.
+        before = self.lecture.assess()
+        self.assertEqual(list(self.lecture.camera_overlap().values()),
+                         [dict(unique=7, shared=2, redundant=4)])
+        self.assertEqual(self.lecture.assess(), before)
+
     def test_maximizes_new_students_not_raw_face_count(self):
         self.lecture.captures[0].detections.extend([Detection((), None, 0, "unknown")]*30)
         self.assertEqual(select_photos(self.lecture), [2, 4, 5])

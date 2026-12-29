@@ -246,6 +246,7 @@ class History:
 
     def save(self, key, lecture, end, now, report_photos=None):
         results, counts = lecture.assess()
+        overlap = lecture.camera_overlap()
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             draft = db.execute("SELECT created,header FROM drafts WHERE id=?", (lecture.draft_id,)).fetchone()
@@ -273,6 +274,9 @@ class History:
                 details = [[f.student, f.decision, f.box, f.flagged] for f in view.detections]
                 metrics = dict(view.metrics, strict_timing=lecture.strict_timing, paired_timing=lecture.paired_timing, missing=lecture.missing.get(view.checkpoint, ""))
                 identities = Counter(f.student for f in view.detections if f.student)
+                summary = overlap.pop(view.checkpoint or pos, None)
+                if summary is not None:
+                    metrics["camera_overlap"] = summary
                 metrics["duplicates"] = sum(n > 1 for n in identities.values())
                 metrics["flagged"] = sum(f.flagged for f in view.detections)
                 metrics["checked"] = sum(f.spoof is not None for f in view.detections)

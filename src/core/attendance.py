@@ -220,6 +220,23 @@ class Lecture:
                    for key in self.roster}
         return results, counts
 
+    def camera_overlap(self):
+        """Store one anonymous summary per multi-camera checkpoint."""
+        roster = set(self.roster)
+        result = {}
+        for point, group in self.checkpoints().items():
+            cameras = {}
+            for view in group:
+                cameras.setdefault(view.camera, set()).update(
+                    f.student for f in view.detections if f.student in roster
+                    and f.decision in ("strong", "probable", "adaptive"))
+            if len(cameras) < 2:
+                continue
+            hits = Counter(key for keys in cameras.values() for key in keys)
+            result[point] = dict(unique=len(hits), shared=sum(n > 1 for n in hits.values()),
+                                        redundant=sum(hits.values()) - len(hits))
+        return result
+
     def counts(self, adaptive=True):
         accepted = ("strong", "probable", "adaptive") if adaptive else ("strong", "probable")
         counts = Counter()

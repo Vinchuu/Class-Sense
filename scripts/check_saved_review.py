@@ -170,6 +170,7 @@ def check(app, folder):
         find(win.box, ctk.CTkOptionMenu).cget("command")("Camera 1")
         assert cell("A1") is first_cell and forward.cget("state") == "normal"
         win.render("Camera health")
+        assert note_contains("1188 shared matches, 0 on one camera only")
         health = find(win.box, ttk.Treeview)
         health.selection_set(health.get_children()[0])
         app.update()
