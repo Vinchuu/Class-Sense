@@ -50,7 +50,8 @@ def sample(folder, count):
             faces.append(Detection((125, 90, 180, 144), ids[-2], .45, "review"))
         lecture.captures.append(Capture(f"09:{i//2*10:02}", faces, buffer.getvalue(), 1+i%2, 1+i//2))
     for capture in lecture.captures[::2]:
-        capture.metrics.update(cells=[[1, 1]]+[[0,0] for _ in range(11)],
+        capture.metrics.update(mode="Fast", total_ms=100, detect_ms=20, embed_ms=70, embedded=10,
+                               cells=[[1, 1]]+[[0,0] for _ in range(11)],
                                region_quality={"A1":{"seen":1,"usable":1,"dark":1}})
     lecture.captures[5].metrics["similar_point"] = 1
     lecture.captures[0].metrics["duplicate_feeds"] = ["Camera 3 repeated camera 1 at checkpoint 1"]
@@ -176,6 +177,9 @@ def check(app, folder):
         app.update()
         assert any(isinstance(w, ctk.CTkLabel) and "Camera 3 repeated camera 1" in w.cget("text")
                    for w in widgets(win.box))
+        win.render("Model")
+        speeds = find(win.box, ttk.Treeview)
+        assert speeds.item(speeds.get_children()[0], "values")[-2:] == ("—", "100.0")
         win.render("Trends")
         app.update()
         assert any(isinstance(w, ctk.CTkProgressBar) for w in widgets(win.box))

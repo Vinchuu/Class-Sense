@@ -26,6 +26,15 @@ class AnalysisTests(unittest.TestCase):
         self.assertEqual(rows[1], (1, "Fast", 2, 4, 20, 30, 90, 100))
         self.assertEqual(rows[0][1], "Balanced")
 
+    def test_benchmark_uses_total_time_and_nearest_rank(self):
+        from core.analysis import model_timings
+        sample = dict(camera=1, mode="Fast", detect_ms=3, embed_ms=5, total_ms=10, embedded=2)
+        views = [sample]*19 + [dict(sample, total_ms=210), dict(sample, total_ms=float("nan")),
+                              dict(sample, camera=2, total_ms=0)]
+        rows = list(model_timings(views, benchmark=True))
+        self.assertEqual(rows[0][-3:], (210, 10, 100))
+        self.assertEqual(rows[1][-2:], ("—", "—"))
+
     def test_drift_uses_only_current_roster_and_best_original(self):
         from core.analysis import drift_counts
         a, b = np.eye(2)

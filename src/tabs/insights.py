@@ -347,13 +347,14 @@ class Insights(ctk.CTkToplevel):
         elif any(v.get("paired_timing") for v in self.views):
             note(self.box, "This lecture required two matches at least 60 seconds apart.")
         note(self.box, "SCRFD detection and ArcFace processing   /   Median milliseconds per image")
-        timings = list(model_timings(self.views))
+        timings = list(model_timings(self.views, benchmark=True))
         if timings:
             grid = table(self.box, [("Cam", 50), ("Mode", 90), ("Views", 60), ("Faces", 65),
-                                    ("Detect", 85), ("Prep + embed", 130), ("Total", 80), ("Peak", 80)], height=3)
+                                    ("Detect", 85), ("Prep + embed", 130), ("Total", 80), ("Peak", 65),
+                                    ("P95", 65), ("Faces/s", 78)], height=3)
             for row in timings:
                 grid.insert("", "end", values=row)
-            note(self.box, "Faces counts embedded crops. Total includes ranking, optional checks and image encoding.")
+            note(self.box, "Faces/s uses embedded crops over total processing time, including ranking and encoding. P95 shows the 95th percentile of total time after 20 views per camera and mode.")
         else:
             note(self.box, "No timing data for this lecture. Practice simulations skip the recognition models.")
         repeated = sum(row[5] >= 2 for row in self.rows)

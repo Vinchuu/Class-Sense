@@ -97,16 +97,26 @@ def compare(rows, labels, *, include_counts=False):
     return results
 
 
-def model_timings(views):
+def model_timings(views, *, benchmark=False):
+    from math import isfinite
     groups = {}
     for view in views:
-        if all(view.get(k) is not None for k in ("detect_ms", "embed_ms", "total_ms", "embedded")):
+        if all(isinstance(view.get(k), (int, float)) and isfinite(view[k]) and view[k] >= 0
+               for k in ("detect_ms", "embed_ms", "total_ms", "embedded")):
             groups.setdefault((view["camera"], view.get("mode", "Unknown")), []).append(view)
     for (camera, mode), group in sorted(groups.items()):
         medians = [round(float(np.median([v[k] for v in group])), 1)
                    for k in ("detect_ms", "embed_ms", "total_ms")]
-        yield (camera, mode, len(group), sum(v["embedded"] for v in group), *medians,
-               round(max(v["total_ms"] for v in group), 1))
+        totals = sorted(v["total_ms"] for v in group)
+        faces = sum(v["embedded"] for v in group)
+        row = (camera, mode, len(group), faces, *medians, round(totals[-1], 1))
+        if benchmark:
+            # Nearest rank. Below 20 samples the 95th percentile is simply the maximum.
+            p95 = round(totals[-1-len(totals)//20], 1) if len(totals) >= 20 else "—"
+            elapsed = sum(totals)
+            rate = round(1000 * faces / elapsed, 2) if elapsed else "—"
+            row += (p95, rate)
+        yield row
 
 
 def drift_counts(roster, originals, recent, threshold):
