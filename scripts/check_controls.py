@@ -1,5 +1,7 @@
 """Exercise scaled menus and nested keyboard prompts on Windows without a register."""
 from pathlib import Path
+from time import monotonic
+from unittest.mock import patch
 import sys
 import customtkinter as ctk
 
@@ -53,26 +55,42 @@ try:
         parent.destroy()
     ctk.set_widget_scaling(1)
     root.grab_set()
-    def respond(key):
-        window = root.grab_current()
-        try:
-            assert isinstance(window, ctk.CTkToplevel)
-            import win32gui, win32con
-            handle = win32gui.GetParent(window.winfo_id()) or window.winfo_id()
-            assert window._iconbitmap_method_called
-            assert win32gui.SendMessage(handle, win32con.WM_GETICON, 1, 0)
-            entry = next(w for w in window.winfo_children() if isinstance(w, ctk.CTkEntry))
-            entry._entry.focus_force()
-            root.update()
-            entry._entry.event_generate(key)
-        except Exception:
-            if window and window != root:
-                window.destroy()
-            raise
+    def exercise_prompt(window):
+        # Attach the rehearsal only once the dialog has established its grab.
+        deadline = monotonic()+10
 
+        def respond():
+            if not window.winfo_exists():
+                return
+            try:
+                assert monotonic() < deadline, f"Prompt did not handle {key}"
+                if not window.winfo_viewable():
+                    window.after(50, respond)
+                    return
+                assert root.grab_current() == window
+                import win32gui, win32con
+                handle = win32gui.GetParent(window.winfo_id()) or window.winfo_id()
+                assert window._iconbitmap_method_called
+                assert win32gui.SendMessage(handle, win32con.WM_GETICON, 1, 0)
+                entry = next(w for w in window.winfo_children() if isinstance(w, ctk.CTkEntry))
+                if root.focus_get() != entry._entry:
+                    entry._entry.focus_force()
+                else:
+                    entry._entry.event_generate(key)
+                if window.winfo_exists():
+                    window.after(80, respond)
+            except Exception:
+                if window.winfo_exists():
+                    window.destroy()
+                raise
+
+        window.after(300, respond)
+        wait_window(window)
+
+    wait_window = root.wait_window
     for key, result in [("<Return>", "2026-12"), ("<Escape>", None)]:
-        root.after(400, respond, key)
-        value = ui.ask_text("Test", "Month", parent=root, initialvalue="2026-12")
+        with patch.object(root, "wait_window", exercise_prompt):
+            value = ui.ask_text("Test", "Month", parent=root, initialvalue="2026-12")
         assert not errors, errors
         assert value == result and root.grab_current() == root
     print("Region maps and menu bounds at 100/125/150/200%, Windows icon, Return, Escape and grab restoration passed")
