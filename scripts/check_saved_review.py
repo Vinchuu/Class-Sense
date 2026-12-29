@@ -180,7 +180,16 @@ def check(app, folder):
         assert len(roster.get_children()) == (200 if status=="All" else 0)
     search = find(overview, ctk.CTkEntry)
     def press(key):
-        app.focus_get().event_generate(key)
+        target = app.focus_get()
+        if target is None:
+            # Windows can deactivate the rehearsal during a background read.
+            # Restore only its previous focus, never guess the shortcut target.
+            previous = win.focus_lastfor()
+            assert previous is not None and previous.winfo_ismapped(), key
+            previous.focus_force()
+            wait_for(app, lambda: app.focus_get() == previous)
+            target = previous
+        target.event_generate(key)
         app.update()
         assert not errors, errors
 
