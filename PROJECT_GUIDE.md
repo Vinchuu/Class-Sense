@@ -104,11 +104,19 @@ The command-line scorer uses a different template that includes the original pro
 | `data/reports/*.txt` | Compact list by status, including details of missed checkpoints |
 | `data/reports/scores/*.csv` | Local technical observations for debugging |
 
-The Word report starts with the photo covering the most distinct matches. The app checks pairs of additional photos for broader coverage. Attendance uses every saved checkpoint. **In app** means the relevant view wasn't selected for Word.
+The Word report starts with the photo covering the most distinct matches. The app checks pairs of additional photos for broader coverage. When coverage ties, it favors fewer presentation flags, a higher share of usable faces and better face lighting. A sharp background alone cannot win that tie. Attendance uses every saved checkpoint. **In app** means the relevant view wasn't selected for Word.
 
 If the report warns about conflicting timestamps, check the images manually. Timed rules exclude the affected checkpoint from confirmation. The sighting can still appear in the observation count. A scheduled gap says nothing about who was absent.
 
 Email is optional. Check the subject and recipient before sending. Treat any sent attachment as a separate copy. Deleting a local report cannot recall it.
+
+## Reading a saved lecture
+
+**Camera health** shows how often cameras agreed on a match at the same checkpoint. If three cameras match the same person, that contributes one shared match and two extra sightings. The same person can count again at a later checkpoint. This is a count of accepted matches, so it cannot tell you how much floor space the cameras share. Older lectures may have no overlap measurements.
+
+**Model** groups timings by camera and capture mode. Compare runs with similar lighting, class size and settings. Faces/s divides all embedded crops by total processing time. P95 is the time at or below which 95% of the measured views finished. It appears after 20 timed views in that group. A single slow view can still exceed it. These figures measure processing speed. Accuracy needs a separate roll call.
+
+**Timeline** shows why a proposal met the lecture rule or needs review. Candidate views can include ambiguous faces. Only accepted matches contribute to the checkpoint count. Multiple angles at one checkpoint cannot satisfy a two-checkpoint rule.
 
 ## Recover an interrupted lecture
 

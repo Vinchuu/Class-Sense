@@ -1,5 +1,6 @@
 """Bounded CPU inference for the two local InsightFace 0.2.1 models."""
 from collections import namedtuple
+from itertools import islice
 
 import cv2
 import numpy as np
@@ -71,7 +72,7 @@ class Regions:
 
 def embeddings(model, frame, regions):
     """Limit temporary activation memory independently of classroom size."""
-    return embed_crops(model, [norm_crop(frame, landmark=face.kps) for face in regions])
+    return embed_crops(model, (norm_crop(frame, landmark=face.kps) for face in regions))
 
 
 def embedding_limit(batch, light, threads):
@@ -87,12 +88,13 @@ def embed_crops(model, aligned):
     batch = model.session.get_inputs()[0].shape[0]
     limit = embedding_limit(batch, LIGHT, THREADS)
     vectors = []
-    for offset in range(0, len(aligned), limit):
-        crops = aligned[offset:offset+limit]
+    source = iter(aligned)
+    while crops := list(islice(source, limit)):
         blob = cv2.dnn.blobFromImages(crops, 1.0 / model.input_std, model.input_size,
                                       (model.input_mean,) * 3, swapRB=True)
         output = model.session.run(model.output_names, {model.input_name: blob})[0]
         if output.shape != (len(crops), 512) or not np.isfinite(output).all():
             raise ValueError("Invalid ArcFace output")
         vectors.extend(output)
+        del blob, crops
     return vectors

@@ -11,13 +11,9 @@ from io import BytesIO
 from core.history import History
 from core.report_links import bookmark, internal_link, representative_faces, select_photos, matched_students
 from core.capture_schedule import lecture_coverage, timing_warning
-from docx.oxml import OxmlElement
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from datetime import datetime
-from docx import Document
-from docx.shared import Inches, Pt, RGBColor
-from docx.enum.text import WD_ALIGN_PARAGRAPH
 import logging
 from config import *
 
@@ -45,6 +41,11 @@ class ReportGenerator:
     
     def lecture_report(self, lecture, end):
         """Return the faculty attachments. Keep similarity scores local."""
+        from docx.oxml import OxmlElement
+        from docx import Document
+        from docx.shared import Inches, Pt, RGBColor
+        from docx.enum.text import WD_ALIGN_PARAGRAPH
+
         if not lecture.captures:
             raise ValueError("No captures available for this report.")
         results, counts = lecture.assess()
@@ -368,6 +369,9 @@ class ReportGenerator:
     
     def _generate_docx_report(self, attendance, emotion_summary, subject, time_start, time_end, base_filename, image_path=None):
         """DOCX format report"""
+        from docx import Document
+        from docx.shared import Inches, Pt
+        from docx.enum.text import WD_ALIGN_PARAGRAPH
         try:
             filepath = os.path.join(REPORTS_DIR, f"{base_filename}.docx")
             

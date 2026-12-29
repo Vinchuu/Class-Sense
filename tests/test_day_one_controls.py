@@ -38,9 +38,12 @@ class DayOneControls(unittest.TestCase):
             return [np.repeat(pixels[:,0,0,0,None],512,axis=1)]
 
         model.session.run.side_effect = infer
-        crops = [np.full((8,8,3), i, np.uint8) for i in range(13)]
+        def crops():
+            for i in range(13):
+                self.assertEqual(len(sizes), i // 6)
+                yield np.full((8,8,3), i, np.uint8)
         with patch("core.inference.LIGHT", False), patch("core.inference.THREADS", 8):
-            vectors = embed_crops(model, crops)
+            vectors = embed_crops(model, crops())
         self.assertEqual(sizes, [6,6,1])
         self.assertEqual([v[0] for v in vectors], list(range(13)))
 

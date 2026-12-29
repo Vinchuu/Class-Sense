@@ -333,7 +333,7 @@ class FaceRecognitionModule:
         if retries:
             try:
                 with self.lock:
-                    mirrors = embed_crops(model,[cv2.flip(aligned[i],1) for i in retries])
+                    mirrors = embed_crops(model, (cv2.flip(aligned[i], 1) for i in retries))
                 combined = [unit(unit(vectors[i])+unit(m)) for i,m in zip(retries,mirrors,strict=True)]
                 mirrored_ranks = self.db.candidates(mirrors,lecture.roster)
                 combined_ranks = self.db.candidates(combined,lecture.roster)

@@ -1,10 +1,6 @@
 """Internal Word bookmarks and one representative photo per roster entry."""
 from itertools import combinations
 
-from docx.oxml import OxmlElement
-from docx.oxml.ns import qn
-from docx.shared import RGBColor
-
 
 def matched_students(view, roster):
     return {face.student for face in view.detections
@@ -98,6 +94,9 @@ def representative_faces(views):
 
 
 def bookmark(paragraph, name, identifier):
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+
     start = OxmlElement("w:bookmarkStart")
     start.set(qn("w:id"), str(identifier))
     start.set(qn("w:name"), name)
@@ -111,6 +110,10 @@ def bookmark(paragraph, name, identifier):
 
 def internal_link(paragraph, text, target):
     """Link only to a generated bookmark in this document."""
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+    from docx.shared import RGBColor
+
     link = OxmlElement("w:hyperlink")
     link.set(qn("w:anchor"), target)
     run = paragraph.add_run(text)
