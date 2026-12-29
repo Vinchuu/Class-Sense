@@ -73,7 +73,18 @@ The experiment runner prints the new trial folder. Open `report.html` there. The
 | 1801–1840 | Lookalikes with varying outside enrollment | `visitor_trials.csv` | `visitors.csv` |
 | 2101–2140 | Mixed and consistent enrollment photos | `support_trials.csv` | `support.csv` |
 
-The four detailed CSVs contain 680 comparison rows. Several rows reuse the same students and probes. Don't add their denominators. The ninth CSV, `images.csv`, records 11 image conditions in three modes. All 33 measurements share one source. Check the detected and embedded columns separately when the proposal is **Not detected**.
+The four detailed CSVs contain 680 comparison rows. Several rows reuse the same students and probes. Don't add their denominators.
+
+### Face size and image quality
+
+Run the experiment command above, then open **Face size** in the desktop experiment window. The ninth CSV, `images.csv`, retains the 33 original stress measurements. New runs append 56 rows with a populated `target_px`. The desktop hides this view for older runs. The HTML report includes a width summary and the individual measurements.
+
+- Seven widths (8, 12, 16, 24, 40, 64 and 88 px) each get four separate transforms. Blur uses σ 1.5 px after resizing. Exposure multiplies pixel values by 0.35 or 1.6 with saturation. The clear view uses neither change.
+- For each pair, check that `frame_sha256` matches. Only Fast and Balanced are compared here. Both see the same pixels and use the same single-source reference.
+- `projected_px` is the box width after rounding the resized frame dimensions. `detected_px` is the measured box width, blank if there was no box with at least 0.30 intersection over union against the projected box.
+- `detections` and `usable` count the whole frame. `target_detected` and `target_embedded` refer to the overlapping face. Quality rejection, unknown identity and a missing box are different outcomes. A usable embedding alone cannot establish attendance.
+
+The source is one photograph. Pixel widths do not establish physical distance or accuracy in a real classroom. The active attendance policy is unchanged.
 
 ### Verify a saved run
 

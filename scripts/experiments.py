@@ -15,7 +15,7 @@ from core.experiment_output import staged_run, verify_run, model_snapshot, check
 
 def write_csv(path, rows):
     with path.open("x", encoding="utf-8-sig", newline="") as stream:
-        writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
+        writer = csv.DictWriter(stream, fieldnames=list(dict.fromkeys(key for row in rows for key in row)))
         writer.writeheader()
         writer.writerows(rows)
 
@@ -142,7 +142,40 @@ but no usable embedding reached matching. Timings are single observations. See c
 source fingerprints, expected labels and seeds.</p>
 <table><thead><tr><th scope="col">Condition</th><th scope="col">Mode</th><th scope="col">Detected</th><th scope="col">Embedded</th><th scope="col">Score</th><th scope="col">Proposal</th><th scope="col">Retries</th><th scope="col">Supported</th><th scope="col">Masked embeddings</th><th scope="col">ms</th></tr></thead><tbody>"""
     for row in images:
-        html += "<tr>" + "".join(f"<td>{escape(str(v)) if v is not None else '—'}</td>" for v in row.values()) + "</tr>"
+        if "target_px" not in row:
+            html += "<tr>" + "".join(f"<td>{escape(str(v)) if v is not None else '—'}</td>" for v in row.values()) + "</tr>"
+    probes = [r for r in images if "target_px" in r]
+    if probes:
+        html += """</tbody></table></article><article><h2>Face size and image quality</h2>
+<p>Each frame is 512 × 512. The reference box is scaled to the target width and kept at the same location.
+Clear, blur (σ 1.5 px), dim (35%) and bright (160%) are tested separately.
+Fast and Balanced see the same pixels. Width is a simulation of image detail, not a seating distance.</p>
+<p>Found requires at least 30% intersection over union with the expected box. Usable counts only that face
+after quality filtering. Frame totals in images.csv include unrelated detections. Each cell below counts
+usable views out of four transforms of one person. These are not independent students.</p>
+<table><thead><tr><th scope="col">Target</th><th scope="col">Fast usable</th><th scope="col">Balanced usable</th></tr></thead><tbody>"""
+        for width in sorted({r["target_px"] for r in probes}):
+            html += f"<tr><th scope='row'>{width} px</th>"
+            for mode in ("Fast", "Balanced"):
+                group = [r for r in probes if r["target_px"] == width and r["mode"] == mode]
+                html += f"<td>{sum(r['target_embedded'] for r in group)} / {len(group)}</td>"
+            html += "</tr>"
+        pairs = {}
+        for row in probes:
+            pairs.setdefault((row["target_px"], row["transform"]), {})[row["mode"]] = row
+        gained = sum(p["Balanced"]["target_embedded"] > p["Fast"]["target_embedded"] for p in pairs.values())
+        lost = sum(p["Balanced"]["target_embedded"] < p["Fast"]["target_embedded"] for p in pairs.values())
+        changed = sum(p["Balanced"]["proposal"] != p["Fast"]["proposal"] for p in pairs.values())
+        html += f"""</tbody></table><p>Across {len(pairs)} matched pairs, Balanced gained {gained} usable views
+and lost {lost} compared with Fast. The single-capture proposal changed in {changed} pairs.
+An embedding alone does not establish identity.</p><h3>Individual views</h3>
+<table><thead><tr><th scope="col">Target px</th><th scope="col">Transform</th><th scope="col">Mode</th>
+<th scope="col">Found px</th><th scope="col">Detected</th><th scope="col">Usable</th>
+<th scope="col">Decision</th><th scope="col">Proposal</th><th scope="col">ms</th></tr></thead><tbody>"""
+        for row in probes:
+            html += "<tr>" + "".join(f"<td>{escape(str(row[k])) if row[k] is not None else '—'}</td>"
+                for k in ("target_px", "transform", "mode", "detected_px", "target_detected",
+                          "target_embedded", "outcome", "proposal", "processing_ms")) + "</tr>"
     return html + "</tbody></table></article></body></html>"
 
 
@@ -182,9 +215,12 @@ def run(args):
     from core.performance import LIGHT, THREADS
     from core.experiment_manifest import manifest, load_fixture, check_results
     from core.experiments import run_trial, stress_images, distinct_visitors
-    from face_recognition_module import FaceRecognitionModule
+    from face_recognition_module import (FaceRecognitionModule, MIN_FACE_SIZE_RECO,
+                                         MIN_DET_SCORE_RECO, BLUR_THRESHOLD_ENROLL)
 
     metadata = manifest()
+    metadata["face_size"].update(min_face_side_px=MIN_FACE_SIZE_RECO, min_detection_score=MIN_DET_SCORE_RECO,
+                                 min_laplacian_variance=BLUR_THRESHOLD_ENROLL)
     metadata.update(snapshot, onnxruntime=ort.__version__, inference_threads=THREADS,
                     light_mode=LIGHT, python=sys.version.split()[0])
     seeds = metadata["seeds"]

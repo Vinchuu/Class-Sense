@@ -73,6 +73,10 @@ def check(app, folder):
             "gallery,rule,true_marks,false_marks,present_review,present_undetected,absent_review,absent_undetected,false_marks_prevented,extra_misses,recall\n"
             "Half enrolled,Paired,1500,6,80,20,14,380,6,2,0.9375\n")
         (trial/"support.csv").write_text((trial/"visitors.csv").read_text().replace("Half enrolled,Paired","Mixed,On"))
+        (trial/"images.csv").write_text(
+            "target_px,projected_px,transform,mode,detected_px,target_detected,target_embedded,outcome,sigma_px,gain,detections,usable,processing_ms,proposal\n"
+            "16,16.02,Blur,Fast,,0,0,not found,1.5,1.0,0,0,12.5,Not detected\n"
+            "16,16.02,Blur,Balanced,17,1,0,poor quality,1.5,1.0,1,0,20.0,Not detected\n")
     trial = published
     with patch("tabs.experiment_panel.BASE_DIR", root):
         panel = ExperimentPanel(app)
@@ -89,6 +93,14 @@ def check(app, folder):
         panel.show_rows("Photos")
         assert panel.summary.item("0", "values")[:2] == ("Mixed","On")
         assert "Verified" in panel.status.cget("text")
+        panel.show_rows("Face size")
+        assert panel.summary.item("0", "values")[3:] == ("—", "0", "0", "not found")
+        panel.summary.selection_set("1")
+        panel.show_detail()
+        assert "1 detected, 0 usable" in panel.detail.cget("text")
+        assert "2 views" in panel.status.cget("text")
+        panel.show_rows("Decision rules")
+        assert "1,200" in panel.status.cget("text")
         (trial / "report.html").write_text("changed")
         panel.refresh()
         assert panel.folder is None and not panel.summary.get_children()

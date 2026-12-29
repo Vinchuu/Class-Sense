@@ -2,7 +2,7 @@
 
 Om Bhamare · B.Tech final-year project
 
-**Current stage — Day 11.** The classroom workflow is in place. The current work is making the evaluation repeatable and fixing defects found in earlier stages. The next planned experiment varies face size, blur and lighting while keeping the source image fixed.
+**Current stage — Day 12.** The image experiment compares Fast and Balanced on the same 28 transformed frames. Open **Face size** in the experiment window or see the [test procedure](REGISTER_TESTS.md#face-size-and-image-quality).
 
 The demo runs on Windows with simulated camera inputs. The final decision stays with the teacher. There is no ERP integration or application login in this scope.
 
@@ -42,13 +42,30 @@ The [test notes](https://github.com/Vinchuu/Class-Sense/blob/main/REGISTER_TESTS
 - **Recovery memory.** With 200 synthetic students and 18 views over six checkpoints, median peak Python allocations went from 13.049 to 3.659 MiB. Median verified recovery took 1.082 and 1.135 seconds respectively. Three runs per path used the same 615,732-byte JPEG. The measurement excludes export and native allocations.
 - **Timing boundary.** A seeded sweep compared 10,000 pairs with gaps from 59 to 61 seconds. The previous code confirmed 2,461 early. The corrected code confirmed none early and missed no qualifying pairs. The sweep concentrates on the cutoff and uses scripted identities.
 
-## Days 12–20
+## Day 12
+
+The experiment uses the bundled sample photo. It scales the source around the face center on a fixed 512 × 512 canvas. Each width gets a clear view, a blurred view and two exposure changes. The run checks matching frame hashes before publishing a pair.
+
+| Target width | Found out of 8 | Reached matching out of 8 |
+| ---: | ---: | ---: |
+| 8 px | 4 | 0 |
+| 12 px | 5 | 1 |
+| 16 px | 7 | 7 |
+| 24 px | 8 | 8 |
+| 40 px | 8 | 8 |
+| 64 px | 8 | 8 |
+| 88 px | 8 | 8 |
+
+Each row is four transforms × two modes on one identity. Fast produced 19 usable views and Balanced produced 21. The added clear 12 px view went to review. The added blurred 16 px view remained unknown. Neither added an automatic present mark. The 12 px bright view went from missing to detected but failed quality checks.
+
+This sample gives no basis for changing the classroom thresholds or estimating camera distance. No independent negatives were available for this comparison.
+
+## Days 13–20
 
 The question for these experiments is how many actual students we leave unresolved for each false mark we prevent. Use the same probes for both sides of a comparison. Keep a record of rejected inputs.
 
 | Day | Planned comparison | Result to keep |
 | --- | --- | --- |
-| 12 | Vary face width, blur and exposure. | Pixel width, transform, detections and usable embeddings for each view. Don't infer seating distance from scale. |
 | 13 | Fill five reference slots with consistent and mixed samples. | Source count, rejected images and rejection reasons. |
 | 14 | Separate calibration and evaluation by source identity. | Two manifests with no source or derivative overlap. If there are too few identities, document the gap. |
 | 15 | Replay Fast and Balanced with original references only. | Precision, recall, false marks, unresolved counts, latency and peak memory. |

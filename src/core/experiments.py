@@ -131,17 +131,28 @@ def stress_images(engine, photo):
              ("Blur sigma 4", cv2.GaussianBlur(photo, (25,25), 4)),
              ("Lower face covered", covered), ("Textured cover", patterned),
              ("High cover", severe), *partial]
-    for name, frame in cases:
-        for balanced, retry in ((False,False), (True,False), (True,True)):
+    from core.image_trials import views, measure
+
+    def compare(name, frame, probe=None):
+        modes = ((False, False), (True, False)) if probe else ((False, False), (True, False), (True, True))
+        for balanced, retry in modes:
             lecture = Lecture("Stress", ("fixture",), Policy(), "09:00", balanced=balanced, retry_covered=retry,
                               zones={1: [(15, 0, 65, 65)]})
             view, _ = engine.observe(frame.copy(), lecture, "09:00", 1, 1)
             lecture.captures.append(view)
             candidates = [d.score for d in view.detections if d.student == "fixture"]
-            yield dict(condition=name, mode="Balanced + retry" if retry else view.metrics["mode"], detections=len(view.detections),
+            row = dict(condition=name, mode="Balanced + retry" if retry else view.metrics["mode"], detections=len(view.detections),
                        usable=view.metrics["embedded"], candidate_score=round(max(candidates), 4) if candidates else None,
                        proposal=lecture.results()["fixture"], retries=view.metrics["retries_covered"],
                        supported=view.metrics["supported_covered"], masked_embeddings=view.metrics["masked_embeddings"], processing_ms=view.metrics["total_ms"])
+            if probe:
+                row.update(measure(view, *probe, frame))
+            yield row
+
+    for name, frame in cases:
+        yield from compare(name, frame)
+    for target, label, projected, frame in views(photo, face.bbox):
+        yield from compare(f"{target} px {label}", frame, (target, label, projected))
 
 
 def distinct_visitors(engine, seed, *, mixed=None):

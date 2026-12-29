@@ -35,15 +35,15 @@ class ExperimentPanel(ctk.CTkToplevel):
         keyboard_target(self.run).pack(side="right")
         self.open = quiet(top, "Results folder", self.reveal, height=40, state="disabled")
         self.open.pack(side="right", padx=8)
-        note(box, "Synthetic trials only. Each row uses the same sessions. These figures do not measure classroom accuracy.")
+        note(box, "Simulated attendance and one sample photograph. These trials cannot measure classroom accuracy.")
         selector = ctk.CTkFrame(box, fg_color="transparent")
         selector.pack(fill="x")
         self.mode = ctk.CTkSegmentedButton(selector, values=["Decision rules", "Returning visitors"],
                                             command=self.show_rows, height=34)
         self.mode.set("Decision rules")
         self.mode.pack(side="left")
-        self.status = ctk.CTkLabel(selector, text="", anchor="w")
-        self.status.pack(side="left", padx=12, fill="x", expand=True)
+        self.status = ctk.CTkLabel(box, text="", anchor="w", text_color="#385849")
+        self.status.pack(fill="x", pady=(3, 0))
         self.tables = {}
         footer = ctk.CTkFrame(box, fg_color="transparent")
         footer.pack(side="bottom",fill="x")
@@ -55,7 +55,7 @@ class ExperimentPanel(ctk.CTkToplevel):
                                    text_color="#28554B", height=38)
         self.detail.pack(fill="x")
         self.summary.bind("<<TreeviewSelect>>", self.show_detail)
-        note(footer, "¹ Missed includes scripted present students still awaiting review. Review counts all pending cases.")
+        self.legend = note(footer, "¹ Missed includes scripted present students still awaiting review. Review counts all pending cases.")
         self.caption = note(footer, "Paired requires two matches a minute apart. Separated also requires a strong match.")
         self.mode.configure(state="disabled")
         self.refresh()
@@ -113,6 +113,21 @@ class ExperimentPanel(ctk.CTkToplevel):
                         self.details[title] = checks
                 except (OSError, KeyError, TypeError, ValueError, csv.Error):
                     continue
+            # Pre-Day-12 runs have the original stress rows but no width measurements.
+            try:
+                with (directory/"images.csv").open(encoding="utf-8-sig", newline="") as stream:
+                    probes = [r for r in csv.DictReader(stream) if r.get("target_px")]
+                if any(not all(r.get(k) for k in ("projected_px", "sigma_px", "gain", "detections",
+                                                   "usable", "processing_ms", "proposal")) for r in probes):
+                    raise ValueError("Missing image measurement.")
+                widths = [(r["target_px"], r["transform"], r["mode"], r["detected_px"] or "—",
+                           r["target_detected"], r["target_embedded"], r["outcome"]) for r in probes]
+                if widths:
+                    self.tables["Face size"] = len(widths), widths
+                    self.details["Face size"] = probes
+            except (OSError, KeyError, TypeError, ValueError, csv.Error):
+                self.status.configure(text="Could not read the image trials. Check images.csv.")
+                return
             self.mode.configure(values=list(self.tables))
             self.mode.configure(state="normal" if len(self.tables)>1 else "disabled")
             if self.mode.get() not in self.tables:
@@ -125,8 +140,17 @@ class ExperimentPanel(ctk.CTkToplevel):
         if mode not in self.tables:
             return
         total, values = self.tables[mode]
-        self.summary.column(0, width=135 if mode in ("Semester check", "Photos") else 65)
-        if mode == "Photos":
+        widths = (76, 104, 104, 96, 96, 85, 135) if mode == "Face size" else (
+            135 if mode in ("Semester check", "Photos") else 65, 110, 100, 83, 100, 100, 80)
+        for column, width in enumerate(widths):
+            self.summary.column(column, width=width)
+        size_view = mode == "Face size"
+        self.legend.configure(text="Found px is the measured box width. A dash means no overlapping detection."
+                              if size_view else "¹ Missed includes scripted present students still awaiting review. Review counts all pending cases.")
+        if size_view:
+            labels = ("Aim px", "Transform", "Mode", "Found px", "Detected", "Usable", "Decision")
+            self.caption.configure(text="Each pair uses identical pixels. Usable means the face reached matching. Pixel widths do not establish a seating distance.")
+        elif mode == "Photos":
             labels = ("Profiles", "Support", "False marks", "Missed¹", "Prevented", "Extra misses", "Recall")
             self.caption.configure(text="Compare On with Off in each group. Mixed replaces one photo in eight profiles per roster. Both use paired captures.")
         elif mode == "Semester check":
@@ -148,7 +172,8 @@ class ExperimentPanel(ctk.CTkToplevel):
         self.summary.focus("0")
         self.show_detail()
         self.summary.yview_moveto(0)
-        self.status.configure(text=f"{self.verification}   /   {total:,} sessions per row   /   {self.folder.name}")
+        scope = f"{total} views of one photograph" if size_view else f"{total:,} sessions per row"
+        self.status.configure(text=f"{self.verification}   /   {scope}   /   {self.folder.name}")
 
     def show_detail(self, event=None):
         selected = self.summary.selection()
@@ -156,6 +181,11 @@ class ExperimentPanel(ctk.CTkToplevel):
             self.detail.configure(text="Select a row for counts")
             return
         row = self.active_rows[int(selected[0])]
+        if row.get("target_px"):
+            self.detail.configure(text=f"{row['proposal']}    ·    Blur σ {row['sigma_px']} px    ·    "
+                                  f"Gain {row['gain']}×    ·    Frame {row['detections']} detected, "
+                                  f"{row['usable']} usable    ·    {row['processing_ms']} ms")
+            return
         try:
             hits, errors, pending, missed, flagged, clear = (
                 int(row[key]) for key in ("true_marks", "false_marks", "present_review",

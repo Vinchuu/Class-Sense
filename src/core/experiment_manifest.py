@@ -4,6 +4,7 @@ from hashlib import sha256
 from itertools import product
 from pathlib import Path
 
+from core import image_trials
 import cv2
 import numpy as np
 
@@ -36,7 +37,7 @@ def manifest():
     seeds = [seed for group in SEEDS.values() for seed in group]
     if len(seeds) != len(set(seeds)):
         raise ValueError("Synthetic roster seeds must be distinct across experiment groups.")
-    return dict(version=1, **{k: list(v) for k, v in SEEDS.items()},
+    return dict(version=2, face_size=image_trials.settings(), **{k: list(v) for k, v in SEEDS.items()},
                 roster=100, present=80, absent=20,
                 synthetic_source="NumPy default_rng, 512-dimensional vectors, five originals",
                 truth="S000 through S079 present, S080 through S099 absent in every trial",
@@ -71,5 +72,6 @@ def check_results(rows, validation, visitors, support, images):
         (6,), ("Roster only", "Unregistered", "Half enrolled", "All enrolled"), ("Paired",), (None,)))
     check_trials(support, SEEDS["support_seeds"],
                  product((6,), ("Consistent", "Mixed"), ("Off", "On"), (None,)))
-    if Counter((r["condition"], r["mode"]) for r in images) != Counter(product(CONDITIONS, MODES)):
+    image_trials.validate([r for r in images if "target_px" in r])
+    if Counter((r["condition"], r["mode"]) for r in images if "target_px" not in r) != Counter(product(CONDITIONS, MODES)):
         raise ValueError("Incomplete or duplicate image stress comparison.")
