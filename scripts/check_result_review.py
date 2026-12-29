@@ -18,7 +18,7 @@ import ui
 def jpeg():
     buffer = BytesIO()
     image = Image.new("RGB", (3840, 2160), "#B7E2CB")
-    image.paste("#EEB35E", (900, 500, 1120, 780))
+    image.paste("#202020", (900, 500, 1120, 780))
     image.save(buffer, "JPEG")
     return buffer.getvalue()
 
@@ -93,7 +93,15 @@ def check(app):
                    *panel.zoom_tools.winfo_children()):
         assert button.winfo_ismapped() and button.winfo_height()+2 >= 44*scale, button
         assert button.winfo_width()+2 >= button.winfo_reqwidth(), button
+    original = panel.image_area.photo
+    assert panel.light.winfo_ismapped()
+    panel.light.invoke()
+    center = tuple(x//2 for x in original.size)
+    assert panel.image_area.photo.getpixel(center)[0] > original.getpixel(center)[0]
+    panel.light.invoke()
+    assert panel.image_area.photo is original
     press("<Key-n>")
+    assert panel.original_crop is None
     assert panel.key == keys[1]
     press("<Key-a>")
     assert panel.image_area.photo is not None

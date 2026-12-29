@@ -4,7 +4,7 @@ from tkinter import Misc, ttk
 
 import customtkinter as ctk
 from ui import OptionMenu
-from PIL import Image
+from PIL import Image, ImageStat
 
 from core.attendance import explain_decision, explain_attendance
 from core.roster import review_match, review_query
@@ -38,6 +38,13 @@ def preview_image(view, number):
         if min(patch.size) < 1:
             raise ValueError("Invalid face bounds")
         return patch.convert("RGB")
+
+
+def dark_crop(photo):
+    # Sample the center so the padding around the face has less influence.
+    w, h = photo.size
+    center = photo.crop((w//4, h//4, w-w//4, h-h//4))
+    return ImageStat.Stat(center.convert("L")).mean[0] < 50
 
 
 class ResultReview(ctk.CTkToplevel):
@@ -267,6 +274,7 @@ class ResultReview(ctk.CTkToplevel):
                 self.viewer: "N  Next to check     A  Switch photos"}
         self.hint.configure(text=hint.get(panel, ""))
         if panel is not self.viewer:
+            self.original_crop = None
             self.image_area.load()
         for page in (self.cover, self.roster, self.viewer):
             page.pack_forget()
@@ -311,6 +319,9 @@ class ResultReview(ctk.CTkToplevel):
                               ("+", lambda: self.image_area.magnify(2))):
             button = quiet(self.zoom_tools, text, command, width=46, height=44)
             keyboard_target(button).pack(side="left", padx=2)
+        self.original_crop = None
+        self.light = quiet(nav, "Brighten", self.toggle_light, width=86, height=44)
+        keyboard_target(self.light)
         self.image_area = EvidenceImage(self.viewer)
         self.image_area.pack(fill="both", expand=True, padx=16)
 
@@ -347,10 +358,23 @@ class ResultReview(ctk.CTkToplevel):
         self.index = 0
         self.step(0)
 
+    def toggle_light(self):
+        if self.original_crop is None:
+            return
+        brighten = self.image_area.photo is self.original_crop
+        photo = self.original_crop
+        if brighten:
+            curve = [round(255 * (i / 255) ** .65) for i in range(256)]
+            photo = photo.point(curve * 3)
+        self.image_area.load(photo)
+        self.light.configure(text="Original" if brighten else "Brighten")
+
     def step(self, delta):
         target = max(0, min(self.index+delta, len(self.items)-1))
         if delta and target == self.index:
             return
+        self.original_crop = None
+        self.light.pack_forget()
         self.index = target
         self.previous.configure(state="normal" if self.index else "disabled")
         self.next.configure(state="normal" if self.index+1 < len(self.items) else "disabled")
@@ -373,6 +397,11 @@ class ResultReview(ctk.CTkToplevel):
         self.note.configure(text=text)
         self.caption.configure(text=f"{self.index+1} of {len(self.items)}")
         try:
-            self.image_area.load(preview_image(view, number))
+            photo = preview_image(view, number)
+            self.image_area.load(photo)
+            if number is not None and dark_crop(photo):
+                self.original_crop = photo
+                self.light.configure(text="Brighten")
+                self.light.pack(side="left")
         except (ValueError, OSError, IndexError, Image.DecompressionBombError):
             self.image_area.load(message="Image unavailable. Check the saved report.")
