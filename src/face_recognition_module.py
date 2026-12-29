@@ -16,7 +16,7 @@ import cv2
 import numpy as np
 from typing import Any, Tuple, List
 from core.inference import LocalAnalysis, Regions, embed_crops, norm_crop
-from core.quality import Stability, features, second_view, upper_face_views, check_support, supports_update
+from core.quality import Stability, features, second_view, upper_face_detail, upper_face_views, check_support, supports_update
 
 from pathlib import Path
 from zipfile import BadZipFile
@@ -349,6 +349,8 @@ class FaceRecognitionModule:
         if lecture.retry_covered:
             covered = [i for i, (_, d, _) in enumerate(valid)
                        if d.decision == "review" and occurrences[d.student] == 1]
+        eligible_count = len(covered)
+        covered = [i for i in covered if upper_face_detail(aligned[i], BLUR_THRESHOLD_ENROLL)]
         if covered:
             try:
                 for offset in range(0, len(covered), 8):
@@ -411,6 +413,7 @@ class FaceRecognitionModule:
                        retries_mirror=len(retries), supported_mirror=mirror_support,
                        weak_support=held, photo_consensus=lecture.photo_consensus,
                        roster_check=lecture.roster_check, roster_conflicts=len(conflicts),
+                       masked_low_detail=eligible_count-len(covered),
                        masked_embeddings=masked_runs, retries_covered=len(covered), supported_covered=supported,
                        mirror_enabled=lecture.retry_mirror,
                        mode="Balanced" if lecture.balanced else "Fast",

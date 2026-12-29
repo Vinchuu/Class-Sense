@@ -48,6 +48,18 @@ def second_view(policy, initial, mirror, pooled):
     return float(pooled[0][1])
 
 
+def upper_face_detail(aligned, focus_limit):
+    """Require detail on both sides of the eye band before a masked retry."""
+    h, w = aligned.shape[:2]
+    band = aligned[round(.32*h):round(.58*h), round(.18*w):round(.82*w)]
+    if min(band.shape[:2]) < 4:
+        return False
+    gray = cv2.cvtColor(band, cv2.COLOR_BGR2GRAY)
+    # Split first so a sharp edge down the middle cannot qualify both sides.
+    return all(cv2.Laplacian(side, cv2.CV_32F).var() >= focus_limit
+               for side in np.array_split(gray, 2, axis=1))
+
+
 def upper_face_views(aligned):
     """Suppress lower-face texture after alignment without modifying the source image."""
     masked = aligned.copy()

@@ -43,6 +43,13 @@ def smoke(root):
     view, _ = app.face_recognition.observe(image,retry,"09:01")
     assert view.metrics["stability"] is not None and view.metrics["retries_mirror"] == 1
     assert view.detections[0].decision in ("review","probable")
+    masked = Lecture("Trial", ("P1",), Policy(), "09:00", retry_covered=True)
+    with patch("face_recognition_module.upper_face_detail", return_value=False):
+        held_mask, _ = app.face_recognition.observe(image, masked, "09:01")
+    assert held_mask.metrics["masked_low_detail"] == 1 and not held_mask.metrics["masked_embeddings"]
+    assert held_mask.detections[0].decision == "review"
+    clear_mask, _ = app.face_recognition.observe(image, masked, "09:01")
+    assert clear_mask.metrics["masked_embeddings"] in (1, 2)
     app.face_recognition.db.data["P1"] = [unit(.8*base + .6*offset)]
     with patch.dict(app.face_recognition.db.data, {"other": [base]}), patch.object(
             app.face_recognition, "originals", {"other": [base]}):

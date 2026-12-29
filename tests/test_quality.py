@@ -49,6 +49,16 @@ class QualityTest(unittest.TestCase):
             self.assertIsNone(second_view(Policy(),initial,case,supported))
             self.assertIsNone(second_view(Policy(),initial,supported,case))
 
+    def test_upper_face_requires_detail_on_both_sides(self):
+        from core.quality import upper_face_detail
+        crop = np.random.default_rng(9).integers(0, 256, (112,112,3), dtype=np.uint8)
+        crop[67:] = 127
+        self.assertTrue(upper_face_detail(crop, 20))
+        crop[:, :56] = 10
+        self.assertFalse(upper_face_detail(crop, 20))
+        crop[:, 56:] = 230
+        self.assertFalse(upper_face_detail(crop, 20))
+
     def test_masked_views_preserve_source_and_hide_lower_texture(self):
         from core.quality import upper_face_views
         crop = np.arange(112*112*3, dtype=np.uint8).reshape(112,112,3)

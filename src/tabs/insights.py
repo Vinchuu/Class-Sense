@@ -820,6 +820,9 @@ class Insights(ctk.CTkToplevel):
             conflicts = sum(v.get("roster_conflicts", 0) for v in self.views)
             note(self.box, f"Semester check   /   {conflicts} face observations held for review")
         covered = sum(v.get("retries_covered",0) for v in self.views)
+        skipped = sum(v.get("masked_low_detail", 0) for v in self.views)
+        if skipped:
+            note(self.box, f"Masked retry skipped for {skipped} faces with too little eye detail. Check another angle.")
         if covered:
             confirmed = sum(v.get("supported_covered",0) for v in self.views)
             note(self.box, f"Masked retry   /   {covered} retries   /   {confirmed} supported candidates")
