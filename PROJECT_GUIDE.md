@@ -56,6 +56,20 @@ Save settings with **Ctrl+S**. Save before leaving a page that exposes a stream 
 
 Uploading one classroom photo creates a separate report. It doesn't reproduce the timing evidence of a live session.
 
+### Check classroom regions
+
+**Check framing** pauses a view from each connected camera. Open the camera check panel and select a square, or press Tab to enter the map and move with the arrow keys. A1 is the upper left of that camera image. C4 is the lower right. The same label in a second camera may cover different seats.
+
+| Map | Meaning | What to try |
+| --- | --- | --- |
+| Green | Faces passed the quality checks without a lighting warning. | Check for occupied seats that have no box. |
+| Amber with ! | At least one face needs attention. | Read the selected square for the cause. Try better lighting, focus or framing, then **Resume view** and check again. |
+| Grey with a dash | No face was detected there. | Check the view yourself. A missed face and an empty seat can look the same to the detector. |
+
+A face can be sharp enough for matching and still have a lighting warning. One face can have several warnings. These counts are face views, not individual students. The preview does not look up identities, save frames or mark attendance.
+
+During a lecture, ClassSense saves aggregate counts for each camera and checkpoint with the existing image measurements. In **Coverage**, select a region for advice. Red indicates a recurring problem. Older lectures still show their available counts.
+
 ## Review a disputed entry
 
 Keep the roster hidden until the display is private. **Show roster** reveals names. **To check** groups Review and Not detected. A student with no usable match may still be visible in a classroom photo.

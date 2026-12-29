@@ -14,6 +14,7 @@ from ui import OptionMenu
 from PIL import Image, ImageDraw
 
 from core.attendance import explain_decision
+from core.regions import LABELS, summarize, priority, issues, describe, recurring, ADVICE
 from core.analysis import compare, coverage, weak_regions, model_timings, drift_counts, camera_advice
 from tabs.research import meter
 from tabs.evidence_image import EvidenceImage
@@ -371,7 +372,10 @@ class Insights(ctk.CTkToplevel):
 
     def coverage(self):
         cameras = sorted({v["camera"] for v in self.views})
-        note(self.box, "Usable face views / all detections in each image region. Empty cells may be empty seats or blind spots.")
+        if not cameras:
+            note(self.box, "No camera views are available for this lecture.")
+            return
+        note(self.box, "Select a region for details. Counts show usable face views / detections. Empty regions cannot confirm empty seats.")
         grid = ctk.CTkFrame(self.box, fg_color="transparent")
         def draw(value):
             for child in grid.winfo_children():
@@ -379,21 +383,47 @@ class Insights(ctk.CTkToplevel):
             views = [v for v in self.views if v["camera"] == int(value.split()[-1])]
             regions = weak_regions(views)
             weak = {cell: (poor, total) for cell, poor, total in regions}
-            guidance.configure(text=camera_advice(regions))
-            for i, (seen, good) in enumerate(coverage(views)):
+            repeated = recurring(views)
+            guidance.configure(text="Red marks repeated problems. Select a cell for advice." if repeated else camera_advice(regions))
+            measured = summarize(views)
+            selected = priority({k: measured[k] for k in repeated} or measured)
+            def explain(label):
+                if label in measured:
+                    detail.configure(text=describe(label, measured[label]).replace("\n", "   ·   "))
+                else:
+                    seen = totals[LABELS.index(label)][0]
+                    detail.configure(text=f"{label}   No quality breakdown in this recording." if seen else
+                                     f"{label}   No faces detected. Check the camera view before drawing conclusions.")
+            totals = coverage(views)
+            if selected:
+                explain(selected)
+            else:
+                detail.configure(text="No regional breakdown available for this camera.")
+            for i, (seen, good) in enumerate(totals):
                 r, c = divmod(i, 4)
                 color = "#F0F3EC" if not seen else "#c5eee0" if good/seen >= .75 else "#ffe4b9"
                 text = f"{'ABC'[r]}{c+1}\n{good} / {seen}" if seen else f"{'ABC'[r]}{c+1}\nNo detections"
-                if i in weak:
+                if LABELS[i] in repeated:
+                    key, (poor, total) = max(repeated[LABELS[i]].items(), key=lambda pair: pair[1][0])
+                    color = "#FBDAD2"
+                    text += f"\n{ADVICE[key][0].capitalize()} {poor}/{total}"
+                elif i in weak:
                     poor, total = weak[i]
                     color = "#FBDAD2"
                     text += f"\nLow quality at {poor}/{total} points"
-                ctk.CTkLabel(grid, text=text, fg_color=color, text_color="#1C382E",
-                             corner_radius=10, font=ctk.CTkFont(size=15, weight="bold")).grid(
-                                 row=r, column=c, sticky="nsew", padx=4, pady=4)
+                name = LABELS[i]
+                if issues(measured.get(name, {})):
+                    if i not in weak and name not in repeated:
+                        color = "#ffe4b9"
+                    text = text.replace(name, name+" !", 1)
+                cell = ctk.CTkButton(grid, text=text, fg_color=color, text_color="#1C382E",
+                                     hover_color="#DBE6DB", width=100, height=48, corner_radius=10,
+                                     command=lambda key=name: explain(key), font=ctk.CTkFont(size=14, weight="bold"))
+                keyboard_target(cell).grid(row=r, column=c, sticky="nsew", padx=4, pady=4)
         choices = [f"Camera {n}" for n in cameras]
         OptionMenu(self.box, values=choices, command=draw).pack(anchor="w", pady=8)
-        note(self.box, "Green means at least 75% passed image quality checks. Amber suggests checking focus and camera placement. Rows run from top to bottom.")
+        note(self.box, "Rows run top to bottom. ! marks a warning. Lighting and focus warnings can overlap.")
+        detail = note(self.box, "")
         guidance = note(self.box, "")
         grid.pack(fill="both", expand=True)
         for i in range(4):

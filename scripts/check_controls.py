@@ -5,6 +5,7 @@ import customtkinter as ctk
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 import ui
+from tabs.region_map import RegionMap
 
 root = ctk.CTk()
 ui.setup(root)
@@ -28,6 +29,28 @@ try:
 
 
         menu.destroy()
+        root.geometry("480x550")
+        parent = ctk.CTkFrame(root, width=220, height=310)
+        parent.pack()
+        parent.pack_propagate(False)
+        panel = RegionMap(parent, {"A1":{"seen":1,"usable":1}, "C4":{"seen":4,"small":3,"usable":1}})
+        root.update()
+        assert panel.selected == 11 and "too small" in panel.detail.cget("text")
+        assert len(panel.find_all()) == 24
+        for i, item in enumerate(panel.find_all()[1::2]):
+            x, y, right, bottom = panel.bbox(item)
+            assert i%4*panel.winfo_width()/4 <= x < right <= (i%4+1)*panel.winfo_width()/4
+            assert i//4*panel.winfo_height()/3 <= y < bottom <= (i//4+1)*panel.winfo_height()/3
+        panel.event_generate("<Button-1>", x=12, y=12)
+        root.update()
+        assert panel.selected == 0 and "1/1 usable" in panel.detail.cget("text")
+        panel.focus_force()
+        root.update()
+        panel.event_generate("<Right>")
+        root.update()
+        assert panel.selected == 1 and "No faces" in panel.detail.cget("text")
+        assert len(panel.find_all()) == 24
+        parent.destroy()
     ctk.set_widget_scaling(1)
     root.grab_set()
     def respond(key):
@@ -52,6 +75,6 @@ try:
         value = ui.ask_text("Test", "Month", parent=root, initialvalue="2026-12")
         assert not errors, errors
         assert value == result and root.grab_current() == root
-    print("Menu bounds at 100/125/150/200%, Windows icon, Return, Escape and grab restoration passed")
+    print("Region maps and menu bounds at 100/125/150/200%, Windows icon, Return, Escape and grab restoration passed")
 finally:
     root.destroy()

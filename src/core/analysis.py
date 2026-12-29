@@ -1,11 +1,12 @@
 """Frame-level measurements and paired evaluation of the same observations."""
 from collections import Counter
 import csv
+from core.regions import LABELS, region_index
 import cv2
 import numpy as np
 
 
-def inspect_view(frame, detections):
+def inspect_view(frame, detections, *, region_quality=None):
     height, width = frame.shape[:2]
     scale = min(1, 640 / width)
     small = cv2.resize(frame, (max(1, int(width*scale)), max(1, int(height*scale))),
@@ -20,21 +21,25 @@ def inspect_view(frame, detections):
         warnings.append("Bright")
     if detail < 25:
         warnings.append("Low detail")
-    cells = [[0, 0] for _ in range(12)]
-    for face in detections:
-        x, y, r, b = face.box
-        col = max(0, min(3, int(2*(x+r)/width)))
-        row = max(0, min(2, int(1.5*(y+b)/height)))
-        cell = cells[4*row+col]
-        cell[0] += 1
-        cell[1] += int(face.decision != "poor quality")
+    if region_quality is None:
+        cells = [[0, 0] for _ in LABELS]
+        for face in detections:
+            cell = cells[region_index(face.box, width, height)]
+            cell[0] += 1
+            cell[1] += int(face.decision != "poor quality")
+    else:
+        cells = [[region_quality.get(label, {}).get(field, 0) for field in ("seen", "usable")]
+                 for label in LABELS]
     if not detections:
         warnings.append("No faces")
     elif sum(c[1] for c in cells) < len(detections)/2:
         warnings.append("Check face size or focus")
-    return dict(resolution=f"{width} x {height}", light=light, detail=detail, cells=cells,
+    result = dict(resolution=f"{width} x {height}", light=light, detail=detail, cells=cells,
                 warnings=warnings, flagged=sum(f.flagged for f in detections),
                 checked=sum(f.spoof is not None for f in detections))
+    if region_quality is not None:
+        result["region_quality"] = region_quality
+    return result
 
 
 def coverage(views):

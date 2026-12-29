@@ -23,6 +23,7 @@ from zipfile import BadZipFile
 from core.database import FaceDatabase
 from core.presentation import PresentationCheck
 from core.analysis import inspect_view
+from core.regions import assess, mark_grid
 from core.registry import unit
 from core.terms import Terms
 from core.cameras import detect
@@ -263,7 +264,7 @@ class FaceRecognitionModule:
 
     def _quality_regions(self, image, faces):
         height, width = image.shape[:2]
-        detections, valid = [], []
+        detections, valid, regions = [], [], {}
         for face in faces:
             left, top, right, bottom = face.bbox.astype(int)
             box = (max(0, int(left)), max(0, int(top)), min(width, int(right)), min(height, int(bottom)))
@@ -271,27 +272,30 @@ class FaceRecognitionModule:
             size = min(x2 - x1, y2 - y1)
             detection = Detection(box, None, 0, "poor quality")
             detections.append(detection)
-            if (face.det_score < MIN_DET_SCORE_RECO or size < MIN_FACE_SIZE_RECO
-                    or face.kps is None or not np.isfinite(face.kps).all()):
-                continue
-            blur = self._blur_score(image[y1:y2, x1:x2])
-            if blur >= BLUR_THRESHOLD_ENROLL:
+            reliable = (face.det_score >= MIN_DET_SCORE_RECO and face.kps is not None
+                        and np.isfinite(face.kps).all())
+            usable, blur = assess(image, box, reliable, regions, minimum=MIN_FACE_SIZE_RECO,
+                                  focus_limit=BLUR_THRESHOLD_ENROLL)
+            if usable:
                 valid.append((face, detection, size >= 80 and face.det_score >= .8 and blur >= 60))
-        return detections,valid
+        return detections, valid, regions
 
-    def framing(self, image, balanced, zones):
-        """Estimate visibility using detection alone. Never access enrollment or retain images."""
+    def framing(self, image, balanced, zones, *, include_regions=False):
+        """Detect only. No embeddings, identity lookups or stored photos."""
         with self.lock:
             faces = detect(Regions(self.app), image, balanced, zones)
-        detections, valid = self._quality_regions(image,faces)
+        detections, valid, regions = self._quality_regions(image, faces)
         usable = {id(record) for _,record,_ in valid}
         annotated = image.copy()
+        if include_regions:
+            mark_grid(annotated)
         thickness = max(2, round(image.shape[1]/500))
         for record in detections:
             left,top,right,bottom = record.box
             color = (112,225,134) if id(record) in usable else (36,162,255)
             cv2.rectangle(annotated,(left,top),(right,bottom),color,thickness)
-        return annotated,len(usable),len(detections)
+        result = annotated, len(usable), len(detections)
+        return (*result, regions) if include_regions else result
 
     @gallery_access
     def observe(self, image, lecture, timestamp, camera=1, checkpoint=0):
@@ -301,7 +305,7 @@ class FaceRecognitionModule:
         with self.lock:
             faces = detect(Regions(self.app), image, lecture.balanced, lecture.zones.get(camera, []))
             detected = perf_counter()
-            detections,valid = self._quality_regions(image,faces)
+            detections, valid, regions = self._quality_regions(image, faces)
             aligned = [norm_crop(image, landmark=face.kps) for face, _, _ in valid]
             model = self.app.models["recognition"]
             vectors = embed_crops(model, aligned)
@@ -402,7 +406,7 @@ class FaceRecognitionModule:
         if not ok:
             raise ValueError("Could not encode capture evidence.")
         stability = [d.stability for d in detections if d.stability is not None]
-        metrics = dict(inspect_view(image, detections), screening=screening,
+        metrics = dict(inspect_view(image, detections, region_quality=regions), screening=screening,
                        stability=round(float(np.median(stability)), 3) if stability else None,
                        retries_mirror=len(retries), supported_mirror=mirror_support,
                        weak_support=held, photo_consensus=lecture.photo_consensus,

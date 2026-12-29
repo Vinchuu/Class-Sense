@@ -9,6 +9,7 @@ from core.capture_schedule import CaptureSchedule
 from tabs.subject_picker import SubjectPicker, short_subject
 from tabs.lecture_clock import LectureClock, clock_text
 from core.preview import PreviewGrid, framing_rows
+from tabs.region_map import RegionMap
 from core.cameras import Camera, parse_sources, parse_zones, zone_rectangles
 from time import monotonic
 from weakref import ref
@@ -208,6 +209,11 @@ class LiveCaptureTab:
             ctk.CTkLabel(row,text=detail,font=font(13),text_color=INK if ok else RUST,
                          wraplength=190,justify="left").pack(anchor="w",padx=10,pady=(0,5))
 
+            result = results.get(index)
+            if result and len(result) > 3 and result[3]:
+                RegionMap(row, result[3])
+        self.feed_container._parent_canvas.yview_moveto(0)
+
     def show_schedule(self,duration,interval):
         self.activity_title.configure(text="Checkpoints")
         for child in self.feed_container.winfo_children():
@@ -334,9 +340,17 @@ class LiveCaptureTab:
             return
         self.check_btn.configure(text="Checking...",state="disabled")
         self.check_btn.update_idletasks()
-        self.update_status("Checking face size and focus without identifying anyone.","blue")
+        self.update_status("Checking size, focus and light without identifying anyone.","blue")
         def check():
-            return {i:self.app.face_recognition.framing(f,balanced,zones.get(i,[])) for i,f in frames.items()}
+            results, checked = {}, {}
+            for i, frame in frames.items():
+                configured = zones.get(i, [])
+                key = id(frame), tuple(map(tuple, configured)) if balanced else ()
+                if key not in checked:
+                    checked[key] = self.app.face_recognition.framing(
+                        frame, balanced, configured, include_regions=True)
+                results[i] = checked[key]
+            return results
         task=self.framing_task=self.worker.submit(check)
         def poll():
             if self.framing_task is not task or not self.previewing:
@@ -362,7 +376,7 @@ class LiveCaptureTab:
             usable=sum(v[1] for v in result.values())
             total=sum(v[2] for v in result.values())
             self.session_label.configure(text=f"Paused preview    /    {usable} of {total} face views usable")
-            self.update_status("Green passes size and focus. Check amber boxes and seats without boxes."
+            self.update_status("Select a region for advice. ! means check it. A dash means no faces detected."
                                if total else "No faces detected. Check the angle, lighting and distance.","blue")
         poll()
 

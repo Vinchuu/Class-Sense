@@ -60,6 +60,10 @@ Each row is four transforms × two modes on one identity. Fast produced 19 usabl
 
 This sample gives no basis for changing the classroom thresholds or estimating camera distance. No independent negatives were available for this comparison.
 
+### Classroom framing
+
+Preview and saved Coverage now use the same 12 regions. Lighting advice uses the brightness of a detected face rather than the whole frame. The size, detection and focus requirements for matching stay unchanged. Run the [region checks](REGISTER_TESTS.md#regional-camera-checks) with simulated cameras.
+
 ## Days 13–20
 
 The question for these experiments is how many actual students we leave unresolved for each false mark we prevent. Use the same probes for both sides of a comparison. Keep a record of rejected inputs.

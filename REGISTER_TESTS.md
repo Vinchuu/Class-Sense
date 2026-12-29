@@ -138,3 +138,22 @@ Replace the example path with the dataset root. The script refuses a candidate t
 - Keep the original eleven files for a run you intend to cite. Remove unused trial folders and screenshots when finished. Check custom output paths as well.
 - After a forced shutdown, check for incomplete `.pending-` folders once the runner has exited.
 - Delete private roll-call CSVs and working copies at the end of their approved review period. Lecture cleanup doesn't manage them, mail attachments or backups.
+
+## Regional camera checks
+
+1. Run the two-camera practice launcher. Choose **Dim left seats** before opening the preview. Check framing and confirm both A1 and C1 warn about low light. Select A4 for comparison.
+2. Resume the preview, choose **Both live** and check again. Change to **Camera 2 offline** after resuming. The offline camera should have no map.
+3. In a saved lecture, open **Coverage** and change cameras. Each map counts only that camera's observations. A dash does not imply an empty seat.
+
+The shorter face side must reach 12 pixels. The detector score must reach 0.30 and landmarks must be available and finite. The existing Laplacian variance cutoff is 20. For faces large and reliable enough to inspect, a mean grayscale value below 50 or above 210 triggers advice only. These are image heuristics. Lighting, skin tone, camera processing and background pixels can affect the estimate.
+
+A cause recurs when it affects at least half of the detections in a region at three or more distinct checkpoints and those checkpoints form a majority of the observed points there. The older rule for repeated low usability still applies even if the causes differ.
+
+```powershell
+.\venv\Scripts\python.exe -B -m unittest discover -s tests -p test_region_quality.py
+.\venv\Scripts\python.exe -B scripts/check_controls.py
+.\venv\Scripts\python.exe -B scripts/check_saved_review.py
+.\venv\Scripts\python.exe -B scripts/smoke_gui.py
+```
+
+The tests use synthetic crops, a bundled photograph and temporary registers. No camera credentials or real classroom images are required.

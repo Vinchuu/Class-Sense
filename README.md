@@ -16,6 +16,8 @@ py -m venv venv
 
 If you already have the Windows build, open `Practice-Day-2.cmd` in the installation folder.
 
+To try the [camera check](PROJECT_GUIDE.md#check-classroom-regions), choose **Dim left seats → Preview cameras → Check framing**. Select A1 or C1 for lighting advice. Press **Resume view** and switch back to **Both live**.
+
 Leave **Both live** selected and click **Start lecture**. The two simulated cameras share one student. Check that the student gets one sighting, then switch to **Camera 2 frozen** and advance ten minutes. The repeated frame should be skipped.
 
 The demo uses five fictional students and scripted matches. It needs no webcam, mail account or model download. For live capture, [install the model files](DEPLOYMENT.md#model-files) and run `Launch ClassSense.cmd`.

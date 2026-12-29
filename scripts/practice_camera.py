@@ -4,10 +4,11 @@ from threading import Event
 import numpy as np
 import cv2
 import customtkinter as ctk
+from ui import OptionMenu
 
 
 class Classroom:
-    modes = ("Both live", "Camera 2 frozen", "Camera 2 offline", "Both offline", "Duplicate feed")
+    modes = ("Both live", "Camera 2 frozen", "Camera 2 offline", "Both offline", "Duplicate feed", "Dim left seats")
 
     # Two overlapping angles. Numbers on the images are local face numbers.
     angles = ((0, 1, 2, 5, 6, 7), (2, 3, 4, 7, 8, 9))
@@ -51,7 +52,7 @@ class Classroom:
         self.advance_button = ctk.CTkButton(parent, text="Next 10 min", height=42, width=126,
                                              command=lambda: self.advance(tab))
         self.advance_button.pack(side="right")
-        menu = ctk.CTkOptionMenu(parent, values=list(self.modes), command=self.select,
+        menu = OptionMenu(parent, values=list(self.modes), command=self.select,
                                  width=170, height=42, dynamic_resizing=False)
         menu.set(self.pending)
         menu.pack(side="right", padx=10)
@@ -113,10 +114,12 @@ class PracticeReader:
                 return None
             if room.mode == "Camera 2 frozen" and self.frame is not None:
                 return self.frame.copy()
-        key = room.seconds, room.generation, room.mode == "Duplicate feed"
+        key = room.seconds, room.generation, room.mode
         if key != self.key:
             self.key = key
             self.frame = room.board.copy()
+            if room.mode == "Dim left seats":
+                self.frame[:, :180] = cv2.convertScaleAbs(self.frame[:, :180], alpha=0.32)
             angle = "LEFT" if self.source == 0 or room.mode == "Duplicate feed" else "RIGHT"
             caption = f"{angle}     {room.now():%H:%M:%S}     SAMPLE {room.generation+1}"
             cv2.putText(self.frame, caption, (46, 386), 0, .86, (176, 218, 200), 2)

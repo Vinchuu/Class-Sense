@@ -49,6 +49,9 @@ def sample(folder, count):
         if i in (5, 7):
             faces.append(Detection((125, 90, 180, 144), ids[-2], .45, "review"))
         lecture.captures.append(Capture(f"09:{i//2*10:02}", faces, buffer.getvalue(), 1+i%2, 1+i//2))
+    for capture in lecture.captures[::2]:
+        capture.metrics.update(cells=[[1, 1]]+[[0,0] for _ in range(11)],
+                               region_quality={"A1":{"seen":1,"usable":1,"dark":1}})
     lecture.captures[5].metrics["similar_point"] = 1
     lecture.captures[0].metrics["duplicate_feeds"] = ["Camera 3 repeated camera 1 at checkpoint 1"]
     with patch("report_generator.REPORTS_DIR", folder):
@@ -133,6 +136,19 @@ def check(app, folder):
         app.update()
         overview = win.box
         win.render("Coverage")
+        app.update()
+        def cell(name):
+            return next(w for w in widgets(win.box) if isinstance(w, ctk.CTkButton)
+                        and w.cget("text").startswith(name))
+        def note_contains(words):
+            return any(words in w.cget("text") for w in widgets(win.box) if isinstance(w, ctk.CTkLabel))
+        assert "Low light 6/6" in cell("A1").cget("text")
+        cell("A1").invoke()
+        assert note_contains("Add light")
+        cell("C4").invoke()
+        assert note_contains("C4   No faces")
+        find(win.box, ctk.CTkOptionMenu).cget("command")("Camera 2")
+        assert note_contains("No regional breakdown")
         win.render("Camera health")
         health = find(win.box, ttk.Treeview)
         health.selection_set(health.get_children()[0])

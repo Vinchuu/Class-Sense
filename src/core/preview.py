@@ -65,7 +65,7 @@ def framing_rows(count,results,balanced=False,zones=None):
         if result is None:
             yield index,"Offline at check",False
             continue
-        image,usable,total = result
+        image,usable,total = result[:3]
         size = f"{image.shape[1]} × {image.shape[0]}"
         detail = f"{usable} of {total} usable" if total else "No faces detected"
         configured = (zones or {}).get(index,[])

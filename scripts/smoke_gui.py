@@ -98,6 +98,7 @@ def smoke(root):
         readers = tuple(tab.cameras)
         assert tab.previewing and not tab.busy and not tab.lecture and not app.history.unfinished()
         with patch.object(app.face_recognition.db,"candidates",side_effect=AssertionError("Gallery used")):
+            from tabs.region_map import RegionMap
             tab.check_framing()
             deadline=time.monotonic()+30
             while tab.framing_task:
@@ -107,9 +108,17 @@ def smoke(root):
             assert tab.frozen and "2 of 2" in tab.session_label.cget("text")
             assert tab.activity_title.cget("text")=="Camera check"
             assert len(tab.feed_container.winfo_children())==2
+            maps = [w for row in tab.feed_container.winfo_children() for w in row.winfo_children()
+                    if isinstance(w, RegionMap)]
+            assert len(maps) == 2 and maps[0].regions == maps[1].regions
+            assert sum(r["usable"] for r in maps[0].regions.values()) == 1
+            maps[0].move(4)
+            assert "No faces" in maps[0].detail.cget("text")
+            assert maps[0].selected != maps[1].selected
             assert not app.history.unfinished() and not app.history.sessions()
             tab.check_framing()
             assert not tab.frozen and tab.activity_title.cget("text")=="Checkpoints"
+            assert all(not widget.winfo_exists() for widget in maps)
         tab.stop_preview()
         assert all(r.stop.is_set() for r in readers)
         tab.begin_preview()

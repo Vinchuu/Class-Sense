@@ -51,6 +51,27 @@ def rehearse(check, day_two=False):
             cv2.putText(sample, f"Practice   {int(monotonic())}", (45, 355), 0, .6, (255,255,255), 1)
             return sample
 
+    def measure(frame, bounds, regions):
+        from core.regions import assess
+        from face_recognition_module import MIN_FACE_SIZE_RECO, BLUR_THRESHOLD_ENROLL
+        return assess(frame, bounds, True, regions, minimum=MIN_FACE_SIZE_RECO,
+                      focus_limit=BLUR_THRESHOLD_ENROLL)[0]
+
+    def framing(frame, balanced, zones, *, include_regions=False):
+        from core.regions import mark_grid
+        regions = {}
+        marked = frame.copy()
+        if include_regions:
+            mark_grid(marked)
+        simulated = room.boxes if day_two else boxes
+        usable = 0
+        for bounds in simulated:
+            passed = measure(frame, bounds, regions)
+            usable += int(passed)
+            cv2.rectangle(marked, bounds[:2], bounds[2:], (112,225,134) if passed else (36,162,255), 2)
+        result = marked, usable, len(simulated)
+        return (*result, regions) if include_regions else result
+
     def observe(frame, lecture, stamp, camera, point):
         faces = []
         ids = room.angles[camera-1] if day_two else range(len(keys))
@@ -64,15 +85,19 @@ def rehearse(check, day_two=False):
                 faces.append(Detection(bounds, key, .38 if uncertain else .81,
                                        "review" if uncertain else "strong"))
         image = cv2.imencode(".jpg",frame)[1].tobytes()
-        return Capture(stamp,faces,image,camera,point),frame
+        from core.analysis import inspect_view
+        regions = {}
+        for face in faces:
+            measure(frame, face.box, regions)
+        metrics = inspect_view(frame, faces, region_quality=regions)
+        return Capture(stamp,faces,image,camera,point,metrics),frame
 
     def unavailable(*args,**kwargs):
         messagebox.showinfo("Practice session","Use the simulated classroom and sample records in this session.")
 
-    size = 6 if day_two else 10
     engine = SimpleNamespace(registry=registry,labels=labels,legacy={},recent={},
         originals={k:[None]*5 for k in keys},db=SimpleNamespace(data=dict.fromkeys(keys)),
-        get_all_students=lambda:list(keys),observe=observe,framing=lambda frame,*args:(frame,size,size),
+        get_all_students=lambda:list(keys),observe=observe,framing=framing,
         suggestions=lambda lecture: ())
     class PracticeApp(main.AttendanceApp):
         def show_settings(self):
@@ -117,7 +142,7 @@ def rehearse(check, day_two=False):
         students_tab.messagebox.askyesno = confirm
         for i,subject in enumerate(("Networks","DBMS")):
             lecture = Lecture(subject,tuple(keys[5:]),Policy(),"09:00",labels=labels)
-            view,_ = observe(board,lecture,"09:01",1,1)
+            view,_ = observe(room.board if day_two else board,lecture,"09:01",1,1)
             lecture.captures.append(view)
             if i:
                 app.history.checkpoint(lecture,[view],[])
@@ -144,8 +169,27 @@ def rehearse(check, day_two=False):
         assert "DBMS" in tab.subjects
         app.subject_var.set("DBMS")
         tab.on_subject_selected("DBMS")
+        if day_two:
+            room.select("Dim left seats")
         tab.begin_preview()
         app.update()
+        tab.check_framing()
+        deadline = monotonic()+15
+        while tab.framing_task:
+            app.update()
+            sleep(.02)
+            assert monotonic() < deadline and not errors, errors
+        assert tab.frozen
+        if day_two:
+            from tabs.region_map import RegionMap
+            maps = [w for row in tab.feed_container.winfo_children() for w in row.winfo_children()
+                    if isinstance(w, RegionMap)]
+            assert len(maps) == 2
+            assert all(m.regions["A1"]["dark"] and m.regions["C1"]["dark"] for m in maps)
+            assert all(not m.regions["A4"]["dark"] for m in maps)
+            room.select("Both live")
+        tab.check_framing()
+        assert not tab.frozen
         tab.start_automated_session()
         def wait():
             end = monotonic()+45
