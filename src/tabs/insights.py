@@ -13,7 +13,7 @@ import customtkinter as ctk
 from ui import OptionMenu
 from PIL import Image, ImageDraw
 
-from core.attendance import explain_decision
+from core.attendance import explain_decision, explain_attendance
 from core.regions import LABELS, summarize, priority, issues, describe, recurring, ADVICE, warning_history
 from core.analysis import compare, coverage, weak_regions, model_timings, drift_counts, camera_advice
 from tabs.research import meter
@@ -768,7 +768,10 @@ class Insights(ctk.CTkToplevel):
             points = len({views[i]["point"] for i in matches})
             detail = (f"Candidate views {len(matches)}   ·   Checkpoints {points}" if matches else
                       "No candidate found. Check the photos manually.")
-            summary.configure(text=f"{status}   ·   {detail}")
+            row = self.rows[self.student_index]
+            reason = explain_attendance(row[3], row[5], strict=views[0].get("strict_timing"),
+                                        paired=views[0].get("paired_timing")) if "paired_timing" in views[0] else f"Counted checkpoints {row[5]}"
+            summary.configure(text=f"{status}   ·   {detail}\n{reason}")
             select_view(first)
             show()
 

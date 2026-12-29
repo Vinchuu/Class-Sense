@@ -35,6 +35,15 @@ class AnalysisTests(unittest.TestCase):
         self.assertEqual(rows[0][-3:], (210, 10, 100))
         self.assertEqual(rows[1][-2:], ("—", "—"))
 
+    def test_explain_attendance_distinguishes_support_from_certainty(self):
+        from core.attendance import explain_attendance as why
+        self.assertIn("strong", why("Present", 1))
+        self.assertIn("distinct", why("Present", 3))
+        self.assertIn("second checkpoint", why("Review", 1))
+        self.assertIn("strong", why("Review", 2, strict=True))
+        self.assertIn("60 s", why("Present", 2, paired=True))
+        self.assertIn("does not establish absence", why("Not detected", 0))
+
     def test_drift_uses_only_current_roster_and_best_original(self):
         from core.analysis import drift_counts
         a, b = np.eye(2)

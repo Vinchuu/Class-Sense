@@ -6,7 +6,7 @@ import customtkinter as ctk
 from ui import OptionMenu
 from PIL import Image
 
-from core.attendance import explain_decision
+from core.attendance import explain_decision, explain_attendance
 from core.roster import review_match, review_query
 from core.capture_schedule import lecture_coverage, timing_warning
 from tabs.evidence_image import EvidenceImage
@@ -334,7 +334,9 @@ class ResultReview(ctk.CTkToplevel):
         self.next_row = next((iid for iid in others if int(iid) > int(selected[0])),
                              others[0] if others else None)
         self.advance.configure(state="normal" if self.next_row else "disabled")
-        self.name.configure(text=f"{self.lecture.label(self.key)}   ·   {self.results[self.key]}")
+        reason = explain_attendance(self.results[self.key], self.counts[self.key],
+                                    strict=self.lecture.strict_timing, paired=self.lecture.paired_timing)
+        self.name.configure(text=f"{self.lecture.label(self.key)}   ·   {self.results[self.key]}\n{reason}")
         self.show(self.viewer)
         Misc.focus_set(self.back)
         self.change_scope("Related faces")

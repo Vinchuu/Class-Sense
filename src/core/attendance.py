@@ -37,6 +37,23 @@ class Policy:
         return name, score, "probable" if score >= self.match else "review"
 
 
+def explain_attendance(status, count, *, strict=False, paired=False):
+    """Explain the proposal using the recorded rule and independent checkpoint count."""
+    if status == "Not detected":
+        return "No candidate recorded. This does not establish absence."
+    if not count:
+        return "No candidate passed the match checks. Review the photos."
+    if strict or paired:
+        rule = "a strong match and another" if strict else "two matches"
+        prefix = "Confirmed by" if status == "Present" else "Still needs"
+        return f"{count} counted. {prefix} {rule} at least 60 s apart."
+    if status == "Review":
+        return "One match. A second checkpoint or a strong match is needed."
+    if count == 1:
+        return "One strong match met the standard rule."
+    return f"Matches at {count} distinct checkpoints met the standard rule."
+
+
 def explain_decision(decision, flagged=False):
     """Describe recorded evidence without reapplying today's thresholds to older lectures."""
     reasons = {
@@ -46,7 +63,7 @@ def explain_decision(decision, flagged=False):
         "roster conflict": "Another enrollment outside this roster also matched. Verify the photo.",
         "conflict": "Multiple faces suggested the same student in this photo.",
         "adaptive": "An approved recent sample supported a weaker original match.",
-        "probable": "A probable match needs another checkpoint unless a strong match exists.",
+        "probable": "This match counted toward the checkpoint but fell below the strong threshold.",
         "strong": "The match reached the strong threshold.",
         "poor quality": "The face did not pass the image quality checks.",
         "unknown": "No candidate reached the review threshold.",

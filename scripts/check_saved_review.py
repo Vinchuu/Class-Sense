@@ -289,6 +289,7 @@ def check(app, folder):
     assert table.bbox("5")[3]+2 >= 44*scale
     assert explains("Checkpoint 3 · Camera 2 · Face 199")
     assert explains("below the match threshold")
+    assert explains("No candidate passed the match checks")
     compare = next(w for w in widgets(win.box) if isinstance(w, ctk.CTkButton)
                    and "Compare with checkpoint 1" in w.cget("text"))
     assert compare.winfo_ismapped()
