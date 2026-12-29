@@ -135,6 +135,23 @@ def recurring(views):
     return repeated
 
 
+def camera_recommendation(camera, repeated):
+    """Choose a common adjustment across recurring regions on just this feed."""
+    groups = {cause: [name for name in LABELS if cause in repeated.get(name, {})]
+              for cause in ADVICE}
+    prefix = f"Camera {camera}   ·   "
+    if groups["dark"] and groups["bright"]:
+        return (prefix + "Low light at " + ", ".join(groups["dark"]) +
+                " and glare at " + ", ".join(groups["bright"]) +
+                ". Balance lighting locally before changing camera exposure.")
+    cause = max(groups, key=lambda key: (
+        len(groups[key]), sum(repeated[name][key][0] for name in groups[key])))
+    if not groups[cause]:
+        return ""
+    label, tip = ADVICE[cause]
+    return f"{prefix}{label.capitalize()} at {', '.join(groups[cause])}. {tip}"
+
+
 def summarize(views):
     """Aggregate only measured views. Legacy lectures lack cause counts."""
     result = {}

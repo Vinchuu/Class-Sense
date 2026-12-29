@@ -121,3 +121,13 @@ class RegionChecks(TestCase):
         history = warning_history([sample(8), {"cells":[]}, sample(2)])
         self.assertEqual(history, {"A1":[(2, "2", counts), (8, "8", counts)]})
         self.assertNotIn("private", str(history))
+
+    def test_camera_recommendation_prioritizes_widespread_or_mixed_light(self):
+        from core.regions import camera_recommendation
+        recurring = {"B3":{"small":(3,4)}, "A1":{"dark":(4,5)}, "C1":{"dark":(3,3)}}
+        advice = camera_recommendation(2, recurring)
+        self.assertIn("Camera 2", advice)
+        self.assertIn("Low light at A1, C1", advice)
+        recurring["B3"]["bright"] = (3,4)
+        self.assertIn("glare at B3", camera_recommendation(2, recurring))
+        self.assertEqual(camera_recommendation(1, {}), "")

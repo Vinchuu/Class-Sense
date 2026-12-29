@@ -145,7 +145,7 @@ def check(app, folder):
             return any(words in w.cget("text") for w in widgets(win.box) if isinstance(w, ctk.CTkLabel))
         assert "Low light 6/6" in cell("A1").cget("text")
         cell("A1").invoke()
-        assert note_contains("Add light")
+        assert note_contains("Add light") and note_contains("Low light at A1")
         first_cell = cell("A1")
         previous = cell("Previous")
         forward = cell("First warning")
@@ -166,6 +166,7 @@ def check(app, folder):
         assert forward.cget("state") == "disabled"
         assert note_contains("C4   No faces")
         find(win.box, ctk.CTkOptionMenu).cget("command")("Camera 2")
+        assert not note_contains("Low light at A1")
         assert note_contains("No regional breakdown") and forward.cget("state") == "disabled"
         assert cell("A1") is first_cell
         find(win.box, ctk.CTkOptionMenu).cget("command")("Camera 1")

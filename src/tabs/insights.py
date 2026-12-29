@@ -14,7 +14,7 @@ from ui import OptionMenu
 from PIL import Image, ImageDraw
 
 from core.attendance import explain_decision, explain_attendance
-from core.regions import LABELS, summarize, priority, issues, describe, recurring, ADVICE, warning_history
+from core.regions import LABELS, summarize, priority, issues, describe, recurring, ADVICE, warning_history, camera_recommendation
 from core.analysis import compare, coverage, weak_regions, model_timings, drift_counts, camera_advice
 from tabs.research import meter
 from tabs.evidence_image import EvidenceImage
@@ -418,7 +418,7 @@ class Insights(ctk.CTkToplevel):
                                  coverage(views), warning_history(views))
             regions, repeated, measured, totals, history = cache[camera]
             weak = {cell: (poor, total) for cell, poor, total in regions}
-            guidance.configure(text="Red marks repeated problems. Select a cell for advice." if repeated else camera_advice(regions))
+            guidance.configure(text=camera_recommendation(camera, repeated) or camera_advice(regions))
 
             def explain(label):
                 nonlocal selected, events, summary
