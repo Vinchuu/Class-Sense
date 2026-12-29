@@ -8,10 +8,45 @@ import numpy as np
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"src"))
 from core.cameras import detect
-from core.preview import PreviewGrid, framing_rows
+from threading import Event
+from core.preview import PreviewGrid, framing_rows, run_framing
 
 
 class PreviewTests(unittest.TestCase):
+    def test_camera_failures_are_isolated_and_redacted(self):
+        engine = Mock()
+        frame = np.zeros((12, 12, 3), np.uint8)
+        engine.framing.side_effect = [ValueError("secret stream"), (frame, 1, 1, {})]
+        with self.assertLogs("core.preview", level="WARNING") as logs:
+            results, failed = run_framing(engine, {1:frame, 2:frame, 3:frame.copy()}, False, {}, Event())
+        self.assertEqual(failed, {1, 2})
+        self.assertEqual(list(results), [3])
+        self.assertNotIn("secret", str(logs.output))
+        rows = list(framing_rows(4, results, failed=failed))
+        self.assertIn("failed", rows[0][1])
+        self.assertIn("Offline", rows[-1][1])
+        self.assertTrue(rows[2][2])
+        self.assertEqual(engine.framing.call_count, 2)
+
+    def test_zone_changes_do_not_share_detection_results(self):
+        engine = Mock()
+        frame = np.zeros((24, 24, 3), np.uint8)
+        run_framing(engine, {1:frame, 2:frame}, True, {2:[[0,0,50,50]]}, Event())
+        self.assertEqual(engine.framing.call_count, 2)
+
+    def test_stopping_preview_skips_remaining_work(self):
+        event = Event()
+        engine = Mock()
+        def stop(*args, **kwargs):
+            event.set()
+            return (args[0], 0, 0, {})
+        engine.framing.side_effect = stop
+        frames = {i: np.zeros((12,12,3),np.uint8) for i in range(1, 5)}
+        results, failed = run_framing(engine, frames, False, {}, event)
+        self.assertEqual(list(results), [1])
+        self.assertFalse(failed)
+        self.assertEqual(engine.framing.call_count, 1)
+
     def test_single_camera_does_not_obscure_top_row(self):
         frame = np.full((270,480,3), 42, np.uint8)
         grid = PreviewGrid()

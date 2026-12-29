@@ -63,8 +63,12 @@ Uploading one classroom photo creates a separate report. It doesn't reproduce th
 | Map | Meaning | What to try |
 | --- | --- | --- |
 | Green | Faces passed the quality checks without a lighting warning. | Check for occupied seats that have no box. |
-| Amber with ! | At least one face needs attention. | Read the selected square for the cause. Try better lighting, focus or framing, then **Resume view** and check again. |
+| Amber with ! | A face needs attention or the detection count dropped. | Read the selected square for the cause. Try better lighting, focus or framing, then **Resume view** and check again. |
 | Grey with a dash | No face was detected there. | Check the view yourself. A missed face and an empty seat can look the same to the detector. |
+
+After adjusting the camera or lighting, choose **Resume view** and run **Check framing** again. Select the same square to compare counts. Press **N** on the map to cycle through warnings and regions with fewer detections. If a face disappears, look at the seats before interpreting a drop in warnings.
+
+The comparison uses only the last check in this preview, for the same camera, resolution, mode and zones. A failed or offline feed loses its comparison. Ending preview or starting a lecture clears it. Other cameras can still report when one fails.
 
 A face can be sharp enough for matching and still have a lighting warning. One face can have several warnings. These counts are face views, not individual students. The preview does not look up identities, save frames or mark attendance.
 

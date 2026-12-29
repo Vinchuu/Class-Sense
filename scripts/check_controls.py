@@ -35,7 +35,8 @@ try:
         parent = ctk.CTkFrame(root, width=220, height=310)
         parent.pack()
         parent.pack_propagate(False)
-        panel = RegionMap(parent, {"A1":{"seen":1,"usable":1}, "C4":{"seen":4,"small":3,"usable":1}})
+        panel = RegionMap(parent, {"A1":{"seen":1,"usable":1}, "C4":{"seen":4,"small":3,"usable":1}},
+                          previous={"A1":{"seen":1,"dark":1}, "B3":{"seen":2,"usable":1}})
         root.update()
         assert panel.selected == 11 and "too small" in panel.detail.cget("text")
         assert len(panel.find_all()) == 24
@@ -43,15 +44,23 @@ try:
             x, y, right, bottom = panel.bbox(item)
             assert i%4*panel.winfo_width()/4 <= x < right <= (i%4+1)*panel.winfo_width()/4
             assert i//4*panel.winfo_height()/3 <= y < bottom <= (i//4+1)*panel.winfo_height()/3
+        original_items = panel.find_all()
         panel.event_generate("<Button-1>", x=12, y=12)
         root.update()
         assert panel.selected == 0 and "1/1 usable" in panel.detail.cget("text")
+        assert "low light 1 → 0" in panel.change.cget("text")
         panel.focus_force()
         root.update()
         panel.event_generate("<Right>")
         root.update()
         assert panel.selected == 1 and "No faces" in panel.detail.cget("text")
-        assert len(panel.find_all()) == 24
+        for expected in (11, 6, 11):
+            panel.event_generate("<Key-n>")
+            root.update()
+            assert panel.selected == expected
+            if expected == 6:
+                assert "Previously 2 detected" in panel.change.cget("text")
+        assert panel.find_all() == original_items
         parent.destroy()
     ctk.set_widget_scaling(1)
     root.grab_set()

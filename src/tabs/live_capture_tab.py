@@ -8,7 +8,8 @@ from core.frame_history import FrameHistory
 from core.capture_schedule import CaptureSchedule
 from tabs.subject_picker import SubjectPicker, short_subject
 from tabs.lecture_clock import LectureClock, clock_text
-from core.preview import PreviewGrid, framing_rows
+from core.preview import PreviewGrid, framing_rows, run_framing
+from threading import Event
 from tabs.region_map import RegionMap
 from core.cameras import Camera, parse_sources, parse_zones, zone_rectangles
 from time import monotonic
@@ -75,6 +76,8 @@ class LiveCaptureTab:
     def build_sections(self, container):
         self.previewing = False
         self.framing_task = None
+        self.framing_poll = None
+        self.previous_checks = {}
         self.frozen = False
         self.hidden = False
         self.clock = None
@@ -196,13 +199,14 @@ class LiveCaptureTab:
             self.on_subject_selected(value)
         SubjectPicker(self.app, self.subject_dropdown, self.subjects, self.app.subject_var.get(), choose)
 
-    def show_framing(self,results,balanced,zones):
+    def show_framing(self,results,balanced,zones,failed=()):
         if not self.activity.winfo_manager():
             self.toggle_expressions()
         self.activity_title.configure(text="Camera check")
         for child in self.feed_container.winfo_children():
             child.destroy()
-        for index,detail,ok in framing_rows(len(self.cameras),results,balanced,zones):
+        previous, self.previous_checks = self.previous_checks, {}
+        for index,detail,ok in framing_rows(len(self.cameras),results,balanced,zones,failed):
             row = ctk.CTkFrame(self.feed_container,fg_color="#F1F3EB",corner_radius=12)
             row.pack(fill="x",pady=3)
             ctk.CTkLabel(row,text=f"Camera {index}",font=font(14,True)).pack(anchor="w",padx=10)
@@ -210,8 +214,12 @@ class LiveCaptureTab:
                          wraplength=190,justify="left").pack(anchor="w",padx=10,pady=(0,5))
 
             result = results.get(index)
-            if result and len(result) > 3 and result[3]:
-                RegionMap(row, result[3])
+            if result and len(result) > 3:
+                setup = (index, result[0].shape[:2], balanced, tuple(map(tuple, zones.get(index, []))))
+                before = previous.get(setup)
+                self.previous_checks[setup] = result[3]
+                if result[3] or before:
+                    RegionMap(row, result[3], previous=before)
         self.feed_container._parent_canvas.yview_moveto(0)
 
     def show_schedule(self,duration,interval):
@@ -303,7 +311,12 @@ class LiveCaptureTab:
         self.stop_preview_btn.pack_forget()
         self.check_btn.pack_forget()
         self.frozen = False
+        self.previous_checks.clear()
+        if self.framing_poll is not None:
+            self.app.after_cancel(self.framing_poll)
+            self.framing_poll = None
         if self.framing_task:
+            self.framing_cancel.set()
             self.framing_task.cancel()
             self.framing_task = None
         self.check_btn.configure(text="Check framing",state="normal")
@@ -329,6 +342,7 @@ class LiveCaptureTab:
             return
         frames=self.current_frames()
         if not frames:
+            self.previous_checks.clear()
             self.update_status("Wait for a camera to connect first.","red")
             return
         settings=self.app.settings_manager
@@ -341,44 +355,50 @@ class LiveCaptureTab:
         self.check_btn.configure(text="Checking...",state="disabled")
         self.check_btn.update_idletasks()
         self.update_status("Checking size, focus and light without identifying anyone.","blue")
-        def check():
-            results, checked = {}, {}
-            for i, frame in frames.items():
-                configured = zones.get(i, [])
-                key = id(frame), tuple(map(tuple, configured)) if balanced else ()
-                if key not in checked:
-                    checked[key] = self.app.face_recognition.framing(
-                        frame, balanced, configured, include_regions=True)
-                results[i] = checked[key]
-            return results
-        task=self.framing_task=self.worker.submit(check)
-        def poll():
-            if self.framing_task is not task or not self.previewing:
-                return
-            if not task.done():
-                self.check_btn.after(80,poll)
-                return
-            self.framing_task=None
-            self.check_btn.configure(state="normal")
-            try:
-                result=task.result()
-            except Exception:
-                logger.exception("Framing check failed")
-                self.update_status("Could not check the preview. Try again.","red")
-                return
-            self.frozen=True
-            self.check_btn.configure(text="Resume view")
-            if self.after_id:
-                self.app.after_cancel(self.after_id)
-                self.after_id=None
-            self.show_framing(result,balanced,zones)
-            self.draw_preview({i:v[0] for i,v in result.items()})
-            usable=sum(v[1] for v in result.values())
-            total=sum(v[2] for v in result.values())
-            self.session_label.configure(text=f"Paused preview    /    {usable} of {total} face views usable")
-            self.update_status("Select a region for advice. ! means check it. A dash means no faces detected."
-                               if total else "No faces detected. Check the angle, lighting and distance.","blue")
-        poll()
+        self.framing_cancel = Event()
+        task = self.framing_task = self.worker.submit(
+            run_framing, self.app.face_recognition, frames, balanced, zones, self.framing_cancel)
+
+        self.poll_framing(task, balanced, zones)
+
+    def poll_framing(self, task, balanced, zones):
+        """Avoid a recursive closure retaining the finished task and its full-size frames."""
+        if self.framing_task is not task or not self.previewing:
+            return
+        self.framing_poll = None
+        if not task.done():
+            self.framing_poll = self.app.after(80, self.poll_framing, task, balanced, zones)
+            return
+        self.framing_task=None
+        self.check_btn.configure(state="normal")
+        try:
+            result, failed = task.result()
+        except Exception:
+            self.previous_checks.clear()
+            logger.exception("Framing check failed")
+            self.update_status("Could not check the preview. Try again.","red")
+            return
+        if not result:
+            self.previous_checks.clear()
+            self.update_status("No camera checks completed. Check connections and retry.", "red")
+            return
+        self.frozen=True
+        self.check_btn.configure(text="Resume view")
+        if self.after_id:
+            self.app.after_cancel(self.after_id)
+            self.after_id=None
+        self.show_framing(result, balanced, zones, failed)
+        self.preview_grid.clear()
+        self.draw_preview({i:v[0] for i,v in result.items()}, failed=failed)
+        usable=sum(v[1] for v in result.values())
+        total=sum(v[2] for v in result.values())
+        self.session_label.configure(text=f"Paused preview    /    {usable} of {total} face views usable")
+        if failed:
+            self.update_status("Check failed on camera " + ", ".join(map(str, sorted(failed))) +
+                               ". Other views are available.", "red")
+        else:
+            self.update_status("Select a region for advice. Press N on the map for the next warning."
+                               if total else "No faces detected. Check the angle, lighting and distance.", "blue")
 
     def toggle_privacy(self):
         if not self.camera_active:
@@ -835,9 +855,9 @@ class LiveCaptureTab:
             return
         self.draw_preview(frames)
 
-    def draw_preview(self,frames):
+    def draw_preview(self,frames, *, failed=()):
         viewport = self.camera_feed_area.winfo_width(), self.camera_feed_area.winfo_height()
-        if self.preview_grid.update(len(self.cameras),frames,viewport):
+        if self.preview_grid.update(len(self.cameras),frames,viewport,failed):
             if self.preview_grid.canvas is None:
                 self.camera_label.configure(image=self.blank_image, text="Waiting for cameras")
             else:

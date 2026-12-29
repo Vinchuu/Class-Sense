@@ -1,9 +1,32 @@
 """Display-only camera tiles. Readers publish a new array for every frame."""
 from weakref import ref
+import logging
 
 import cv2
 import numpy as np
 from core.cameras import zone_rectangles
+
+
+def run_framing(engine, frames, balanced, zones, cancelled):
+    """One check per distinct frame and detector setup, scoped to this request."""
+    results, failed, cache = {}, set(), {}
+    for index, frame in frames.items():
+        if cancelled.is_set():
+            break
+        configured = zones.get(index, [])
+        key = id(frame), tuple(map(tuple, configured)) if balanced else ()
+        if key not in cache:
+            try:
+                cache[key] = engine.framing(frame, balanced, configured, include_regions=True)
+            except Exception as error:
+                # A camera backend or model failure must not discard the other checks.
+                logging.getLogger(__name__).warning("Camera %d check failed (%s)", index, type(error).__name__)
+                cache[key] = None
+        if cache[key] is None:
+            failed.add(index)
+        else:
+            results[index] = cache[key]
+    return results, failed
 
 
 class PreviewGrid:
@@ -16,7 +39,7 @@ class PreviewGrid:
         self.sources = {}
         self.viewport = None
 
-    def update(self,count,frames,viewport):
+    def update(self,count,frames,viewport,failed=()):
         """Return True when the display needs repainting, including a disconnect."""
         if not frames:
             changed = self.viewport != viewport or self.canvas is not None
@@ -45,7 +68,7 @@ class PreviewGrid:
             label = f"Camera {index}"
             if source is None:
                 self.sources[index] = None
-                label += " offline"
+                label += " check failed" if index in failed else " offline"
             else:
                 height,width = source.shape[:2]
                 scale = min(480/width,270/height)
@@ -59,11 +82,11 @@ class PreviewGrid:
         return changed
 
 
-def framing_rows(count,results,balanced=False,zones=None):
+def framing_rows(count,results,balanced=False,zones=None,failed=()):
     for index in range(1,count+1):
         result = results.get(index)
         if result is None:
-            yield index,"Offline at check",False
+            yield index, "Check failed. Resume and retry." if index in failed else "Offline at check", False
             continue
         image,usable,total = result[:3]
         size = f"{image.shape[1]} × {image.shape[0]}"

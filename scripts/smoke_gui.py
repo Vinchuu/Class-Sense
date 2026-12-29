@@ -123,6 +123,20 @@ def smoke(root):
         assert all(r.stop.is_set() for r in readers)
         tab.begin_preview()
         readers = tuple(tab.cameras)
+        readers[1].current = image.copy()
+        with patch.object(app.face_recognition, "framing",
+                          side_effect=[ValueError("simulated camera error"), (image,1,1)]):
+            tab.check_framing()
+            deadline = time.monotonic()+10
+            while tab.framing_task:
+                app.update()
+                time.sleep(.02)
+                assert time.monotonic() < deadline
+        assert tab.frozen and not tab.framing_poll
+        first, second = tab.feed_container.winfo_children()
+        assert "Check failed" in first.winfo_children()[1].cget("text")
+        assert "1 of 1 usable" in second.winfo_children()[1].cget("text")
+        tab.check_framing()
         readers[1].current = None
         with patch.object(app.face_recognition,"framing",return_value=(image,1,1)):
             tab.check_framing()

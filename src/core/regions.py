@@ -69,6 +69,34 @@ def describe(label, counts):
     return f"{line}\nNo framing warnings."
 
 
+def comparison(label, current, previous):
+    """Compare like regions without treating missing observations as improvements."""
+    if previous is None:
+        return ""
+    before, now = previous.get(label), current.get(label)
+    if not before:
+        return "No earlier detections here." if now else ""
+    if not now:
+        return f"Previously {before['seen']} detected. Check the view again."
+    good = before.get("usable", 0)
+    changes = [f"{ADVICE[key][0]} {before.get(key,0)} → {now.get(key,0)}"
+               for key in ADVICE if before.get(key,0) != now.get(key,0)]
+    line = f"Previous check   {good}/{before['seen']} usable"
+    if changes:
+        line += "\n" + ", ".join(changes)
+    if before["seen"] != now["seen"]:
+        line += "\nDetection count changed."
+    return line
+
+
+def review_regions(current, previous):
+    """Visit active warnings first, then regions with fewer detections."""
+    active = [label for label in LABELS if issues(current.get(label, {}))]
+    lost = [label for label in LABELS if label not in active
+            and (previous or {}).get(label, {}).get("seen", 0) > current.get(label, {}).get("seen", 0)]
+    return active + lost
+
+
 def priority(regions):
     """Choose an occupied cell with the most rejected detections, then warnings."""
     def rank(label):

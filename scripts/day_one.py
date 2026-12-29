@@ -190,7 +190,24 @@ def rehearse(check, day_two=False):
             room.select("Both live")
         tab.check_framing()
         assert not tab.frozen
+        if day_two:
+            tab.check_framing()
+            deadline = monotonic()+15
+            while tab.framing_task:
+                app.update()
+                sleep(.02)
+                assert monotonic() < deadline and not errors, errors
+            app.update()
+            assert tab.frozen
+            maps = [w for row in tab.feed_container.winfo_children() for w in row.winfo_children()
+                    if isinstance(w, RegionMap)]
+            assert len(maps) == 2
+            for panel in maps:
+                panel.select(0)
+                assert "low light 1 → 0" in panel.change.cget("text")
+            tab.check_framing()
         tab.start_automated_session()
+        assert not tab.previous_checks
         def wait():
             end = monotonic()+45
             while tab.busy or tab.finishing:

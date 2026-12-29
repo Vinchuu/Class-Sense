@@ -102,3 +102,12 @@ class RegionChecks(TestCase):
         measured = inspect_view(self.frame, faces, region_quality=self.counts)
         self.assertEqual(measured.pop("region_quality"), self.counts)
         self.assertEqual(expected, measured)
+
+    def test_comparison_keeps_missing_and_changed_counts_visible(self):
+        from core.regions import comparison, review_regions
+        before = {"A1":{"seen":2,"dark":2}, "B1":{"seen":1,"small":1}, "C1":{"seen":1}}
+        after = {"A1":{"seen":1,"usable":1}, "C1":{"seen":1,"soft":1}}
+        self.assertEqual(review_regions(after, before), ["C1","A1","B1"])
+        self.assertIn("count changed",comparison("A1",after,before))
+        self.assertIn("Previously 1",comparison("B1",after,before))
+        self.assertEqual(comparison("A1",after,None),"")
