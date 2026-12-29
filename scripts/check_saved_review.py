@@ -78,9 +78,9 @@ def check(app, folder):
             "Half enrolled,Paired,1500,6,80,20,14,380,6,2,0.9375\n")
         (trial/"support.csv").write_text((trial/"visitors.csv").read_text().replace("Half enrolled,Paired","Mixed,On"))
         (trial/"images.csv").write_text(
-            "target_px,projected_px,transform,mode,detected_px,target_detected,target_embedded,outcome,sigma_px,gain,detections,usable,processing_ms,proposal\n"
-            "16,16.02,Blur,Fast,,0,0,not found,1.5,1.0,0,0,12.5,Not detected\n"
-            "16,16.02,Blur,Balanced,17,1,0,poor quality,1.5,1.0,1,0,20.0,Not detected\n")
+            "target_px,projected_px,transform,mode,detected_px,target_detected,target_embedded,outcome,sigma_px,gain,detections,usable,processing_ms,proposal,frame_sha256\n"
+            "16,16.02,Blur,Fast,,0,0,not found,1.5,1.0,0,0,12.5,Not detected,aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+            "16,16.02,Blur,Balanced,17,1,0,poor quality,1.5,1.0,1,0,20.0,Not detected,aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n")
     trial = published
     with patch("tabs.experiment_panel.BASE_DIR", root):
         panel = ExperimentPanel(app)
@@ -98,6 +98,7 @@ def check(app, folder):
         assert panel.summary.item("0", "values")[:2] == ("Mixed","On")
         assert "Verified" in panel.status.cget("text")
         panel.show_rows("Face size")
+        assert "+7.5 ms" in panel.caption.cget("text")
         assert panel.summary.item("0", "values")[3:] == ("—", "0", "0", "not found")
         panel.summary.selection_set("1")
         panel.show_detail()

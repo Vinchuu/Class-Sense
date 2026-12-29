@@ -11,6 +11,15 @@ from core.attendance import Detection
 
 
 class ImageTrials(unittest.TestCase):
+    def test_speed_requires_unique_pairs_on_same_pixels(self):
+        from core.image_trials import speed_comparison
+        row = dict(target_px="16", transform="Blur", mode="Fast", processing_ms="25", frame_sha256="a"*64)
+        other = dict(row, mode="Balanced", processing_ms="36")
+        self.assertEqual(speed_comparison([other, row]), (1, 25, 36, 11))
+        for invalid in ([row], [row, other, row], [row, dict(other, frame_sha256="b"*64)],
+                        [row, dict(other, processing_ms="nan")], [row, dict(other, processing_ms=0)]):
+            self.assertIsNone(speed_comparison(invalid))
+
     def setUp(self):
         self.photo = np.random.default_rng(81).integers(0, 256, (512, 512, 3), dtype=np.uint8)
         self.box = (180, 85, 270, 190)

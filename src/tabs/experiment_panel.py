@@ -8,6 +8,7 @@ import sys
 import customtkinter as ctk
 from config import BASE_DIR
 from core.experiment_output import verify_run
+from core.image_trials import speed_comparison
 from tabs.insights import table, note
 from ui import font, quiet
 
@@ -145,11 +146,18 @@ class ExperimentPanel(ctk.CTkToplevel):
         for column, width in enumerate(widths):
             self.summary.column(column, width=width)
         size_view = mode == "Face size"
-        self.legend.configure(text="Found px is the measured box width. A dash means no overlapping detection."
+        self.legend.configure(text="Found px is the measured box width. A dash means no overlapping detection. Usable means the face reached matching."
                               if size_view else "¹ Missed includes scripted present students still awaiting review. Review counts all pending cases.")
         if size_view:
             labels = ("Aim px", "Transform", "Mode", "Found px", "Detected", "Usable", "Decision")
-            self.caption.configure(text="Each pair uses identical pixels. Usable means the face reached matching. Pixel widths do not establish a seating distance.")
+            timings = speed_comparison(self.details[mode])
+            if timings:
+                n, fast, balanced, delta = timings
+                self.caption.configure(text=f"Median over {n} pairs   ·   Fast {fast:.1f} ms   ·   "
+                                       f"Balanced {balanced:.1f} ms   ·   Median paired difference "
+                                       f"(Balanced − Fast) {delta:+.1f} ms")
+            else:
+                self.caption.configure(text="Speed comparison requires one timed view in each mode on identical pixels.")
         elif mode == "Photos":
             labels = ("Profiles", "Support", "False marks", "Missed¹", "Prevented", "Extra misses", "Recall")
             self.caption.configure(text="Compare On with Off in each group. Mixed replaces one photo in eight profiles per roster. Both use paired captures.")

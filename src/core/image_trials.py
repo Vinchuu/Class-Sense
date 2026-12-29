@@ -91,3 +91,35 @@ def validate(rows):
                 and (row["sigma_px"], row["gain"]) == TRANSFORMS[row["transform"]]
                 and isfinite(row["processing_ms"]) and row["processing_ms"] >= 0):
             raise ValueError("Inconsistent face size measurements.")
+
+
+def speed_comparison(rows):
+    """Compare measured times only for complete trials on identical pixels."""
+    from statistics import median
+    grouped = {}
+    for row in rows:
+        if not row.get("target_px"):
+            continue
+        key = row["target_px"], row["transform"]
+        group = grouped.setdefault(key, {})
+        mode = row["mode"]
+        if mode in group or mode not in MODES:
+            return None
+        group[mode] = row
+    pairs = []
+    for group in grouped.values():
+        if len(group) != 2:
+            return None
+        a, b = (group[mode] for mode in MODES)
+        if not a.get("frame_sha256") or a["frame_sha256"] != b.get("frame_sha256"):
+            return None
+        try:
+            times = float(a["processing_ms"]), float(b["processing_ms"])
+        except (KeyError, TypeError, ValueError):
+            return None
+        if not all(isfinite(t) and t > 0 for t in times):
+            return None
+        pairs.append(times)
+    if pairs:
+        return (len(pairs), median(a for a,b in pairs), median(b for a,b in pairs),
+                median(b-a for a,b in pairs))
