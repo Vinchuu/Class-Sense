@@ -145,10 +145,30 @@ def check(app, folder):
         assert "Low light 6/6" in cell("A1").cget("text")
         cell("A1").invoke()
         assert note_contains("Add light")
+        first_cell = cell("A1")
+        previous = cell("Previous")
+        forward = cell("First warning")
+        reset = cell("Summary")
+        assert previous.cget("state") == "disabled" and reset.cget("state") == "disabled"
+        forward.invoke()
+        assert note_contains("Point 1 at 09:00")
+        forward.invoke()
+        assert note_contains("Point 2 at 09:10")
+        previous.invoke()
+        assert note_contains("Point 1 at 09:00")
+        for _ in range(5):
+            forward.invoke()
+        assert note_contains("Point 6 at 09:50") and forward.cget("state") == "disabled"
+        reset.invoke()
+        assert note_contains("6/6 usable") and not note_contains("Point 6 at")
         cell("C4").invoke()
+        assert forward.cget("state") == "disabled"
         assert note_contains("C4   No faces")
         find(win.box, ctk.CTkOptionMenu).cget("command")("Camera 2")
-        assert note_contains("No regional breakdown")
+        assert note_contains("No regional breakdown") and forward.cget("state") == "disabled"
+        assert cell("A1") is first_cell
+        find(win.box, ctk.CTkOptionMenu).cget("command")("Camera 1")
+        assert cell("A1") is first_cell and forward.cget("state") == "normal"
         win.render("Camera health")
         health = find(win.box, ttk.Treeview)
         health.selection_set(health.get_children()[0])

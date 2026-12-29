@@ -4,7 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 import csv
 import gc
 from io import BytesIO
-from tkinter import ttk, filedialog, messagebox
+from tkinter import ttk, filedialog, messagebox, Misc
 from zipfile import ZipFile
 from core.inputs import checked_picture, MAX_BYTES, csv_safe
 from posixpath import normpath
@@ -14,7 +14,7 @@ from ui import OptionMenu
 from PIL import Image, ImageDraw
 
 from core.attendance import explain_decision
-from core.regions import LABELS, summarize, priority, issues, describe, recurring, ADVICE
+from core.regions import LABELS, summarize, priority, issues, describe, recurring, ADVICE, warning_history
 from core.analysis import compare, coverage, weak_regions, model_timings, drift_counts, camera_advice
 from tabs.research import meter
 from tabs.evidence_image import EvidenceImage
@@ -371,34 +371,68 @@ class Insights(ctk.CTkToplevel):
             note(self.box, "Possible appearance drift. Review enrollment photos before approving more samples.")
 
     def coverage(self):
-        cameras = sorted({v["camera"] for v in self.views})
-        if not cameras:
+        by_camera = {}
+        for view in self.views:
+            by_camera.setdefault(view["camera"], []).append(view)
+        if not by_camera:
             note(self.box, "No camera views are available for this lecture.")
             return
-        note(self.box, "Select a region for details. Counts show usable face views / detections. Empty regions cannot confirm empty seats.")
+        note(self.box, "Select a region for usable views / detections. Browse its warnings by checkpoint. Empty regions cannot confirm empty seats.")
+        toolbar = ctk.CTkFrame(self.box, fg_color="transparent")
+        toolbar.pack(fill="x", pady=8)
         grid = ctk.CTkFrame(self.box, fg_color="transparent")
+        cache = {}
+        selected = None
+        events = []
+        cursor = -1
+        summary = ""
+
+        def show(index):
+            nonlocal cursor
+            if index < -1 or index >= len(events):
+                return
+            cursor = index
+            if index < 0:
+                text = summary
+            else:
+                point, stamp, counts = events[index]
+                when = f"Point {point}" if point else "Manual view"
+                if stamp:
+                    when += f" at {stamp}"
+                text = f"{when}   ·   " + describe(selected, counts).replace("\n", "   ·   ")
+            detail.configure(text=text)
+            back.configure(state="normal" if index > 0 else "disabled")
+            forward.configure(state="normal" if index+1 < len(events) else "disabled",
+                              text="First warning" if index < 0 else "Next warning")
+            reset.configure(state="normal" if index >= 0 else "disabled")
+            counter.configure(text=(f"{index+1} / {len(events)}" if index >= 0 else
+                                    f"{len(events)} flagged" if events else "—"))
+
         def draw(value):
-            for child in grid.winfo_children():
-                child.destroy()
-            views = [v for v in self.views if v["camera"] == int(value.split()[-1])]
-            regions = weak_regions(views)
+            nonlocal selected, events, summary
+            camera = int(value.split()[-1])
+            if camera not in cache:
+                views = by_camera[camera]
+                cache[camera] = (weak_regions(views), recurring(views), summarize(views),
+                                 coverage(views), warning_history(views))
+            regions, repeated, measured, totals, history = cache[camera]
             weak = {cell: (poor, total) for cell, poor, total in regions}
-            repeated = recurring(views)
             guidance.configure(text="Red marks repeated problems. Select a cell for advice." if repeated else camera_advice(regions))
-            measured = summarize(views)
-            selected = priority({k: measured[k] for k in repeated} or measured)
+
             def explain(label):
+                nonlocal selected, events, summary
+                selected = label
+                events = history.get(label, [])
                 if label in measured:
-                    detail.configure(text=describe(label, measured[label]).replace("\n", "   ·   "))
+                    summary = describe(label, measured[label]).replace("\n", "   ·   ")
                 else:
                     seen = totals[LABELS.index(label)][0]
-                    detail.configure(text=f"{label}   No quality breakdown in this recording." if seen else
-                                     f"{label}   No faces detected. Check the camera view before drawing conclusions.")
-            totals = coverage(views)
-            if selected:
-                explain(selected)
-            else:
-                detail.configure(text="No regional breakdown available for this camera.")
+                    summary = (f"{label}   No quality breakdown in this recording." if seen else
+                               f"{label}   No faces detected. Check the camera view before drawing conclusions.")
+                show(-1)
+                for name, cell in cells.items():
+                    cell.configure(border_width=2 if name == label else 0)
+
             for i, (seen, good) in enumerate(totals):
                 r, c = divmod(i, 4)
                 color = "#F0F3EC" if not seen else "#c5eee0" if good/seen >= .75 else "#ffe4b9"
@@ -416,12 +450,33 @@ class Insights(ctk.CTkToplevel):
                     if i not in weak and name not in repeated:
                         color = "#ffe4b9"
                     text = text.replace(name, name+" !", 1)
-                cell = ctk.CTkButton(grid, text=text, fg_color=color, text_color="#1C382E",
-                                     hover_color="#DBE6DB", width=100, height=48, corner_radius=10,
-                                     command=lambda key=name: explain(key), font=ctk.CTkFont(size=14, weight="bold"))
-                keyboard_target(cell).grid(row=r, column=c, sticky="nsew", padx=4, pady=4)
-        choices = [f"Camera {n}" for n in cameras]
-        OptionMenu(self.box, values=choices, command=draw).pack(anchor="w", pady=8)
+                cells[name].configure(text=text, fg_color=color, command=lambda key=name: explain(key))
+            first = priority({k: measured[k] for k in repeated} or measured)
+            if first:
+                explain(first)
+            else:
+                for cell in cells.values():
+                    cell.configure(border_width=0)
+                selected, events, summary = None, [], "No regional breakdown available for this camera."
+                show(-1)
+
+        cells = {}
+        for i, name in enumerate(LABELS):
+            cell = ctk.CTkButton(grid, text=name, text_color="#1C382E", border_color="#12634F",
+                                 hover_color="#DBE6DB", width=100, height=48, corner_radius=10,
+                                 font=ctk.CTkFont(size=14, weight="bold"))
+            keyboard_target(cell).grid(row=i//4, column=i%4, sticky="nsew", padx=4, pady=4)
+            Misc.bind(cell, "<FocusOut>", lambda event, key=name, target=cell:
+                      target.configure(border_width=2 if selected == key else 0), add="+")
+            cells[name] = cell
+        choices = [f"Camera {n}" for n in sorted(by_camera)]
+        OptionMenu(toolbar, values=choices, command=draw, height=44, width=136).pack(side="left")
+        back = quiet(toolbar, "Previous", lambda: show(cursor-1), width=102, height=44)
+        forward = quiet(toolbar, "First warning", lambda: show(cursor+1), width=130, height=44)
+        reset = quiet(toolbar, "Summary", lambda: show(-1), width=104, height=44)
+        counter = ctk.CTkLabel(toolbar, text="", width=82)
+        for control in (back, counter, forward, reset):
+            control.pack(side="left", padx=(8,0))
         note(self.box, "Rows run top to bottom. ! marks a warning. Lighting and focus warnings can overlap.")
         detail = note(self.box, "")
         guidance = note(self.box, "")

@@ -62,7 +62,7 @@ This sample gives no basis for changing the classroom thresholds or estimating c
 
 ### Classroom framing
 
-Preview and saved Coverage now use the same 12 regions. Lighting advice uses the brightness of a detected face rather than the whole frame. The size, detection and focus requirements for matching stay unchanged. Run the [region checks](REGISTER_TESTS.md#regional-camera-checks) with simulated cameras.
+Preview and saved Coverage now use the same 12 regions. Lighting advice uses the brightness of a detected face rather than the whole frame. The size, detection and focus requirements for matching stay unchanged. Repeat the preview after adjusting the camera to compare detections and lighting. In a saved lecture, use Coverage to find when a problem started in a particular square. Run the [region checks](REGISTER_TESTS.md#regional-camera-checks) with simulated cameras.
 
 ## Days 13–20
 

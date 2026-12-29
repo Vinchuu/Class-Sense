@@ -142,8 +142,10 @@ Replace the example path with the dataset root. The script refuses a candidate t
 ## Regional camera checks
 
 1. Run the two-camera practice launcher. Choose **Dim left seats** before opening the preview. Check framing and confirm both A1 and C1 warn about low light. Select A4 for comparison.
-2. Resume the preview, choose **Both live** and check again. Change to **Camera 2 offline** after resuming. The offline camera should have no map.
-3. In a saved lecture, open **Coverage** and change cameras. Each map counts only that camera's observations. A dash does not imply an empty seat.
+2. With the map focused, press **N** to cycle through warnings. Resume the preview, choose **Both live** and check again. Select A1 and confirm the low light count drops from 1 to 0.
+3. Resume and choose **Camera 2 offline**. Check again. Only camera 1 should have a map. Reconnect camera 2 and check that its first result has no comparison.
+4. In a saved lecture, open **Coverage**. Select a flagged square and use **First warning** and **Next warning**. Verify the times against the capture order. Step back with **Previous** and use **Summary** to restore the totals.
+5. Switch to a different camera. Check that the earlier warning time disappears. A region without measurements should have no warning navigation. No detections cannot establish that seats were empty.
 
 The shorter face side must reach 12 pixels. The detector score must reach 0.30 and landmarks must be available and finite. The existing Laplacian variance cutoff is 20. For faces large and reliable enough to inspect, a mean grayscale value below 50 or above 210 triggers advice only. These are image heuristics. Lighting, skin tone, camera processing and background pixels can affect the estimate.
 

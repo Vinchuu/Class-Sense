@@ -106,6 +106,16 @@ def priority(regions):
     return max((label for label in LABELS if label in regions), key=rank, default=None)
 
 
+def warning_history(views):
+    """Index only anonymous warnings, in capture order, for one camera."""
+    history = {}
+    for view in sorted(views, key=lambda item: item.get("position", 0)):
+        for name, counts in (view.get("region_quality") or {}).items():
+            if name in LABELS and issues(counts):
+                history.setdefault(name, []).append((view.get("point"), view.get("time"), counts))
+    return history
+
+
 def recurring(views):
     """Independent checkpoints, not multiple frames at the same point."""
     points = {}

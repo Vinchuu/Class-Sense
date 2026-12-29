@@ -72,7 +72,9 @@ The comparison uses only the last check in this preview, for the same camera, re
 
 A face can be sharp enough for matching and still have a lighting warning. One face can have several warnings. These counts are face views, not individual students. The preview does not look up identities, save frames or mark attendance.
 
-During a lecture, ClassSense saves aggregate counts for each camera and checkpoint with the existing image measurements. In **Coverage**, select a region for advice. Red indicates a recurring problem. Older lectures still show their available counts.
+During a lecture, ClassSense saves aggregate counts for each camera and checkpoint with the existing image measurements. In **Coverage**, select a region for advice. Red indicates a recurring problem. Choose **First warning** to see the checkpoint, time and counts. Use **Previous** and **Next warning** to step through that square's flagged views. **Summary** returns to the lecture totals for the square.
+
+Changing cameras resets the selection. Coverage uses saved measurements without opening student photos. Older lectures still show their available counts, but warning navigation needs a regional breakdown.
 
 ## Review a disputed entry
 

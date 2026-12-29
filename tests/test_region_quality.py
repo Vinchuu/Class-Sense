@@ -111,3 +111,13 @@ class RegionChecks(TestCase):
         self.assertIn("count changed",comparison("A1",after,before))
         self.assertIn("Previously 1",comparison("B1",after,before))
         self.assertEqual(comparison("A1",after,None),"")
+
+    def test_warning_history_orders_views_and_excludes_identity_fields(self):
+        from core.regions import warning_history
+        counts = {"seen":1,"usable":1,"dark":1}
+        def sample(point):
+            return {"point":point, "position":point, "time":str(point), "faces":["private"],
+                    "region_quality":{"A1":counts, "B1":{"seen":1,"usable":1}}}
+        history = warning_history([sample(8), {"cells":[]}, sample(2)])
+        self.assertEqual(history, {"A1":[(2, "2", counts), (8, "8", counts)]})
+        self.assertNotIn("private", str(history))
