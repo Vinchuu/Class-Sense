@@ -159,3 +159,9 @@ A cause recurs when it affects at least half of the detections in a region at th
 ```
 
 The tests use synthetic crops, a bundled photograph and temporary registers. No camera credentials or real classroom images are required.
+
+## Extended lecture rehearsal
+
+Run `python -B scripts/check_long_lecture.py` with the Windows project environment. The clock advances by 90 seconds per checkpoint. The test generates 240 full HD JPEGs, saves them in a temporary encrypted draft, closes the lecture, recovers it and exports a report. It checks every photo digest and all 200 proposals. One student appears on both cameras only once and must stay in Review.
+
+Working set samples include a separate synthetic 512-value vector for each strong detection. The elapsed time is accelerated. This exercises storage and recovery without a camera, continuous inference or a three-hour wall-clock delay.

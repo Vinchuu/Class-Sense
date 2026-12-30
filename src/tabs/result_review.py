@@ -119,9 +119,29 @@ class ResultReview(ctk.CTkToplevel):
             ctk.CTkLabel(self.cover, text="Check the report for gaps in camera evidence.",
                          text_color=RUST).pack()
         ctk.CTkLabel(self.cover, text="Student names and photos are hidden.", text_color=MUTED).pack(pady=(24, 4))
-        show = ctk.CTkButton(self.cover, text="Show roster", height=44, command=self.reveal)
-        keyboard_target(show).pack()
+        actions = ctk.CTkFrame(self.cover, fg_color="transparent")
+        actions.pack()
+        show = ctk.CTkButton(actions, text="Show roster", height=44, command=self.full_roster)
+        keyboard_target(show).pack(side="left", padx=5)
+        pending = sum(status != "Present" for status in self.results.values())
+        if pending:
+            self.check_cases = quiet(actions, f"To check ({pending})", self.check_roster, height=44)
+            keyboard_target(self.check_cases).pack(side="left", padx=5)
         ctk.CTkLabel(self.cover, text="Press Esc to hide the roster or photos.", text_color=MUTED).pack(pady=6)
+
+    def full_roster(self):
+        self.open_filter("All")
+
+    def check_roster(self):
+        self.open_filter("To check")
+
+    def open_filter(self, mode):
+        self.search.delete(0, "end")
+        self.mode.set(mode)
+        self.refresh()
+        self.reveal()
+        if mode == "To check":
+            self.focus_row()
 
     def build_roster(self):
         tools = ctk.CTkFrame(self.roster, fg_color="transparent")
@@ -162,6 +182,8 @@ class ResultReview(ctk.CTkToplevel):
         self.table.configure(yscrollcommand=scroll.set)
         scroll.pack(side="right", fill="y")
         self.table.pack(fill="both", expand=True)
+        self.empty = ctk.CTkLabel(body, text="No matching students. Clear search or change the filter.",
+                                  text_color=MUTED, fg_color=SURFACE, corner_radius=10, height=44)
         self.table.tag_configure("pending", foreground=RUST)
         # The lecture snapshot is immutable. Keep each row linked to its original
         # student while filtering, even when several divisions reuse a roll.
@@ -256,6 +278,10 @@ class ResultReview(ctk.CTkToplevel):
                 self.visible.append(key)
         self.pending_rows = [iid for iid in shown if self.results[self.row_keys[iid]] != "Present"]
         self.table.set_children("", *shown)
+        if shown:
+            self.empty.place_forget()
+        else:
+            self.empty.place(relx=.5, rely=.55, anchor="center")
         self.table.yview_moveto(0)
         if len(self.visible) == 1 and self.search.get().strip():
             self.table.selection_set(self.table.get_children()[0])
@@ -347,7 +373,10 @@ class ResultReview(ctk.CTkToplevel):
         self.advance.configure(state="normal" if self.next_row else "disabled")
         reason = explain_attendance(self.results[self.key], self.counts[self.key],
                                     strict=self.lecture.strict_timing, paired=self.lecture.paired_timing)
-        self.name.configure(text=f"{self.lecture.label(self.key)}   ·   {self.results[self.key]}\n{reason}")
+        position = ""
+        if selected[0] in self.pending_rows:
+            position = f"   ·   Case {self.pending_rows.index(selected[0])+1} of {len(self.pending_rows)}"
+        self.name.configure(text=f"{self.lecture.label(self.key)}   ·   {self.results[self.key]}{position}\n{reason}")
         self.show(self.viewer)
         Misc.focus_set(self.back)
         self.change_scope("Related faces")
@@ -380,7 +409,7 @@ class ResultReview(ctk.CTkToplevel):
         self.next.configure(state="normal" if self.index+1 < len(self.items) else "disabled")
         self.image_area.load()
         for button in self.zoom_tools.winfo_children():
-            button.configure(state="normal" if self.items else "disabled")
+            button.configure(state="disabled")
         if not self.items:
             self.caption.configure(text="No related faces")
             self.note.configure(text="No candidate in these photos. This does not establish absence.")
@@ -399,6 +428,8 @@ class ResultReview(ctk.CTkToplevel):
         try:
             photo = preview_image(view, number)
             self.image_area.load(photo)
+            for button in self.zoom_tools.winfo_children():
+                button.configure(state="normal")
             if number is not None and dark_crop(photo):
                 self.original_crop = photo
                 self.light.configure(text="Brighten")

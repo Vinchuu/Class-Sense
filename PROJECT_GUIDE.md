@@ -88,6 +88,8 @@ For example, suppose roll 001 in B disputes a Networks lecture.
 4. Press **Enter** on a unique result or select **View evidence**. Check the face number, camera and checkpoint. **Fit** shows the whole room. **Locate** returns to the candidate. If there is no named candidate, inspect the wider views manually.
 5. Save your place if the decision needs a second look. Verify the student and enter the final decision in the college ERP. Corrections in the ERP don't update the face gallery.
 
+In **Research → Face size**, the caption compares processing times on matching image pairs. A positive paired difference means Balanced took longer. The median of the differences can differ from the difference between medians. Older runs without frame identifiers cannot support this comparison.
+
 **Timeline** shows individual observations. **Coverage** divides each image into 12 regions. A usable face passed image quality checks and may still be unidentified. **Camera health** helps explain dark, blurry or missing views. **Compare** shows how approved appearance updates affected the proposals for the same lecture.
 
 ### Compare predictions with a roll call
@@ -110,11 +112,23 @@ If the report warns about conflicting timestamps, check the images manually. Tim
 
 Email is optional. Check the subject and recipient before sending. Treat any sent attachment as a separate copy. Deleting a local report cannot recall it.
 
+## Reviewing a result
+
+On the privacy screen, **To check** opens only Review and Not detected cases. **Show roster** clears the search and opens every student. The case number follows the current filter. Press **N** for the next case, **A** for all photos and **Esc** to hide the roster.
+
+For a dark face crop, choose **Brighten** to lift shadows and **Original** to undo it. This changes only the displayed crop. Switching photos resets the adjustment. Recognition, exports and appearance updates always use the original evidence.
+
+The optional masked retry checks detail on both sides of the eye area before hiding the lower face. If either side lacks detail, the retry skips that face. Camera health reports the number skipped. An eye detail check cannot establish whether someone wore a mask.
+
 ## Reading a saved lecture
+
+**Coverage** suggests an adjustment for the selected camera based on the most widespread recurring issue. When some regions are dark and others bright, it suggests local lighting changes before adjusting the entire camera.
 
 **Camera health** shows how often cameras agreed on a match at the same checkpoint. If three cameras match the same person, that contributes one shared match and two extra sightings. The same person can count again at a later checkpoint. This is a count of accepted matches, so it cannot tell you how much floor space the cameras share. Older lectures may have no overlap measurements.
 
 **Model** groups timings by camera and capture mode. Compare runs with similar lighting, class size and settings. Faces/s divides all embedded crops by total processing time. P95 is the time at or below which 95% of the measured views finished. It appears after 20 timed views in that group. A single slow view can still exceed it. These figures measure processing speed. Accuracy needs a separate roll call.
+
+In **Research → Face size**, the caption compares processing times on matching image pairs. A positive paired difference means Balanced took longer. The median of the differences can differ from the difference between medians. Older runs without frame identifiers cannot support this comparison.
 
 **Timeline** shows why a proposal met the lecture rule or needs review. Candidate views can include ambiguous faces. Only accepted matches contribute to the checkpoint count. Multiple angles at one checkpoint cannot satisfy a two-checkpoint rule.
 

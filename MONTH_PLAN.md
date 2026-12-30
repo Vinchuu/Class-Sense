@@ -66,6 +66,8 @@ Preview and saved Coverage now use the same 12 regions. Lighting advice uses the
 
 Day 12 also covers report photo selection, shared camera matches, recognition speed and the reasons behind attendance proposals. See [Reading a saved lecture](PROJECT_GUIDE.md#reading-a-saved-lecture). Word imports now wait until export. Mirrored retries prepare one batch of crops at a time.
 
+The teacher review now has a pending case list and a reversible brightness adjustment. Check the [extended lecture rehearsal](REGISTER_TESTS.md#extended-lecture-rehearsal) after changing draft handling. Research compares Fast and Balanced on the same saved image trials.
+
 ## Days 13–20
 
 The question for these experiments is how many actual students we leave unresolved for each false mark we prevent. Use the same probes for both sides of a comparison. Keep a record of rejected inputs.

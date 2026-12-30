@@ -47,7 +47,18 @@ def check(app):
     panel.geometry("650x500")
     app.update()
     assert panel.cover.winfo_ismapped() and not panel.table.winfo_ismapped()
-    panel.reveal()
+    panel.check_cases.invoke()
+    app.update()
+    assert panel.mode.get() == "To check" and len(panel.visible) == 199
+    assert panel.table.selection() == ("0",)
+    panel.search.insert(0, "unlisted")
+    panel.refresh()
+    app.update()
+    assert panel.empty.winfo_ismapped() and not panel.visible
+    panel.hide()
+    panel.full_roster()
+    app.update()
+    assert not panel.empty.winfo_ismapped() and len(panel.visible) == 200
     # Measure filter work only. Exclude the first pass and avoid a timing gate.
     timings = []
     for _ in range(21):
@@ -93,6 +104,7 @@ def check(app):
                    *panel.zoom_tools.winfo_children()):
         assert button.winfo_ismapped() and button.winfo_height()+2 >= 44*scale, button
         assert button.winfo_width()+2 >= button.winfo_reqwidth(), button
+    assert "Case 1 of 2" in panel.name.cget("text")
     original = panel.image_area.photo
     assert panel.light.winfo_ismapped()
     panel.light.invoke()
@@ -171,9 +183,11 @@ def check(app):
     app.update()
     assert canvas.photo is None and canvas.rendered is None
     assert "unavailable" in canvas.itemcget(canvas.message, "text")
+    assert all(b.cget("state") == "disabled" for b in panel.zoom_tools.winfo_children())
     panel.step(-1)
     app.update()
     assert canvas.photo is not None
+    assert all(b.cget("state") == "normal" for b in panel.zoom_tools.winfo_children())
     panel.event_generate("<Escape>")
     app.update()
     assert panel.cover.winfo_ismapped() and not panel.viewer.winfo_ismapped()
