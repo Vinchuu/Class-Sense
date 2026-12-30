@@ -118,7 +118,7 @@ class Camera:
 def zone_rectangles(shape,zones):
     """Unique extra detector crops. The original frame always gets its own pass."""
     height,width = shape[:2]
-    if not zones and max(height,width)>960:
+    if not zones and (max(height,width) > 960 or (max(height,width) >= 640 and min(height,width) >= 240)):
         zones = [(x,y,56,56) for y in (0,44) for x in (0,44)]
     seen = {(0,0,width,height)}
     for x,y,w,h in zones:
@@ -132,7 +132,7 @@ def zone_rectangles(shape,zones):
 
 
 def detect(model, frame, balanced, zones):
-    """Use overlapping tiles for large frames and merge duplicate boxes by overlap."""
+    """Use overlapping tiles for classroom frames and merge duplicate boxes by overlap."""
     faces = list(model.get(frame))
     if not balanced:
         return faces

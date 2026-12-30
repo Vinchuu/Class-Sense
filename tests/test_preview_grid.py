@@ -88,6 +88,27 @@ class PreviewTests(unittest.TestCase):
         self.assertFalse(grid.sources)
         self.assertIsNone(grid.canvas)
 
+    def test_balanced_vga_keeps_fast_and_custom_modes_separate(self):
+        from core.cameras import zone_rectangles
+        frame = np.zeros((480,640,3), np.uint8)
+        self.assertEqual(len(list(zone_rectangles(frame.shape, []))), 4)
+        self.assertEqual(list(zone_rectangles(frame.shape, [(0,0,50,50)])), [(0,0,320,240)])
+        model = Mock()
+        model.get.return_value = []
+        detect(model, frame, False, [])
+        self.assertEqual(model.get.call_count, 1)
+        detect(model, frame, True, [])
+        self.assertEqual(model.get.call_count, 6)
+        from types import SimpleNamespace
+        # A small face available only in the lower-right tile.
+        frame[211,281] = 255
+        model.get.side_effect = lambda crop: [
+            SimpleNamespace(bbox=np.array([30,40,46,56]), det_score=.82)
+        ] if crop[0,0,0] else []
+        found = detect(model, frame, True, [])
+        self.assertEqual(len(found), 1)
+        self.assertEqual(found[0].bbox.tolist(), [311,251,327,267])
+
     def test_redundant_zones(self):
         frame = np.zeros((600,1000,3),np.uint8)
         zones = [(0,0,100,100),(25,25,50,50),(25,25,50,50),(0,0,1,1)]
