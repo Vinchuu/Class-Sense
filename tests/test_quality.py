@@ -49,6 +49,16 @@ class QualityTest(unittest.TestCase):
             self.assertIsNone(second_view(Policy(),initial,case,supported))
             self.assertIsNone(second_view(Policy(),initial,supported,case))
 
+    def test_enrollment_summary_separates_identity_and_photo_quality(self):
+        from core.quality import enrollment_summary
+        a, b = np.eye(2)
+        ratings = [(90, "")]*4 + [(60, "")]
+        message = enrollment_summary([a]*5, ratings, Policy())
+        self.assertIn("84/100", message)
+        self.assertIn("photo 5", message)
+        mixed = enrollment_summary([a, b, a, a, a], ratings, Policy())
+        self.assertIn("Check identity in photo 2", mixed)
+
     def test_upper_face_requires_detail_on_both_sides(self):
         from core.quality import upper_face_detail
         crop = np.random.default_rng(9).integers(0, 256, (112,112,3), dtype=np.uint8)

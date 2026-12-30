@@ -535,6 +535,10 @@ class EnrollmentTab:
                 slot.configure(image=self.blank_image,text=str(i+1))
         next_step = self.poses[count] if count < 5 else "Ready to save"
         feedback = f"\nPhoto quality   ·   {self.quality[-1][1]}" if count else ""
+        if count == 5:
+            from core.quality import enrollment_summary
+            policy = Policy(**(self.app.settings_manager.get("recognition_policy") or {}))
+            feedback = "\n" + enrollment_summary([v for _, v in self.samples], self.quality, policy)
         self.hint.configure(text=f"{count}/5   {next_step}{feedback}")
         self.controls[5].configure(state="normal" if count == 5 else "disabled",
                                    fg_color=ACCENT if count==5 else "#E1E7DC",text_color_disabled=MUTED)

@@ -81,6 +81,18 @@ def reference_check(references, policy):
     return weak, cutoff
 
 
+def enrollment_summary(vectors, ratings, policy):
+    """Keep image quality separate from agreement between references."""
+    if len(vectors) != 5 or len(ratings) != 5:
+        raise ValueError("Complete all five reference slots first.")
+    weak, _ = reference_check(vectors, policy)
+    scores = [score for score, _ in ratings]
+    lowest = scores.index(min(scores)) + 1
+    advice = ("Check identity in photo " + ", ".join(map(str, weak)) if weak
+              else f"Lowest quality in photo {lowest} ({min(scores)}/100)")
+    return f"Average quality {sum(scores)/5:.0f}/100   ·   {advice}"
+
+
 def supports_update(references, vector, policy):
     """Reject a new sample unless a majority of permanent views support it."""
     if len(references) < 3:
