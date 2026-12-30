@@ -59,6 +59,23 @@ class QualityTest(unittest.TestCase):
         mixed = enrollment_summary([a, b, a, a, a], ratings, Policy())
         self.assertIn("Check identity in photo 2", mixed)
 
+    def test_threshold_trial_selects_before_evaluation(self):
+        from core.attendance import threshold_trial, best_cutoff
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        with TemporaryDirectory() as work:
+            path = Path(work)/"scores.csv"
+            rows = ("label,score,split,subject_a,subject_b\n"
+                    "genuine,.58,calibration,a,a\nimpostor,.39,calibration,a,b\n"
+                    "genuine,.42,evaluation,c,c\nimpostor,.61,evaluation,c,d\n")
+            path.write_text(rows)
+            curve, held = threshold_trial(path)
+            self.assertEqual(best_cutoff(curve), .58)
+            self.assertEqual(held, (.58,1,1,1,1))
+            path.write_text(rows.replace("c,d","c,B"))
+            with self.assertRaisesRegex(ValueError, "one split"):
+                threshold_trial(path)
+
     def test_upper_face_requires_detail_on_both_sides(self):
         from core.quality import upper_face_detail
         crop = np.random.default_rng(9).integers(0, 256, (112,112,3), dtype=np.uint8)

@@ -3,7 +3,7 @@ import re
 from core.inputs import valid_email, filename_part
 from tkinter import TclError, Misc, messagebox, filedialog
 from dataclasses import asdict
-from core.attendance import Policy, calibration_curve, best_cutoff
+from core.attendance import Policy, threshold_trial, best_cutoff
 import csv
 from core.capture_schedule import schedule_minutes, describe_schedule
 from core.cameras import parse_sources, parse_zones, plaintext_streams
@@ -433,12 +433,12 @@ class SettingsTab:
         if not path:
             return
         try:
-            curve = calibration_curve(path)
+            curve, evaluation = threshold_trial(path)
         except (OSError, ValueError, csv.Error) as exc:
             messagebox.showerror("Calibration", str(exc))
             return
         from tabs.research import Calibration
-        Calibration(self.app, self.cutoffs, curve, best_cutoff(curve))
+        Calibration(self.app, self.cutoffs, curve, best_cutoff(curve), evaluation)
 
     def save_settings(self, *, notify=True):
         section = self.section

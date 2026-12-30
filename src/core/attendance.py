@@ -74,17 +74,43 @@ def explain_decision(decision, flagged=False):
 
 
 def calibration_curve(path):
-    """Return cutoff, false matches, impostors, missed matches and genuine trials."""
-    groups = {"genuine": [], "impostor": []}
+    return threshold_trial(path)[0]
+
+
+def threshold_trial(path):
+    """Select on calibration identities and evaluate the fixed estimate on separate people."""
+    groups = {split: {"genuine": [], "impostor": []} for split in ("calibration", "evaluation")}
+    sources = {}
+
     with open(path, encoding="utf-8-sig", newline="") as source:
-        for row in csv.DictReader(source):
+        reader = csv.DictReader(source)
+        split_file = "split" in (reader.fieldnames or ())
+        for row in reader:
             label = row.get("label")
-            if label not in groups or not row.get("score"):
+            if label not in groups["calibration"] or not row.get("score"):
                 raise ValueError("Expected CSV columns label,score with genuine or impostor rows.")
             score = float(row["score"])
             if not -1 <= score <= 1:
                 raise ValueError("Cosine scores must be between -1 and 1.")
-            groups[label].append(score)
+            split = "calibration"
+            if split_file:
+                split = (row.get("split") or "").strip().lower()
+                ids = [(row.get(k) or "").strip().casefold() for k in ("subject_a","subject_b")]
+                if split not in groups or not all(ids):
+                    raise ValueError("Use calibration or evaluation with subject_a and subject_b.")
+                if (ids[0] == ids[1]) != (label == "genuine"):
+                    raise ValueError("Subject IDs do not agree with the genuine or impostor label.")
+                if any(sources.setdefault(key, split) != split for key in ids):
+                    raise ValueError("Keep each subject in one split only.")
+            groups[split][label].append(score)
+    curve = _curve(groups["calibration"])
+    if not split_file:
+        return curve, None
+    estimate = best_cutoff(curve)
+    return curve, next(row for row in _curve(groups["evaluation"]) if row[0] == estimate)
+
+
+def _curve(groups):
     genuine, impostor = groups.values()
     if not genuine or not impostor:
         raise ValueError("Include both genuine and impostor scores.")

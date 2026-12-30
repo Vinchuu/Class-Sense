@@ -117,13 +117,15 @@ def check(app, folder):
     for name, value in asdict(Policy()).items():
         entries[name] = ctk.CTkEntry(app)
         entries[name].insert(0, str(value))
-    dialog = Calibration(app, entries, [(n/100,1,4,1,6) for n in range(1,100)], .6)
+    dialog = Calibration(app, entries, [(n/100,1,4,1,6) for n in range(1,100)], .6, (.6,1,8,2,10))
     app.update()
     next(w for w in widgets(dialog) if isinstance(w, ctk.CTkButton)
          and w.cget("text") == "Fewest false matches").invoke()
     assert round(dialog.slider.get()) == 64
     dialog.slider.cget("command")(99)
     assert dialog.apply_button.cget("state") == "disabled"
+    assert any(isinstance(w, ctk.CTkLabel) and "Held out at 0.60" in w.cget("text")
+               for w in widgets(dialog))
     dialog.slider.cget("command")(55)
     dialog.apply_button.invoke()
     assert entries["match"].get() == "0.55"

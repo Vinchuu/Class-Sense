@@ -19,7 +19,7 @@ def meter(parent, title, color):
 
 
 class Calibration(ctk.CTkToplevel):
-    def __init__(self, parent, entries, curve, suggested):
+    def __init__(self, parent, entries, curve, suggested, evaluation=None):
         super().__init__(parent)
         self.title("ClassSense   /   Threshold trials")
         self.geometry("620x430")
@@ -34,6 +34,10 @@ class Calibration(ctk.CTkToplevel):
         title.pack(anchor="w")
         ctk.CTkLabel(body, text=f"Current entry  {entries['match'].get()}     /     Lowest balanced error  {suggested:.2f}",
                      text_color=MUTED).pack(anchor="w")
+        if evaluation:
+            t, fp, negatives, fn, positives = evaluation
+            ctk.CTkLabel(body, text=f"Held out at {t:.2f}   ·   False matches {fp}/{negatives}   ·   "
+                         f"Misses {fn}/{positives}", text_color=ACCENT).pack(anchor="w")
         self.slider = ctk.CTkSlider(body, from_=1, to=99, number_of_steps=98)
         self.slider.pack(fill="x", pady=16)
         false = meter(body, "False matches", RUST)
