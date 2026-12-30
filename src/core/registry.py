@@ -456,12 +456,18 @@ class Registry:
             row = db.execute("SELECT image FROM originals WHERE student_id=? AND position=1", (student_id,)).fetchone()
             return unprotect(row[0]) if row else None
 
-    def approve(self, student_id, vector):
+    def approve(self, student_id, vector, *, policy=None):
+        from core.attendance import Policy
+        from core.quality import supports_update
+        sample = unit(vector)
         with self.connect() as db:
-            if not db.execute("SELECT 1 FROM originals WHERE student_id=?", (student_id,)).fetchone():
-                raise ValueError("Reference images unavailable.")
+            db.execute("BEGIN IMMEDIATE")
+            refs = [np.frombuffer(unprotect(blob), dtype=np.float32)
+                    for blob, in db.execute("SELECT vector FROM originals WHERE student_id=?", (student_id,))]
+            if len(refs) != 5 or not supports_update(refs, sample, policy or Policy()):
+                raise ValueError("At least three permanent photos must support this update.")
             db.execute("INSERT OR REPLACE INTO adaptations VALUES(?,?,?)",
-                       (student_id, date.today().isoformat(), protect(unit(vector).tobytes())))
+                       (student_id, date.today().isoformat(), protect(sample.tobytes())))
             db.execute("""DELETE FROM adaptations WHERE student_id=? AND day NOT IN
                         (SELECT day FROM adaptations WHERE student_id=? ORDER BY day DESC LIMIT 20)""",
                        (student_id, student_id))

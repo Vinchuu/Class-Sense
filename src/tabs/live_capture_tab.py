@@ -1205,11 +1205,7 @@ class LiveCaptureTab:
             if approve:
                 name, face, _ = items[-1]
                 try:
-                    from core.quality import supports_update
-                    if lecture.photo_consensus and not supports_update(
-                            engine.originals.get(name, ()), face.sample, lecture.policy):
-                        raise ValueError("Too few permanent photos support this appearance update.")
-                    engine.registry.approve(name, face.sample)
+                    engine.registry.approve(name, face.sample, policy=lecture.policy)
                     engine.refresh_student(name)
                 except Exception as exc:
                     messagebox.showerror("Update failed", str(exc), parent=window)

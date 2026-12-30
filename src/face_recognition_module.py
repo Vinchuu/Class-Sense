@@ -235,7 +235,7 @@ class FaceRecognitionModule:
         for capture in lecture.captures:
             for face in capture.detections:
                 if face.decision == "strong" and face.sample is not None:
-                    if lecture.photo_consensus and not supports_update(
+                    if not supports_update(
                             self.originals.get(face.student, ()), face.sample, lecture.policy):
                         continue
                     observations.setdefault(face.student, []).append((face, capture))

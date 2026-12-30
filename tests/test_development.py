@@ -77,7 +77,12 @@ class DevelopmentTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.registry.enroll(self.student, self.samples)
         self.registry.approve(self.student.student_id, self.vector)
-        self.registry.approve(self.student.student_id, np.roll(self.vector, 1))
+        with self.assertRaisesRegex(ValueError, "three permanent"):
+            self.registry.approve(self.student.student_id, np.roll(self.vector, 1))
+        np.testing.assert_array_equal(self.registry.gallery()[1][self.student.student_id][0], self.vector)
+        replacement = .8*self.vector + .6*np.roll(self.vector, 1)
+        self.registry.approve(self.student.student_id, replacement)
+        np.testing.assert_allclose(self.registry.gallery()[1][self.student.student_id][0], replacement)
         self.assertEqual(len(self.registry.gallery()[1][self.student.student_id]), 1)
         self.registry.reset(self.student.student_id)
         originals, updates = self.registry.gallery()
