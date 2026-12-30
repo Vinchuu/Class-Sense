@@ -120,6 +120,14 @@ For a dark face crop, choose **Brighten** to lift shadows and **Original** to un
 
 The optional masked retry checks detail on both sides of the eye area before hiding the lower face. If either side lacks detail, the retry skips that face. Camera health reports the number skipped. An eye detail check cannot establish whether someone wore a mask.
 
+## Distant seats and duplicate matches
+
+With no manual zones, Balanced checks four overlapping tiles on VGA and larger classroom views. Fast still checks the whole frame once. Extra passes take more CPU time. When the preview finds small faces it suggests a line such as `2,64,56,36,44`. The first number is the camera. The others are left, top, width and height in percent. Try the line in Settings with Balanced and compare the same seats again. Entering manual zones replaces that camera’s automatic tiles.
+
+After overlapping boxes are merged, Balanced checks whether all five facial landmarks coincide within two pixels. Only the higher ranked box survives that check. A duplicate identity or invalid runner-up score in a ranking requires review.
+
+The live lecture keeps at most eight temporary appearance vectors per student, one per qualifying checkpoint. It retains the first four and the latest four. When two cameras qualify, the higher scoring sample wins. This limits the photos considered for appearance suggestions. Attendance still uses all observations. Permanent enrollment and approved updates are unchanged.
+
 ## Reading a saved lecture
 
 **Coverage** suggests an adjustment for the selected camera based on the most widespread recurring issue. When some regions are dark and others bright, it suggests local lighting changes before adjusting the entire camera.

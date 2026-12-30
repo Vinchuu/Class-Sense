@@ -84,6 +84,23 @@ class DraftRegisterTests(unittest.TestCase):
         self.assertFalse(self.history.find_lectures("DBMS 11:00"))
         self.assertFalse(self.history.find_lectures("% _"))
 
+    def test_changed_draft_skips_decode_and_keeps_every_view(self):
+        key = self.draft()
+        with patch("core.history.decode", side_effect=AssertionError("Stale draft decrypted")):
+            with self.assertRaisesRegex(ValueError, "draft changed"):
+                self.history.recover(key, expected_views=3, release_images=True)
+        self.assertEqual(self.history.draft_summaries()[0]["views"], 4)
+
+    def test_invalid_metrics_do_not_publish_a_partial_lecture(self):
+        from core.history import protected_json
+        key = self.draft()
+        with self.history.connect() as db:
+            db.execute("UPDATE draft_views SET details=? WHERE draft=? AND camera=2",
+                       (protected_json(["09:00", [], [], "broken"]), key))
+        with self.assertRaisesRegex(ValueError, "checkpoint 1, camera 2"):
+            self.history.recover(key)
+        self.assertEqual(self.history.unfinished_count(), 1)
+
     def test_damaged_photo_keeps_draft(self):
         key = self.draft()
         with self.assertRaisesRegex(ValueError, "checkpoint 1, camera 1"):

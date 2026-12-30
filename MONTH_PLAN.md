@@ -68,6 +68,12 @@ Day 12 also covers report photo selection, shared camera matches, recognition sp
 
 The teacher review now has a pending case list and a reversible brightness adjustment. Check the [extended lecture rehearsal](REGISTER_TESTS.md#extended-lecture-rehearsal) after changing draft handling. Research compares Fast and Balanced on the same saved image trials.
 
+## Day 13 engineering checks
+
+The three-hour accelerated rehearsal covers 200 students and 240 images. Check the working set at 30, 60, 90 and 120 checkpoints. Only eight temporary vectors per student should survive. Compare five-reference rankings against a full sort and verify stale draft selections fail before decryption.
+
+For distant seats, repeat the framing check in Fast and Balanced at the same resolution. Keep detection counts separate from accepted matches. See [Distant seats and duplicate matches](PROJECT_GUIDE.md#distant-seats-and-duplicate-matches).
+
 ## Days 13–20
 
 The question for these experiments is how many actual students we leave unresolved for each false mark we prevent. Use the same probes for both sides of a comparison. Keep a record of rejected inputs.

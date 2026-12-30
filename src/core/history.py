@@ -35,9 +35,10 @@ def draft_rows(db, key, digest):
     for point, camera, details, image in db.execute(
             """SELECT checkpoint,camera,details,image FROM draft_views WHERE draft=?
                ORDER BY checkpoint,camera""", (key,)):
-        digest.update(f"{point},{camera},{len(details)},{len(image)}:".encode())
-        digest.update(details)
-        digest.update(image)
+        if digest is not None:
+            digest.update(f"{point},{camera},{len(details)},{len(image)}:".encode())
+            digest.update(details)
+            digest.update(image)
         yield point, camera, details, image
 
 
@@ -202,9 +203,15 @@ class History:
         count = 0
         with self.connect() as db:
             cutoff = retention_cutoff()
+            # Read header, count and protected rows from the same SQLite snapshot.
+            db.execute("BEGIN")
             row = db.execute("SELECT header FROM drafts WHERE id=? AND utc_stamp(created)>=?", (key, cutoff)).fetchone()
             if not row:
                 raise ValueError("This lecture was saved or expired.")
+            if expected_views is not None:
+                current = db.execute("SELECT COUNT(*) FROM draft_views WHERE draft=?", (key,)).fetchone()[0]
+                if current != expected_views:
+                    raise ValueError("The draft changed. Reopen Review drafts to see the latest checkpoints.")
             try:
                 data = json.loads(decode(row[0]))
                 data["roster"] = tuple(data["roster"])
@@ -212,10 +219,12 @@ class History:
                 lecture = Lecture(**data, draft_id=key, recovered=True)
             except _RECORD_ERRORS as exc:
                 raise ValueError("Cannot read this draft under the current Windows account.") from exc
-            digest = sha256(row[0])
+            digest = None if check_only else sha256(row[0])
             for point, camera, details, image in draft_rows(db, key, digest):
                 try:
                     timestamp, faces, missing, *extra = json.loads(decode(details))
+                    if not isinstance(faces, list) or (extra and not isinstance(extra[0], dict)):
+                        raise ValueError("Malformed view details.")
                     detections = [Detection(tuple(f[0]), *f[1:4], spoof=f[4] if len(f)>4 else None,
                                             original_score=f[5] if len(f)>5 else None,
                                             stability=f[6] if len(f)>6 else None)
@@ -232,7 +241,7 @@ class History:
                                                         camera, point, extra[0] if extra else {}, reader))
                     if missing:
                         lecture.missing[point] = ", ".join(map(str, missing))
-                except _RECORD_ERRORS as exc:
+                except (*_RECORD_ERRORS, Image.DecompressionBombError, SyntaxError) as exc:
                     raise ValueError(f"Cannot read checkpoint {point}, camera {camera}. "
                                      "The draft was kept. Check the original Windows account or backup.") from exc
         if expected_views is not None and count != expected_views:
