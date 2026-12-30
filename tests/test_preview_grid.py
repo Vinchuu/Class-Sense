@@ -137,6 +137,19 @@ class PreviewTests(unittest.TestCase):
         self.assertIn("Zones off",next(framing_rows(1,results,False,{1:zones}))[1])
         self.assertIn("4 automatic",next(framing_rows(1,results,True))[1])
 
+    def test_camera_configuration_tips_round_trip(self):
+        from core.preview import configuration_tip
+        from core.cameras import parse_zones
+        from core.regions import LABELS
+        for cell in LABELS:
+            args = (2, (720,1280,3), {cell:{"small":2}})
+            tip = configuration_tip(*args, False, [])
+            line = tip.split("zone ")[1].rstrip(".")
+            zones = parse_zones(line, 2)[2]
+            self.assertIn("Switch to Balanced", configuration_tip(*args, False, zones))
+            self.assertIn("higher resolution", configuration_tip(*args, True, zones))
+        self.assertFalse(configuration_tip(1, (720,1280), {"A1":{"dark":1}}, False, []))
+
     def test_camera_details(self):
         image = np.zeros((100,200,3),np.uint8)
         rows = list(framing_rows(4,{1:(image,3,4),2:(image,0,0),4:(image,2,2)}))

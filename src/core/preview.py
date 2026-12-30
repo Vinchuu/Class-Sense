@@ -5,6 +5,7 @@ import logging
 import cv2
 import numpy as np
 from core.cameras import zone_rectangles
+from core.regions import LABELS
 
 
 def run_framing(engine, frames, balanced, zones, cancelled):
@@ -82,6 +83,24 @@ class PreviewGrid:
         return changed
 
 
+def configuration_tip(camera, shape, regions, balanced, configured):
+    """Suggest a padded zone around the largest cluster of undersized faces."""
+    index = max(range(len(LABELS)), key=lambda i: regions.get(LABELS[i], {}).get("small", 0))
+    cell = LABELS[index]
+    if not regions.get(cell, {}).get("small"):
+        return ""
+    row, col = divmod(index, 4)
+    zone = (max(0, min(64, 25*col-5)), (0,28,56)[row], 36,44)
+    if not list(zone_rectangles(shape, [zone])):
+        return "Increase camera resolution before adding zones."
+    if any(tuple(item) == zone for item in configured):
+        if not balanced:
+            return f"Switch to Balanced to use the saved zone at {cell}."
+        return f"{cell} still has small faces. Try higher resolution or a closer angle."
+    line = ",".join(map(str, (camera, *zone)))
+    return f"Small faces at {cell}. Try Balanced with zone {line}."
+
+
 def framing_rows(count,results,balanced=False,zones=None,failed=()):
     for index in range(1,count+1):
         result = results.get(index)
@@ -103,4 +122,9 @@ def framing_rows(count,results,balanced=False,zones=None,failed=()):
             warning = True
         elif extra:
             message += f"\n{extra} extra zones" if configured else f"\n{extra} automatic zones"
+        if len(result) > 3:
+            tip = configuration_tip(index, image.shape, result[3], balanced, configured)
+            if tip:
+                message += "\n" + tip
+                warning = True
         yield index,message,bool(total and usable==total and not warning)
