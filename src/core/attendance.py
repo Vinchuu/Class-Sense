@@ -30,7 +30,8 @@ class Policy:
         name, score = ranked[0]
         if not isfinite(score) or score < self.review:
             return None, score, "unknown"
-        if len(ranked) > 1 and score - ranked[1][1] < self.margin:
+        if len(ranked) > 1 and (not isfinite(ranked[1][1]) or ranked[1][0] == name
+                                or score - ranked[1][1] < self.margin):
             return name, score, "ambiguous"
         if score >= self.strong:
             return name, score, "strong"

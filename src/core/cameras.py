@@ -131,6 +131,28 @@ def zone_rectangles(shape,zones):
         yield rectangle
 
 
+def distinct_landmarks(faces):
+    """Suppress nested tile boxes only when all five landmarks coincide."""
+    buckets = {}
+    for face in faces:
+        points = getattr(face, "kps", None)
+        left, top, right, bottom = face.bbox
+        if (points is None or np.shape(points) != (5, 2) or not np.isfinite(points).all()
+                or not (left <= points[2][0] <= right and top <= points[2][1] <= bottom)
+                or np.ptp(points, axis=0).min() < 3):
+            yield face
+            continue
+        points = np.asarray(points, dtype=np.float32)
+        # Index by nose position. Check neighboring buckets across rounding boundaries.
+        x, y = (int(v // 4) for v in points[2])
+        if any(np.max(np.abs(points - previous)) <= 2
+               for i in range(x-1, x+2) for j in range(y-1, y+2)
+               for previous in buckets.get((i,j), ())):
+            continue
+        buckets.setdefault((x,y), []).append(points)
+        yield face
+
+
 def detect(model, frame, balanced, zones):
     """Use overlapping tiles for classroom frames and merge duplicate boxes by overlap."""
     faces = list(model.get(frame))
@@ -152,4 +174,4 @@ def detect(model, frame, balanced, zones):
     boxes = np.array([f.bbox for f in faces], dtype=np.float32)
     boxes[:, 2:] -= boxes[:, :2]
     kept = cv2.dnn.NMSBoxes(boxes.tolist(), [float(f.det_score) for f in faces], 0.0, .4)
-    return [faces[i] for i in np.asarray(kept).flatten()]
+    return list(distinct_landmarks(faces[i] for i in np.asarray(kept).flatten()))

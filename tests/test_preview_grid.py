@@ -109,6 +109,21 @@ class PreviewTests(unittest.TestCase):
         self.assertEqual(len(found), 1)
         self.assertEqual(found[0].bbox.tolist(), [311,251,327,267])
 
+    def test_nested_boxes_and_invalid_runner_up(self):
+        from core.attendance import Policy
+        from types import SimpleNamespace
+        points = np.array([[42,42],[58,42],[51,51],[44,58],[56,58]])
+        def face(box, score, landmarks):
+            return SimpleNamespace(bbox=np.array(box), det_score=score, kps=landmarks)
+        model = Mock()
+        model.get.side_effect = [[face([20,20,80,80], .95, points)],
+                                 [face([35,35,65,65], .9, points+1),
+                                  face([80,35,110,65], .8, points+[45,0])]]
+        found = detect(model, np.zeros((200,240,3), np.uint8), True, [(0,0,50,50)])
+        self.assertEqual([f.det_score for f in found], [.95, .8])
+        for runner in [("A", .1), ("B", float("nan"))]:
+            self.assertEqual(Policy().decide([("A", .89), runner])[2], "ambiguous")
+
     def test_redundant_zones(self):
         frame = np.zeros((600,1000,3),np.uint8)
         zones = [(0,0,100,100),(25,25,50,50),(25,25,50,50),(0,0,1,1)]
