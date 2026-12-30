@@ -197,6 +197,7 @@ def check(app, folder):
                  and w.cget("text") == "Score completed CSV").invoke()
             app.update()
             assert sum(isinstance(w,ctk.CTkProgressBar) for w in widgets(win.box)) == 4
+            assert note_contains("TP 198   FP 0   TN 0   FN 2")
         win.render("Overview")
         assert win.box is overview
         app.update()

@@ -69,7 +69,7 @@ def weak_regions(views):
     return weak
 
 
-def compare(rows, labels, *, include_counts=False):
+def compare(rows, labels, *, include_counts=False, breakdown=False):
     """Rejoin independent labels by lecture and internal student key. Ignore any edited prediction columns."""
     truth = {}
     with open(labels, encoding="utf-8-sig", newline="") as stream:
@@ -93,7 +93,11 @@ def compare(rows, labels, *, include_counts=False):
             return f"{num/den:.1%}" if den else "N/A"
         result = (rate(tp, tp+fp), rate(tp,n), fp, n-tp,
                   counts[True,"Review"] + counts[False,"Review"])
-        results.append(result + (tp, n) if include_counts else result)
+        if breakdown:
+            result += (tp, n, len(rows)-n-fp, counts[True,"Review"], counts[False,"Review"])
+        elif include_counts:
+            result += (tp, n)
+        results.append(result)
     return results
 
 

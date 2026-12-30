@@ -490,7 +490,7 @@ class Insights(ctk.CTkToplevel):
 
     def compare(self):
         changed = sum(r[2] != r[3] for r in self.rows)
-        note(self.box, f"{changed} of {len(self.rows)} proposals changed with approved updates. Supply a separate roll call to measure accuracy.")
+        note(self.box, f"{changed} of {len(self.rows)} proposals changed with approved updates. Score a separate roll call. A Review counts as no positive mark. FP means a false mark and FN a missed present student.")
         actions = ctk.CTkFrame(self.box, fg_color="transparent")
         actions.pack(fill="x", pady=8)
         summary = note(self.box, "Enter Present or Absent in the actual column. The comparison uses the stored predictions.")
@@ -515,19 +515,19 @@ class Insights(ctk.CTkToplevel):
             if not path:
                 return
             try:
-                results = compare(self.rows,path,include_counts=True)
+                results = compare(self.rows,path,breakdown=True)
                 for child in plots.winfo_children():
                     child.destroy()
-                for label, (p, r, fp, _, _, tp, positives), color in zip(("Originals", "Adaptive"), results, ("#586E83", "#16715B")):
+                for label, (p, r, fp, _, _, tp, positives, *_), color in zip(("Originals", "Adaptive"), results, ("#586E83", "#16715B")):
                     for metric, value, total in (("Precision", p, tp+fp), ("Recall", r, positives)):
                         update = meter(plots, f"   {label}   {metric}", color)
                         update(tp/total if total else 0, f"{tp}/{total}   {value}    ")
                 plots.pack(fill="x", before=t.master)
                 lines = []
-                for name, (_, _, fp, miss, review, tp, _) in zip(("Originals", "Adaptive"), results):
+                for name, (_, _, fp, miss, review, tp, _, tn, pending, _) in zip(("Originals", "Adaptive"), results):
                     denominator = 2*tp + fp + miss
                     f1 = f"{2*tp/denominator:.1%}" if denominator else "N/A"
-                    lines.append(f"{name}   ·   F1 {f1}   ·   False marks {fp}   ·   Missed or pending {miss}   ·   Review {review}")
+                    lines.append(f"{name}   ·   F1 {f1}   ·   TP {tp}   FP {fp}   TN {tn}   FN {miss}   ·   Review {review} ({pending} present)")
                 summary.configure(text="\n".join(lines))
             except (OSError, ValueError, csv.Error) as exc:
                 plots.pack_forget()

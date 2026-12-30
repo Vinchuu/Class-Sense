@@ -44,6 +44,16 @@ class AnalysisTests(unittest.TestCase):
         self.assertIn("60 s", why("Present", 2, paired=True))
         self.assertIn("does not establish absence", why("Not detected", 0))
 
+    def test_confusion_counts_split_pending_by_actual_presence(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder)/"truth.csv"
+            path.write_text("session,student,actual\nx,a,Present\nx,b,Absent\nx,c,Absent\n")
+            rows = [("x","a","Review","Present"), ("x","b","Review","Review"),
+                    ("x","c","Present","Not detected")]
+            first, second = compare(rows, path, breakdown=True)
+            self.assertEqual(first[2:], (1,1,2,0,1,1,1,1))
+            self.assertEqual(second[2:], (0,0,1,1,1,2,0,1))
+
     def test_drift_uses_only_current_roster_and_best_original(self):
         from core.analysis import drift_counts
         a, b = np.eye(2)
