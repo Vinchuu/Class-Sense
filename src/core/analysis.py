@@ -101,6 +101,21 @@ def compare(rows, labels, *, include_counts=False, breakdown=False):
     return results
 
 
+def evaluation_csv(results):
+    """Stable aggregate output. No names, identifiers, file paths or timestamps."""
+    from io import StringIO
+    output = StringIO()
+    writer = csv.writer(output, lineterminator="\n")
+    writer.writerow(("version", "gallery", "students", "actual_present", "tp", "fp", "tn", "fn",
+                     "review_present", "review_absent", "precision", "recall", "f1"))
+    for gallery, row in zip(("originals", "adaptive"), results, strict=True):
+        precision, recall, fp, fn, _, tp, present, tn, rp, ra = row
+        denominator = 2*tp + fp + fn
+        writer.writerow((1, gallery, present+tn+fp, present, tp, fp, tn, fn, rp, ra,
+                         precision, recall, f"{2*tp/denominator:.1%}" if denominator else "N/A"))
+    return output.getvalue()
+
+
 def model_timings(views, *, benchmark=False):
     from math import isfinite
     groups = {}

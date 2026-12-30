@@ -200,6 +200,11 @@ def check(app, folder):
             app.update()
             assert sum(isinstance(w,ctk.CTkProgressBar) for w in widgets(win.box)) == 4
             assert note_contains("TP 198   FP 0   TN 0   FN 2")
+            metrics = folder / "metrics.csv"
+            with patch("tabs.insights.filedialog.asksaveasfilename", return_value=str(metrics)):
+                cell("Save metrics").invoke()
+            data = metrics.read_text()
+            assert "1,adaptive,200,200,198,0,0,2," in data and "Student 001" not in data
         win.render("Overview")
         assert win.box is overview
         app.update()

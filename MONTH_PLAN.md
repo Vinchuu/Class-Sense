@@ -74,6 +74,8 @@ The three-hour accelerated rehearsal covers 200 students and 240 images. Check t
 
 For distant seats, repeat the framing check in Fast and Balanced at the same resolution. Keep detection counts separate from accepted matches. See [Distant seats and duplicate matches](PROJECT_GUIDE.md#distant-seats-and-duplicate-matches).
 
+The five-photo form now separates mean image quality from identity agreement. The comparison page exports aggregate outcomes. [Repeat an evaluation](PROJECT_GUIDE.md#repeating-an-evaluation) with independent labels before reporting accuracy. Synthetic tests exercise the calculation and cannot supply a classroom accuracy figure.
+
 ## Days 13–20
 
 The question for these experiments is how many actual students we leave unresolved for each false mark we prevent. Use the same probes for both sides of a comparison. Keep a record of rejected inputs.

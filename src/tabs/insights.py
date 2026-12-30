@@ -15,7 +15,7 @@ from PIL import Image, ImageDraw
 
 from core.attendance import explain_decision, explain_attendance
 from core.regions import LABELS, summarize, priority, issues, describe, recurring, ADVICE, warning_history, camera_recommendation
-from core.analysis import compare, coverage, weak_regions, model_timings, drift_counts, camera_advice
+from core.analysis import compare, evaluation_csv, coverage, weak_regions, model_timings, drift_counts, camera_advice
 from tabs.research import meter
 from tabs.evidence_image import EvidenceImage
 from core.roster import review_match, review_query
@@ -495,7 +495,24 @@ class Insights(ctk.CTkToplevel):
         actions.pack(fill="x", pady=8)
         summary = note(self.box, "Enter Present or Absent in the actual column. The comparison uses the stored predictions.")
         plots = ctk.CTkFrame(self.box, fg_color="#F6F5EF", corner_radius=14)
+        report = None
+
+        def save_results():
+            if not report:
+                return
+            path = filedialog.asksaveasfilename(parent=self, defaultextension=".csv",
+                                                initialfile="attendance_metrics.csv", filetypes=[("CSV","*.csv")])
+            if path:
+                try:
+                    with open(path, "x", encoding="utf-8", newline="") as output:
+                        output.write(report)
+                except FileExistsError:
+                    messagebox.showerror("Metrics", "Choose a new file name to preserve existing data.", parent=self)
+                except OSError as exc:
+                    messagebox.showerror("Metrics", str(exc), parent=self)
+
         def export():
+            nonlocal report
             path = filedialog.asksaveasfilename(parent=self, defaultextension=".csv",
                                                 initialfile="roll_call.csv", filetypes=[("CSV","*.csv")])
             if not path:
@@ -507,15 +524,22 @@ class Insights(ctk.CTkToplevel):
                     for row in self.rows:
                         writer.writerow([row[0], row[1], "", csv_safe(row[4])])
                 plots.pack_forget()
+                report = None
+                download.configure(state="disabled")
                 summary.configure(text="Template saved. Fill in actual using Present or Absent. Keep the other columns unchanged.")
             except OSError as exc:
                 messagebox.showerror("Template",str(exc),parent=self)
         def score():
+            nonlocal report
             path = filedialog.askopenfilename(parent=self,filetypes=[("CSV","*.csv")])
             if not path:
                 return
             try:
+                report = None
+                download.configure(state="disabled")
                 results = compare(self.rows,path,breakdown=True)
+                report = evaluation_csv(results)
+                download.configure(state="normal")
                 for child in plots.winfo_children():
                     child.destroy()
                 for label, (p, r, fp, _, _, tp, positives, *_), color in zip(("Originals", "Adaptive"), results, ("#586E83", "#16715B")):
@@ -535,6 +559,8 @@ class Insights(ctk.CTkToplevel):
                 messagebox.showerror("Check roll call",str(exc),parent=self)
         ctk.CTkButton(actions,text="Export roll call",command=export).pack(side="left")
         ctk.CTkButton(actions,text="Score completed CSV",command=score).pack(side="left",padx=8)
+        download = quiet(actions, "Save metrics", save_results, state="disabled", height=36)
+        keyboard_target(download).pack(side="left")
         t = table(self.box,[("Student",330),("Originals only",125),("With updates",125)])
         for r in sorted(self.rows,key=lambda r:r[2]==r[3]):
             t.insert("","end",values=(r[4],r[2],r[3]))

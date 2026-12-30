@@ -128,6 +128,22 @@ After overlapping boxes are merged, Balanced checks whether all five facial land
 
 The live lecture keeps at most eight temporary appearance vectors per student, one per qualifying checkpoint. It retains the first four and the latest four. When two cameras qualify, the higher scoring sample wins. This limits the photos considered for appearance suggestions. Attendance still uses all observations. Permanent enrollment and approved updates are unchanged.
 
+## Checking reference photos
+
+The fifth photo completes the set. The average is the arithmetic mean of the five image quality ratings. A separate agreement check flags a photo if fewer than two of the four other permanent samples reach the configured match threshold against it. Inspect the indicated slot before saving. This warning is advisory.
+
+Appearance updates need support from at least three of the five permanent photos. ClassSense checks again inside the database transaction when the teacher approves a sample. A rejected update leaves the previous approved sample intact.
+
+## Repeating an evaluation
+
+Open a saved lecture in **Compare**, export the roll call, fill in every actual status independently and score the completed CSV. **Save metrics** writes two aggregate rows, one for permanent references and one with updates. Use a new filename each time. Keep the completed roll call private. Repeating the same evaluation produces identical CSV content regardless of input row order.
+
+A positive prediction means Present. Review and Not detected are both negative predictions for this calculation. A present student in Review contributes to FN and review_present. An absent student in Review contributes to TN and review_absent. The review columns are subsets, so do not add them to the four outcome counts. Undefined rates appear as N/A.
+
+For threshold trials, the original `label,score` CSV still works. To test the estimated threshold on separate people, add `split,subject_a,subject_b`. Use calibration or evaluation in split. Each group needs genuine pairs with equal IDs and impostor pairs with distinct IDs. Give each person one stable pseudonym across all photographs and derivatives. ClassSense rejects shared IDs across groups. It cannot detect the same person under different aliases.
+
+The held-out counts apply only to the fixed estimate printed beside them. Moving the slider changes the calibration bars. The trial measures pairwise errors, which differ from lecture attendance errors.
+
 ## Reading a saved lecture
 
 **Coverage** suggests an adjustment for the selected camera based on the most widespread recurring issue. When some regions are dark and others bright, it suggests local lighting changes before adjusting the entire camera.

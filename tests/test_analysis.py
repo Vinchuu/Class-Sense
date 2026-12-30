@@ -51,6 +51,10 @@ class AnalysisTests(unittest.TestCase):
             rows = [("x","a","Review","Present"), ("x","b","Review","Review"),
                     ("x","c","Present","Not detected")]
             first, second = compare(rows, path, breakdown=True)
+            from core.analysis import evaluation_csv
+            report = evaluation_csv([first, second])
+            self.assertIn("1,originals,3,1,0,1,1,1,1,1,", report)
+            self.assertEqual(report, evaluation_csv(compare(rows[::-1], path, breakdown=True)))
             self.assertEqual(first[2:], (1,1,2,0,1,1,1,1))
             self.assertEqual(second[2:], (0,0,1,1,1,2,0,1))
 
