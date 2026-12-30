@@ -44,10 +44,11 @@ def run(folder):
                      for key in keys[:199 if step == 0 else 198]]
             views.append(Capture(stamp, faces, jpeg.tobytes(), camera, step+1, {"elapsed_s":elapsed}))
         history.checkpoint(lecture, views, [], release_images=True)
-        lecture.captures.extend(views)
+        lecture.append_checkpoint(views)
         assert all(v.image is None for v in views)
         if (step+1) % 30 == 0:
             print(f"{step+1} checkpoints, working set {working_set():.1f} MiB", flush=True)
+    assert sum(f.sample is not None for v in lecture.captures for f in v.detections) == 198*8 + 1
     expected = lecture.assess()
     assert expected[0][keys[-1]] == "Not detected" and expected[0][keys[-2]] == "Review"
     assert all(expected[0][k] == "Present" and expected[1][k] == 120 for k in keys[:-2])

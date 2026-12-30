@@ -176,6 +176,31 @@ class Lecture:
     photo_consensus: bool = False
     draft_digest: bytes | None = field(default=None, repr=False, compare=False)
 
+    def append_checkpoint(self, captures):
+        """Keep all decisions, but bound temporary appearance samples per student."""
+        best = {}
+        for view in captures:
+            for face in view.detections:
+                if face.sample is None:
+                    continue
+                if not face.student or face.decision != "strong" or face.flagged:
+                    face.sample = None
+                    continue
+                other = best.get(face.student)
+                if other is not None:
+                    if other.score >= face.score:
+                        face.sample = None
+                        continue
+                    other.sample = None
+                best[face.student] = face
+        self.captures.extend(captures)
+        for key, face in best.items():
+            samples = self._samples.setdefault(key, [])
+            samples.append(face)
+            if len(samples) > 8:
+                # Keep the first four checkpoints and a rolling four recent ones.
+                samples.pop(4).sample = None
+
     def checkpoints(self):
         groups = {}
         for index, capture in enumerate(self.captures, 1):
@@ -186,6 +211,7 @@ class Lecture:
         return self.labels.get(key, key.replace("_", " "))
 
     def __post_init__(self):
+        self._samples = {}
         if not self.roster:
             raise ValueError("Select at least one student for this lecture.")
         if len(set(self.roster)) != len(self.roster):

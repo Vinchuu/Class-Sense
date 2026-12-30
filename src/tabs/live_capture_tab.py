@@ -979,7 +979,7 @@ class LiveCaptureTab:
             if scheduled and self.camera_active:
                 self.timing.retry(monotonic())
         else:
-            self.lecture.captures.extend(captures)
+            self.lecture.append_checkpoint(captures)
             checkpoint = captures[0].checkpoint
             if missing:
                 self.lecture.missing[checkpoint] = ", ".join(map(str, missing))

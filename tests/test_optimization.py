@@ -103,6 +103,18 @@ class OptimizationTests(unittest.TestCase):
             self.assertEqual(db.candidates(probes, roster),
                              [row[:2] for row in db.rank_batch(probes, roster)])
 
+    def test_live_samples_limit_only_temporary_vectors(self):
+        for point in range(1, 13):
+            views = [self.view(point, i) for i in (1, 2)]
+            for v in views:
+                v.detections[0].decision = "strong"
+                v.detections[0].score = .7 + v.camera/10
+            self.lecture.append_checkpoint(views)
+        retained = [(v.checkpoint, v.camera) for v in self.lecture.captures
+                    if v.detections[0].sample is not None]
+        self.assertEqual(retained, [(i,2) for i in (1,2,3,4,9,10,11,12)])
+        self.assertEqual(self.lecture.counts()["A"], 12)
+
     def test_long_lecture_releases_only_committed_photos_and_preserves_review(self):
         originals = []
         for point in range(1, 31):
