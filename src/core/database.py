@@ -10,6 +10,20 @@ from typing import Dict, Optional
 logger = logging.getLogger(__name__)
 
 
+def five_reference_mean(scores):
+    """Mean of the best three of five, keeping the original ascending sum order."""
+    a, b, c, d, e = np.moveaxis(scores, 2, 0)
+    high, low = np.maximum, np.minimum
+    # Sort two pairs, then merge the pairs into three descending winners.
+    left, right = high(a,b), high(c,d)
+    first = high(left, right)
+    middle, other = low(left, right), high(low(a,b), low(c,d))
+    second = high(middle, other)
+    third = high(low(middle, other), low(low(a,b), low(c,d)))
+    # Insert the fifth score. Do not change the rounding at policy thresholds.
+    return (low(second, high(third,e)) + high(second, low(first,e)) + high(first,e)) / 3
+
+
 class FaceDatabase:
     """Protected face embedding database supporting multiple embeddings per identity."""
     
@@ -118,8 +132,11 @@ class FaceDatabase:
                 if peaks is not None:
                     winner = int(scores[-1].argmax())
                     peaks.append((float(scores[-1].flat[winner]), chunk[winner // size]))
-                scores.sort(axis=2)
-                blocks.append(scores[:, :, -top_k:].mean(axis=2))
+                if size == 5 and top_k == 3 and scores.size >= 4096:
+                    blocks.append(five_reference_mean(scores))
+                else:
+                    scores.sort(axis=2)
+                    blocks.append(scores[:, :, -top_k:].mean(axis=2))
                 names.extend(chunk)
                 del scores
         if len(blocks) == 1:

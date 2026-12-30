@@ -103,6 +103,15 @@ class OptimizationTests(unittest.TestCase):
             self.assertEqual(db.candidates(probes, roster),
                              [row[:2] for row in db.rank_batch(probes, roster)])
 
+    def test_large_roster_top_three_exactly_matches_sort(self):
+        from itertools import product
+        from core.database import five_reference_mean
+        rng = np.random.default_rng(327)
+        for scores in (np.array(list(product([-.5, 0, .5], repeat=5)), np.float32)[None],
+                       rng.normal(size=(200,200,5)).astype(np.float32)):
+            expected = np.sort(scores)[:, :, -3:].mean(axis=2)
+            np.testing.assert_array_equal(five_reference_mean(scores), expected)
+
     def test_live_samples_limit_only_temporary_vectors(self):
         for point in range(1, 13):
             views = [self.view(point, i) for i in (1, 2)]
