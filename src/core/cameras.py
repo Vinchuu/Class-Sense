@@ -145,11 +145,14 @@ def distinct_landmarks(faces):
         points = np.asarray(points, dtype=np.float32)
         # Index by nose position. Check neighboring buckets across rounding boundaries.
         x, y = (int(v // 4) for v in points[2])
-        if any(np.max(np.abs(points - previous)) <= 2
+        # Larger landmark constellations allow slightly more rounding jitter.
+        # Require agreement of all five points, including across tile boundaries.
+        tolerance = min(4., max(2., float(np.ptp(points, axis=0).min()) * .10))
+        if any(np.max(np.abs(points - previous)) <= min(tolerance, other)
                for i in range(x-1, x+2) for j in range(y-1, y+2)
-               for previous in buckets.get((i,j), ())):
+               for previous, other in buckets.get((i,j), ())):
             continue
-        buckets.setdefault((x,y), []).append(points)
+        buckets.setdefault((x,y), []).append((points, tolerance))
         yield face
 
 

@@ -46,3 +46,13 @@ class DenseTests(unittest.TestCase):
         self.assertEqual(model.detail_ids, {id(found[-1])})
         model.get.side_effect = [base, []]
         self.assertEqual(len(detect(model, frame, True, [(0,0,50,50)])), 3)
+
+    def test_large_nested_duplicate_requires_all_five_landmarks(self):
+        from core.cameras import distinct_landmarks
+        points = np.array([[30,30],[70,30],[50,50],[35,70],[65,70]])
+        outer = Face(np.array([0,0,120,120]), points, .9)
+        inner = Face(np.array([24,24,80,80]), points+3, .82)
+        near = inner._replace(kps=points+3)
+        near.kps[0,0] += 4
+        kept = list(distinct_landmarks([outer, inner, near]))
+        self.assertEqual([id(f) for f in kept], [id(outer), id(near)])
