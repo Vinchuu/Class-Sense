@@ -435,6 +435,8 @@ class ResultReview(ctk.CTkToplevel):
                 text += "\nPresentation flag. This face did not count toward confirmation."
             else:
                 text += "\n" + explain_decision(face.decision, face.flagged)
+        if view.metrics.get("screening") in ("Partial", "Unavailable"):
+            text += "\nPhoto screening incomplete. Verify manually."
         change = self.transitions.get((point, view.camera, number))
         if change:
             text += "\n" + change

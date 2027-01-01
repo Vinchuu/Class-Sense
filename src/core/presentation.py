@@ -1,5 +1,6 @@
 """Passive photo/screen risk for faculty review. No attendance decision here."""
 import logging
+from time import monotonic
 from pathlib import Path
 import cv2
 import numpy as np
@@ -13,10 +14,15 @@ class PresentationCheck:
     def __init__(self, path=MODEL):
         self.path = path
         self.session = None
-        self.failed = False
+        self.retry_after = 0.
 
     def check(self, frame, detections):
-        if self.failed:
+        for face in detections:
+            face.spoof = None
+        if not any(f.decision != "poor quality" and min(f.box[2]-f.box[0], f.box[3]-f.box[1]) >= 80
+                   for f in detections):
+            return "Insufficient detail"
+        if monotonic() < self.retry_after:
             return "Unavailable"
         try:
             for face in detections:
@@ -33,11 +39,27 @@ class PresentationCheck:
                 tensor = np.ascontiguousarray(rgb.transpose(2, 0, 1)[None])
                 scores = self.session.run(None, {self.session.get_inputs()[0].name: tensor})[0].ravel()
                 if (scores.shape != (2,) or not np.isfinite(scores).all()
-                        or abs(float(scores.sum()) - 1) > .001 or scores.min() < 0):
+                        or abs(float(scores.sum()) - 1) > .001 or scores.min() < 0 or scores.max() > 1):
                     raise ValueError("Unexpected presentation model output")
                 face.spoof = float(scores[1])
         except Exception:
             logging.exception("Photo screening unavailable")
-            self.failed = True
-            return "Unavailable"
+            self.session = None
+            self.retry_after = monotonic() + 30
+            return "Partial" if any(f.spoof is not None for f in detections) else "Unavailable"
         return "Checked" if any(f.spoof is not None for f in detections) else "Insufficient detail"
+
+
+def screening_summary(views):
+    """Include views omitted from compact evidence and preserve legacy records."""
+    statuses = [v.metrics.get("screening") for v in views]
+    flags = sum(f.flagged for v in views for f in v.detections)
+    parts = []
+    if flags:
+        parts.append(f"{flags} possible photo or screen presentations. Verify manually")
+    for status, text in (("Unavailable", "screening unavailable"), ("Partial", "screening incomplete"),
+                         ("Insufficient detail", "insufficient detail for screening")):
+        count = statuses.count(status)
+        if count:
+            parts.append(f"{count} views with {text}")
+    return " · ".join(parts)

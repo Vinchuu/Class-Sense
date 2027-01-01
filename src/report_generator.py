@@ -98,6 +98,10 @@ class ReportGenerator:
         if similar:
             summary += (f"   |   Views with low scene change {len(similar)}. "
                         "Compare in Timeline. These views still count.")
+        from core.presentation import screening_summary
+        screening = screening_summary(lecture.captures)
+        if screening:
+            summary += "   |   " + screening
         doc.add_paragraph(summary)
         doc.add_paragraph(f"{len(photos)} of {len(lecture.captures)} photos included   |   "
                           f"{len(set().union(*matches))} distinct roster matches in these photos. "
@@ -194,9 +198,11 @@ class ReportGenerator:
             if flagged:
                 doc.add_heading("Check possible photo or screen presentations", 2)
                 doc.add_paragraph("Face numbers " + ", ".join(flagged) +
-                                  ". Verify in person. Screening can make errors and does not decide attendance.")
+                                  ". Verify in person. Screening can make errors. Check the attendance rule above.")
             if capture.metrics.get("screening") == "Unavailable":
                 doc.add_paragraph("Photo screening was unavailable.")
+            elif capture.metrics.get("screening") == "Partial":
+                doc.add_paragraph("Only some faces could be screened. Check the original image.")
             unresolved = sum(1 for face in capture.detections
                              if results.get(face.student) != "Present"
                              or face.decision not in ("strong", "probable", "adaptive"))
@@ -214,6 +220,12 @@ class ReportGenerator:
                 if lecture.recovered:
                     print("Recovered checkpoints only. End time is the last saved capture.", file=output)
                 print(summary, file=output)
+                for pos, view in enumerate(lecture.captures, 1):
+                    flags = [str(i) for i, f in enumerate(view.detections, 1) if f.flagged]
+                    status = view.metrics.get("screening")
+                    if flags or status in ("Partial", "Unavailable"):
+                        print(f"Checkpoint {view.checkpoint or pos}, camera {view.camera}",
+                              status or "", "Verify faces " + ", ".join(flags) if flags else "", file=output)
                 if timing_note:
                     print(timing_note, file=output)
                 if coverage:
