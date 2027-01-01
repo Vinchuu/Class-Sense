@@ -218,3 +218,12 @@ Run **Run Paired Trials.cmd** on Windows. Open `report.html` in the new `experim
 The first two manifests list generated identities. Each simulated subject has five original vectors. The prior gallery uses an earlier simulated vector. The contaminated gallery deliberately bypasses approval to test a failure case. The labels for one and six checkpoints both describe the full lecture, including late arrivals.
 
 The image replay uses one bundled portrait and a constructed decoy. These are sensitivity checks. They cannot measure false marks in a classroom. Latency will vary with processor load. Peak memory is cumulative for the whole process. The stability comparison measures prediction error against similarity to an undamaged crop of the same person.
+
+## Day 20 results and optional checks
+
+In **Decision trials**, open **Day 20 results** to switch between normal coverage and a camera outage. Read the false marks alongside correct marks and present students sent to review. The visitor table below comes from a separate run.
+
+* With **Guarded** and **Check matches against other students in this semester** enabled, a close qualifying permanent reference outside the lecture roster can send a match to review. This cannot catch an unregistered visitor by comparing their enrollment.
+* **Allow late arrival and camera recovery checks** is off by default. It permits an extra capture 75 seconds after a scheduled checkpoint if a missing camera returns with fresh frames and there is room before the next checkpoint. A first counted match still in review at the final checkpoint can also trigger a last check if time remains. Manual capture cancels a pending check. Regular checkpoints keep their original times.
+
+Run `python scripts/visitor_margin.py` for the repeated-visitor simulation or `python scripts/stability_candidates.py` for the image comparison. Both use temporary galleries. The latter prints JSON on its last line. Neither command updates the bundled results or trains the installed model.

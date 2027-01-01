@@ -1,0 +1,57 @@
+{
+  "fixture": "astronaut.png",
+  "independent_identities": 0,
+  "probes_per_family": 8,
+  "models": {
+    "median": {
+      "mae": 0.200269,
+      "by_family": {
+        "blur": 0.263535,
+        "dim": 0.206154,
+        "noise": 0.103917,
+        "occlusion": 0.202043,
+        "resolution": 0.225695
+      }
+    },
+    "ridge": {
+      "mae": 0.324173,
+      "by_family": {
+        "blur": 0.274478,
+        "dim": 0.703796,
+        "noise": 0.179874,
+        "occlusion": 0.266705,
+        "resolution": 0.196011
+      }
+    },
+    "four_neighbors": {
+      "mae": 0.182645,
+      "by_family": {
+        "blur": 0.097675,
+        "dim": 0.315471,
+        "noise": 0.079907,
+        "occlusion": 0.261845,
+        "resolution": 0.158329
+      }
+    },
+    "installed_network": {
+      "mae": 0.107251,
+      "by_family": {
+        "blur": 0.036252,
+        "dim": 0.097363,
+        "noise": 0.139944,
+        "occlusion": 0.167746,
+        "resolution": 0.094948
+      }
+    },
+    "network_neighbors_mean": {
+      "mae": 0.14187,
+      "by_family": {
+        "blur": 0.06252,
+        "dim": 0.206417,
+        "noise": 0.106583,
+        "occlusion": 0.209293,
+        "resolution": 0.124539
+      }
+    }
+  }
+}

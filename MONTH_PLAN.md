@@ -152,3 +152,9 @@ The Git archive contains synthetic results only. The manifest records the exact 
 ## Earlier notes
 
 The [repository before the documentation rewrite](https://github.com/Vinchuu/Class-Sense/tree/8a8f0c04a84240f4662046de6eaf90667e2d95d8) retains the detailed daily log, old benchmark tables and original checklists. Use that snapshot when comparing historical behaviour. The current guides describe the current build.
+
+### Day 20 follow-up experiments
+
+The [visitor simulation](research/visitor-margin.json) uses 30 new seeds (51101–51130). With all visitors enrolled and reference weight 0.80, the Guarded margin reduced false marks from 30 to 5 while keeping 2,360 correct marks. At 0.92, both checks had zero false marks but six more present cases went to review. Unregistered visitors still produced 85 false marks. Keep the check optional.
+
+The [stability comparison](research/stability-candidates.json) uses 40 variants of one portrait. Each fold holds out one distortion family for the fitted baselines. The installed network had the lowest average absolute error (0.1073), though four neighbors worked better on noise (0.0799 versus 0.1399). The network was already trained and this comparison has no independent identities. Keep its weights unchanged.
