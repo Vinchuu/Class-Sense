@@ -2,6 +2,7 @@
 import sys
 from pathlib import Path
 import unittest
+import cv2
 import numpy as np
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"src"))
@@ -9,7 +10,30 @@ from core.quality import features, Stability, second_view
 from core.attendance import Policy, Detection, Capture, Lecture
 
 
+def reference_features(crop, raw):
+    gray = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)
+    low, high = cv2.pyrDown(gray), gray
+    return np.array([np.linalg.norm(raw), gray.mean(), gray.std(),
+                     np.mean(gray < 15), np.mean(gray > 240),
+                     np.log1p(cv2.Laplacian(high,cv2.CV_32F).var()),
+                     np.log1p(cv2.Laplacian(low,cv2.CV_32F).var()),
+                     np.log1p(cv2.Sobel(high,cv2.CV_32F,1,0).var()),
+                     np.log1p(cv2.Sobel(high,cv2.CV_32F,0,1).var())],dtype=np.float32)
+
+
 class QualityTest(unittest.TestCase):
+    def test_crowded_batch_preserves_quality_scores(self):
+        rng = np.random.default_rng(950)
+        crops = rng.integers(0, 256, (200, 112, 112, 3), dtype=np.uint8)
+        crops[0].fill(0)
+        crops[1].fill(255)
+        raw = rng.normal(size=512).astype("float32")
+        expected = np.stack([reference_features(c, raw) for c in crops])
+        actual = np.stack([features(c, raw) for c in crops])
+        np.testing.assert_allclose(actual, expected, atol=2e-6, rtol=0)
+        model = Stability()
+        np.testing.assert_allclose(model.predict(actual), model.predict(expected), atol=2e-6, rtol=0)
+
     def test_recovery_requires_three_close_scores_and_direct_match(self):
         from core.attendance import Detection, Lecture
         from core.quality import check_support

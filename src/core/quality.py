@@ -8,14 +8,25 @@ WEIGHTS = Path(__file__).resolve().parents[2] / "models/quality/stability.npz"
 
 
 def features(crop, raw):
+    """Compute stability inputs using OpenCV reductions, without pixel-sized float64 copies."""
     gray = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)
-    low, high = cv2.pyrDown(gray), gray
-    return np.array([np.linalg.norm(raw), gray.mean(), gray.std(),
-                     np.mean(gray < 15), np.mean(gray > 240),
-                     np.log1p(cv2.Laplacian(high,cv2.CV_32F).var()),
-                     np.log1p(cv2.Laplacian(low,cv2.CV_32F).var()),
-                     np.log1p(cv2.Sobel(high,cv2.CV_32F,1,0).var()),
-                     np.log1p(cv2.Sobel(high,cv2.CV_32F,0,1).var())],dtype=np.float32)
+    low = cv2.pyrDown(gray)
+    mean, std = cv2.meanStdDev(gray)
+
+    # Round off cancellation noise on uniform 8-bit crops.
+    contrast = std[0, 0] if std[0, 0] >= 1e-5 else 0.0
+
+    def log_variance(image):
+        sigma = cv2.meanStdDev(image)[1][0, 0]
+        return np.log1p(sigma*sigma)
+
+    return np.array([np.linalg.norm(raw), mean[0, 0], contrast,
+                     cv2.countNonZero(cv2.compare(gray,15,cv2.CMP_LT))/gray.size,
+                     cv2.countNonZero(cv2.compare(gray,240,cv2.CMP_GT))/gray.size,
+                     log_variance(cv2.Laplacian(gray,cv2.CV_32F)),
+                     log_variance(cv2.Laplacian(low,cv2.CV_32F)),
+                     log_variance(cv2.Sobel(gray,cv2.CV_32F,1,0)),
+                     log_variance(cv2.Sobel(gray,cv2.CV_32F,0,1))],dtype=np.float32)
 
 
 class Stability:
