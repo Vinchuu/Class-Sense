@@ -26,7 +26,7 @@ from core.analysis import inspect_view
 from core.regions import assess, mark_grid
 from core.registry import unit
 from core.terms import Terms
-from core.cameras import detect
+from core.cameras import detect, MIN_FACE_SIZE_RECO, MIN_DET_SCORE_RECO
 from threading import Lock, RLock
 from functools import wraps
 from collections import Counter
@@ -40,8 +40,6 @@ MIN_FACE_WIDTH_ENROLL = 80     # Minimum face bounding box width in pixels for e
 BLUR_THRESHOLD_ENROLL = 20.0   # Laplacian variance threshold for enrollment
 MAX_YAW_DEGREES_ENROLL = 45.0  # Max yaw angle estimated from 5-point landmarks for enrollment
 
-MIN_DET_SCORE_RECO = 0.30      # Detection score threshold for recognition (detects all faces in group photos)
-MIN_FACE_SIZE_RECO = 12        # Min face width/height for group photo detection
 
 def gallery_access(method):
     @wraps(method)

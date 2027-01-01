@@ -153,6 +153,21 @@ def distinct_landmarks(faces):
         yield face
 
 
+MIN_FACE_SIZE_RECO = 12
+MIN_DET_SCORE_RECO = .30
+
+
+def priority(face, shape):
+    """Prefer alignable tile detections over overlapping fragments. Keep raw scores."""
+    h, w = shape[:2]
+    l, t, r, b = map(int, face.bbox)
+    points = getattr(face, "kps", None)
+    usable = (face.det_score >= MIN_DET_SCORE_RECO
+              and min(min(w, r)-max(0, l), min(h, b)-max(0, t)) >= MIN_FACE_SIZE_RECO
+              and np.shape(points) == (5, 2) and np.isfinite(points).all())
+    return float(face.det_score) + int(usable)
+
+
 def detect(model, frame, balanced, zones):
     """Use overlapping tiles for classroom frames and merge duplicate boxes by overlap."""
     faces = list(model.get(frame))
@@ -173,5 +188,5 @@ def detect(model, frame, balanced, zones):
         return []
     boxes = np.array([f.bbox for f in faces], dtype=np.float32)
     boxes[:, 2:] -= boxes[:, :2]
-    kept = cv2.dnn.NMSBoxes(boxes.tolist(), [float(f.det_score) for f in faces], 0.0, .4)
+    kept = cv2.dnn.NMSBoxes(boxes.tolist(), [priority(f, frame.shape) for f in faces], 0.0, .4)
     return list(distinct_landmarks(faces[i] for i in np.asarray(kept).flatten()))
