@@ -1,0 +1,16 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>ClassSense · Day 20</title>
+<style>body{background:#f6f5ef;color:#173c32;font:16px/1.6 'Segoe UI',sans-serif;margin:4% auto;max-width:1100px;padding:16px}
+table{width:100%;background:white;border-collapse:collapse;border-radius:14px;overflow:hidden}
+th,td{padding:10px;text-align:right}th{background:#175745;color:white}tr:nth-child(even){background:#e6efe9}
+a{color:#12634f}p{max-width:85ch}h2{margin-top:32px}</style>
+<h1>ClassSense · Day 20</h1><strong>Synthetic attendance decisions · day20-v1</strong>
+<p>The calibration selected Guarded before evaluation. Each session contains 100 generated identities.
+80 are present, including 20 who arrive at the fourth checkpoint. A similar visitor appears at one, two or six checkpoints.
+The same sessions are replayed with and without camera outages. Do not add the two groups together.</p>
+<h2>Reserved evaluation · 60 sessions</h2><table><tr><th>Rule</th><th>Lost slots</th><th>False marks</th><th>True marks</th><th>Present in review</th><th>Present undetected</th><th>Precision</th><th>Recall</th></tr><tr><td>Standard</td><td>None</td><td>44</td><td>4578</td><td>205</td><td>17</td><td>99.05%</td><td>95.38%</td></tr><tr><td>Guarded</td><td>None</td><td>40</td><td>4562</td><td>221</td><td>17</td><td>99.13%</td><td>95.04%</td></tr><tr><td>Standard</td><td>1 and 4</td><td>22</td><td>4149</td><td>582</td><td>69</td><td>99.47%</td><td>86.44%</td></tr><tr><td>Guarded</td><td>1 and 4</td><td>20</td><td>4091</td><td>640</td><td>69</td><td>99.51%</td><td>85.23%</td></tr></table>
+<p>Each row covers 4,800 present and 1,200 absent identities. Both Review and Not detected count as missed
+when a student is present. A simulated absence in Review is unresolved but is not a false mark.</p>
+<a href="failures.csv">Failures and pending cases</a> · <a href="cases.csv">All decisions</a> · <a href="scores.csv">All metrics</a>
+<h2>Calibration · 24 separate sessions</h2><table><tr><th>Rule</th><th>Lost slots</th><th>False marks</th><th>True marks</th><th>Present in review</th><th>Present undetected</th><th>Precision</th><th>Recall</th></tr><tr><td>Standard</td><td>None</td><td>17</td><td>1836</td><td>69</td><td>15</td><td>99.08%</td><td>95.62%</td></tr><tr><td>Paired</td><td>None</td><td>16</td><td>1827</td><td>78</td><td>15</td><td>99.13%</td><td>95.16%</td></tr><tr><td>Guarded</td><td>None</td><td>16</td><td>1831</td><td>74</td><td>15</td><td>99.13%</td><td>95.36%</td></tr><tr><td>Separated</td><td>None</td><td>4</td><td>794</td><td>1111</td><td>15</td><td>99.50%</td><td>41.35%</td></tr><tr><td>Standard</td><td>1 and 4</td><td>10</td><td>1671</td><td>221</td><td>28</td><td>99.41%</td><td>87.03%</td></tr><tr><td>Paired</td><td>1 and 4</td><td>8</td><td>1632</td><td>260</td><td>28</td><td>99.51%</td><td>85.00%</td></tr><tr><td>Guarded</td><td>1 and 4</td><td>8</td><td>1644</td><td>248</td><td>28</td><td>99.52%</td><td>85.62%</td></tr><tr><td>Separated</td><td>1 and 4</td><td>2</td><td>671</td><td>1221</td><td>28</td><td>99.70%</td><td>34.95%</td></tr></table>
+<p>Minimize false marks subject to losing at most 1.5 percentage points of recall versus Standard in each condition.
+These generated vectors bypass the camera and do not establish classroom accuracy. No live setting was changed.</p></html>

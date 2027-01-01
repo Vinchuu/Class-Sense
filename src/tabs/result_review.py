@@ -146,7 +146,7 @@ class ResultReview(ctk.CTkToplevel):
     def build_roster(self):
         tools = ctk.CTkFrame(self.roster, fg_color="transparent")
         tools.pack(fill="x", padx=16, pady=12)
-        self.mode = OptionMenu(tools, values=["All", "To check", "Review", "Not detected", "Present", "Present (1–2 hits)"] + (["Roster conflict"] if self.conflicts else [])
+        self.mode = OptionMenu(tools, values=["All", "To check", "Review", "Not detected", "Present", "Present (1–2 hits)", "Review (1 hit)"] + (["Roster conflict"] if self.conflicts else [])
                                        + (["Weak support"] if self.weak else []),
                                        height=44, command=self.refresh)
         self.mode.pack(side="right", padx=(10, 0))
@@ -267,6 +267,9 @@ class ResultReview(ctk.CTkToplevel):
                     continue
             elif mode == "Roster conflict":
                 if key not in self.conflicts:
+                    continue
+            elif mode == "Review (1 hit)":
+                if result != "Review" or self.counts[key] != 1:
                     continue
             elif mode == "Present (1–2 hits)":
                 if result != "Present" or not 1 <= self.counts[key] <= 2:
@@ -421,7 +424,10 @@ class ResultReview(ctk.CTkToplevel):
         if number is not None:
             face = view.detections[number-1]
             text += f"   ·   Face {number}   ·   {face.decision}"
-            text += "\n" + explain_decision(face.decision, face.flagged)
+            if self.lecture.guarded_timing and face.flagged:
+                text += "\nPresentation flag. This face did not count toward confirmation."
+            else:
+                text += "\n" + explain_decision(face.decision, face.flagged)
         if view.metrics.get("similar_point"):
             text += f"\nLow scene change since checkpoint {view.metrics['similar_point']}. Check the feed."
         self.note.configure(text=text)

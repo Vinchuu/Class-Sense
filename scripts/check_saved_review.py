@@ -46,6 +46,8 @@ def sample(folder, count):
         buffer = BytesIO()
         Image.new("RGB", (800+i, 450), "#244136").save(buffer, "JPEG")
         faces = [Detection((20, 20, 100, 120), key, .85, "strong") for key in ids[:-2]]
+        if count == 10 and i == 0:
+            faces.append(Detection((130,90,180,144), ids[-1], .56, "probable"))
         if i in (5, 7):
             faces.append(Detection((125, 90, 180, 144), ids[-2], .45, "review"))
         lecture.captures.append(Capture(f"09:{i//2*10:02}", faces, buffer.getvalue(), 1+i%2, 1+i//2))
@@ -403,6 +405,10 @@ def check(app, folder):
     assert app.grab_current() == win
     app.update()
     assert win.key == second and len(find(win.box, ttk.Treeview).get_children()) == 10
+    filter_menu = find(win.box, ctk.CTkOptionMenu)
+    filter_menu.set("Review (1 hit)")
+    filter_menu.cget("command")("Review (1 hit)")
+    assert find(win.box, ttk.Treeview).get_children() == ("9",)
     assert win.resume_button.cget("state") == "disabled"
     win.destroy()
     app.history = History(folder)

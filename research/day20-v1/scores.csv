@@ -1,0 +1,5 @@
+rule,outage,precision,recall,f1,true_marks,false_marks,present_review,present_undetected,absent_review,absent_undetected
+Standard,False,0.99048,0.95375,0.971768,4578,44,205,17,16,1140
+Guarded,False,0.991308,0.950417,0.970432,4562,40,221,17,20,1140
+Standard,True,0.994725,0.864375,0.92498,4149,22,582,69,18,1160
+Guarded,True,0.995135,0.852292,0.918191,4091,20,640,69,20,1160

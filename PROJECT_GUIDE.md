@@ -120,6 +120,14 @@ For a dark face crop, choose **Brighten** to lift shadows and **Original** to un
 
 The optional masked retry checks detail on both sides of the eye area before hiding the lower face. If either side lacks detail, the retry skips that face. Camera health reports the number skipped. An eye detail check cannot establish whether someone wore a mask.
 
+## Choosing how to confirm attendance
+
+Open **Settings → Recognition**. Standard remains the default. Guarded is an optional rule for live lectures. It excludes presentation-flagged faces and requires consistent checkpoint times. A single strong match must score at least 0.10 above the configured Strong threshold (0.75 at the default). Otherwise it takes two qualifying checkpoints at least 60 seconds apart. If Strong exceeds 0.90, only a pair qualifies. Two cameras at one checkpoint count once. Photo uploads still use Standard.
+
+In faculty review or a saved lecture, choose **Review (1 hit)** to inspect unresolved students with one counted checkpoint. Check other views, especially for late arrivals. Flagged or missing evidence cannot establish absence. The recorded rule travels with the recovery draft and appears in the faculty report.
+
+See the [Day 20 simulation](research/day20-v1/report.html) for the measured trade-off. Its scores are generated from synthetic vectors. They do not predict how a particular classroom will perform.
+
 ## Distant seats and duplicate matches
 
 With no manual zones, Balanced checks four overlapping tiles on VGA and larger classroom views. Fast still checks the whole frame once. Extra passes take more CPU time. When the preview finds small faces it suggests a line such as `2,64,56,36,44`. The first number is the camera. The others are left, top, width and height in percent. Try the line in Settings with Balanced and compare the same seats again. Entering manual zones replaces that camera’s automatic tiles.

@@ -198,6 +198,18 @@ def check(app):
     assert lecture.results() == before
     panel.destroy()
 
+    lecture.guarded_timing = True
+    candidate.decision, candidate.score = "strong", .72
+    panel = ResultReview(app, lecture, lecture.results(), "Report saved locally.", None)
+    panel.open_filter("Review (1 hit)")
+    app.update()
+    assert panel.visible == [keys[0]]
+    panel.focus_row()
+    panel.open_evidence()
+    assert "0.75" in panel.name.cget("text")
+    panel.destroy()
+    lecture.guarded_timing = False
+
     # A corrupt timestamp must warn on the privacy cover without exposing the roster.
     lecture.paired_timing = True
     lecture.captures[1].metrics = dict(first, elapsed_s=0)

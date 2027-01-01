@@ -794,7 +794,10 @@ class Insights(ctk.CTkToplevel):
             numbers = index.get(student, {}).get(current, ())
             if numbers:
                 decision = view["faces"][numbers[0]-1][1] if len(numbers) == 1 else "conflict"
-                reason = explain_decision(decision, any(view["faces"][n-1][3] for n in numbers))
+                flagged = any(view["faces"][n-1][3] for n in numbers)
+                reason = ("Presentation flag. This face did not count toward confirmation."
+                          if flagged and view.get("guarded_timing") and len(numbers) == 1
+                          else explain_decision(decision, flagged))
             elif view["faces"] is None:
                 reason = "The evidence for this view is unavailable."
             else:
@@ -984,6 +987,7 @@ class Insights(ctk.CTkToplevel):
             previous = query, status
             visible = [iid for iid, name, result, hits, original in labels if review_match(name, query) and
                        (status in ("All", result) or (status == "Needs review" and result != "Present")
+                        or (status == "Review (1 hit)" and result == "Review" and hits == 1)
                         or (status == "Present (1–2 hits)" and result == "Present" and 1 <= hits <= 2)
                         or (status == "Update changed" and original is not None and original != result))]
             selected = t.selection()
@@ -1001,7 +1005,7 @@ class Insights(ctk.CTkToplevel):
 
         inspect_button = quiet(filters, "View evidence", inspect, height=44, state="disabled")
         keyboard_target(inspect_button).pack(side="right")
-        mode = OptionMenu(filters,height=44,values=["All","Needs review","Present","Review","Not detected","Present (1–2 hits)","Update changed"],command=refresh)
+        mode = OptionMenu(filters,height=44,values=["All","Needs review","Present","Review","Not detected","Present (1–2 hits)","Review (1 hit)","Update changed"],command=refresh)
         mode.set(self.initial_status)
         self.initial_status = "All"
         mode.pack(side="right",padx=8)

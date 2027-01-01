@@ -106,6 +106,34 @@ Run [the paired experiments](PROJECT_GUIDE.md#running-the-paired-experiments) to
 | 18 | evaluation_scores.csv | Prior and deliberately contaminated updates are simulated. |
 | 19 | stability.csv | Constant, simple regression and installed model use the same 12 test distortions. Unseen-person error remains unmeasured. |
 
+## Day 20 · Frozen confirmation trial
+
+The [frozen settings](research/day20-v1.json) and replay code were committed at `c0a0c94` before opening the reserved set. The first calibration attempt required three adaptive-only sightings and exceeded the recall budget. The revised Guarded option accepts one unflagged Strong match with an extra 0.10 margin, or two unflagged matches one minute apart. On 24 calibration sessions it minimized false marks among the rules within 1.5 percentage points of Standard recall in both conditions.
+
+[Evaluation report](research/day20-v1/report.html) · [Aggregate scores](research/day20-v1/scores.csv) · [Failures and pending cases](research/day20-v1/failures.csv) · [All simulated decisions](research/day20-v1/cases.csv)
+
+The reserved replay used 60 sessions with 80 present students and 20 absent students per session. The same sessions were replayed with slots one and four removed. Twenty present students per session arrived at slot four. One similar visitor stayed for one, two or six slots. Each condition has 4,800 present and 1,200 absent cases. Do not pool conditions as independent samples.
+
+| Condition | False marks, Standard → Guarded | Recall, Standard → Guarded | Additional present cases in Review |
+| --- | --- | --- | --- |
+| All six slots | 44 → 40 | 95.38% → 95.04% | 16, including 14 late arrivals |
+| Two outages | 22 → 20 | 86.44% → 85.23% | 58, including 45 late arrivals |
+
+All prevented false marks involved a visitor observed at only one checkpoint. Repeated visitors remain a limitation. No additional present cases became Not detected. Guarded met the recall budget, but F1 fell in both conditions. Keep Standard as the default and use Guarded only when staff can review the additional cases. Paired and Separated remain optional. Both exceeded the outage recall budget during calibration.
+
+### Decisions on optional checks
+
+| Check | Decision and evidence |
+| --- | --- |
+| Fast and Balanced | Keep Fast as the default. Test Balanced on distant seats. Extra detection passes cost time. |
+| Mirror and masked retries | Keep opt-in. Day 17 found no added matches on the single source. Masked retries still need independent testing. |
+| Adaptive references | Require teacher approval and permanent-photo agreement. Day 18 showed both improvements and new errors. |
+| Photo consensus and semester conflict checks | Keep opt-in. This replay tests confirmation after matching and does not establish the effect of these checks. |
+| Stability and expression models | Advisory only. The stability network did not outperform simple features on the single-source trial. |
+| Presentation screening | Standard retains the warning. Guarded excludes flagged observations. The simulation included no presentation attacks, so this exclusion has regression tests only. |
+
+The Git archive contains synthetic results only. The manifest records the exact lock and file hashes. Do not tune on the reserved outcomes. A new comparison needs fresh identities and a new version.
+
 ## Days 21–30
 
 | Day | Planned work | Acceptance check |

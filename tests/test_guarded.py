@@ -71,6 +71,26 @@ class GuardedTests(unittest.TestCase):
             self.assertEqual([v["counted_students"] for v in views],[1,0])
             self.assertEqual(views[0]["solo_threshold"],.75)
 
+    def test_guarded_exports_and_history_agree(self):
+        from unittest.mock import patch
+        from docx import Document
+        from report_generator import ReportGenerator
+        self.add(1,0,.74,"strong")
+        self.add(2,70,.98,"strong",True)
+        with TemporaryDirectory() as root:
+            folder = Path(root)/"reports"
+            image = BytesIO()
+            Image.new("RGB",(12,12)).save(image,"JPEG")
+            for view in self.lecture.captures:
+                view.image = image.getvalue()
+            with patch("report_generator.REPORTS_DIR", folder):
+                doc, text = ReportGenerator().lecture_report(self.lecture, "10:00")
+            report = Document(doc)
+            self.assertEqual(report.tables[0].rows[1].cells[2].text, "Review")
+            self.assertIn("Guarded", Path(text).read_text(encoding="utf-8-sig"))
+            self.assertTrue(any("0.75" in p.text for p in report.paragraphs))
+            self.assertEqual(History(folder).paired(Path(doc).stem)[0][3], "Review")
+
     def test_outage_budget_vetoes_an_aggressive_rule(self):
         scores = [dict(rule=k,outage=outage,true_marks=100,present_review=0,present_undetected=0,
                        false_marks=4) for k in RULES for outage in (False, True)]
