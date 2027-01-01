@@ -1,0 +1,158 @@
+{
+  "Clear": {
+    "Fast": {
+      "total": 7,
+      "matched": 5,
+      "detected": 7
+    },
+    "Balanced": {
+      "total": 7,
+      "matched": 5,
+      "detected": 7
+    }
+  },
+  "8 px": {
+    "Fast": {
+      "total": 6,
+      "matched": 0,
+      "detected": 2
+    },
+    "Balanced": {
+      "total": 6,
+      "matched": 0,
+      "detected": 2
+    }
+  },
+  "Tilt left": {
+    "Fast": {
+      "total": 7,
+      "matched": 5,
+      "detected": 6
+    },
+    "Balanced": {
+      "total": 7,
+      "matched": 5,
+      "detected": 6
+    }
+  },
+  "Tilt right": {
+    "Fast": {
+      "total": 7,
+      "matched": 4,
+      "detected": 6
+    },
+    "Balanced": {
+      "total": 7,
+      "matched": 4,
+      "detected": 6
+    }
+  },
+  "Blur": {
+    "Fast": {
+      "total": 7,
+      "matched": 3,
+      "detected": 4
+    },
+    "Balanced": {
+      "total": 7,
+      "matched": 3,
+      "detected": 4
+    }
+  },
+  "Dim": {
+    "Fast": {
+      "total": 7,
+      "matched": 5,
+      "detected": 7
+    },
+    "Balanced": {
+      "total": 7,
+      "matched": 5,
+      "detected": 7
+    }
+  },
+  "Bright": {
+    "Fast": {
+      "total": 7,
+      "matched": 4,
+      "detected": 5
+    },
+    "Balanced": {
+      "total": 7,
+      "matched": 4,
+      "detected": 5
+    }
+  },
+  "12 px": {
+    "Fast": {
+      "total": 6,
+      "matched": 0,
+      "detected": 4
+    },
+    "Balanced": {
+      "total": 6,
+      "matched": 0,
+      "detected": 4
+    }
+  },
+  "16 px": {
+    "Fast": {
+      "total": 6,
+      "matched": 3,
+      "detected": 5
+    },
+    "Balanced": {
+      "total": 6,
+      "matched": 3,
+      "detected": 5
+    }
+  },
+  "24 px": {
+    "Fast": {
+      "total": 6,
+      "matched": 5,
+      "detected": 6
+    },
+    "Balanced": {
+      "total": 6,
+      "matched": 5,
+      "detected": 6
+    }
+  },
+  "40 px": {
+    "Fast": {
+      "total": 6,
+      "matched": 6,
+      "detected": 6
+    },
+    "Balanced": {
+      "total": 6,
+      "matched": 6,
+      "detected": 6
+    }
+  },
+  "64 px": {
+    "Fast": {
+      "total": 6,
+      "matched": 6,
+      "detected": 6
+    },
+    "Balanced": {
+      "total": 6,
+      "matched": 6,
+      "detected": 6
+    }
+  },
+  "88 px": {
+    "Fast": {
+      "total": 6,
+      "matched": 6,
+      "detected": 6
+    },
+    "Balanced": {
+      "total": 6,
+      "matched": 6,
+      "detected": 6
+    }
+  }
+}

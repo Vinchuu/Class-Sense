@@ -200,3 +200,17 @@ class EvidenceTests(unittest.TestCase):
         before = lecture.assess()
         self.assertEqual(set(region_changes(lecture)), {(4, 1, 1)})
         self.assertEqual(lecture.assess(), before)
+
+    def test_condition_study_validates_complete_pairs(self):
+        from core.condition_study import summarize, CONDITIONS, WIDTHS, MODES
+        rows = [dict(condition=label, pixels=w, mode=m, matched=int(w >= 40),
+                     frame=f"{label}-{w}", outcome="unknown" if w < 40 else "strong")
+                for label in CONDITIONS for w in WIDTHS for m in MODES]
+        summary = summarize(rows)
+        self.assertEqual(summary["Clear"]["Fast"]["matched"], 3)
+        self.assertEqual(summary["8 px"]["Balanced"]["total"], 6)
+        with self.assertRaises(ValueError):
+            summarize(rows[:-1])
+        rows[0]["frame"] = "other"
+        with self.assertRaises(ValueError):
+            summarize(rows)
