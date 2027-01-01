@@ -168,6 +168,33 @@ def priority(face, shape):
     return float(face.det_score) + int(usable)
 
 
+def dense_tiles(shape, faces, light):
+    """Prioritize clusters of distant faces on a 4 by 3 grid."""
+    h, w = shape[:2]
+    if max(w, h) < 640 or min(w, h) < 240:
+        return []
+    counts = {}
+    for f in faces:
+        l, t, r, b = map(float, f.bbox)
+        x, y = (l+r)/2, (t+b)/2
+        if not (0 <= x < w and 0 <= y < h and f.det_score >= MIN_DET_SCORE_RECO):
+            continue
+        side = min(r-l, b-t)
+        if 6 <= side < max(32, max(w, h)/50):
+            key = int(4*x/w), int(3*y/h)
+            counts[key] = counts.get(key, 0) + 1
+    rectangles = []
+    for col, row in sorted(counts, key=lambda k: (-counts[k], k)):
+        if counts[col, row] < 3:
+            break
+        left = max(0, min(w-w//3, (2*col+1)*w//8 - w//6))
+        top = max(0, min(h-2*h//5, (2*row+1)*h//6 - h//5))
+        rectangles.append((left, top, left+w//3, top+2*h//5))
+        if len(rectangles) == (1 if light else 2):
+            break
+    return rectangles
+
+
 def detect(model, frame, balanced, zones):
     """Use overlapping tiles for classroom frames and merge duplicate boxes by overlap."""
     faces = list(model.get(frame))
