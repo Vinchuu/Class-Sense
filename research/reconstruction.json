@@ -1,0 +1,32 @@
+[
+  {
+    "width": 8,
+    "single_mean": 0.1101,
+    "single_best": 0.1395,
+    "reconstructed": 0.2399
+  },
+  {
+    "width": 12,
+    "single_mean": 0.2626,
+    "single_best": 0.3158,
+    "reconstructed": 0.443
+  },
+  {
+    "width": 16,
+    "single_mean": 0.3695,
+    "single_best": 0.4361,
+    "reconstructed": 0.5951
+  },
+  {
+    "width": 24,
+    "single_mean": 0.5902,
+    "single_best": 0.6353,
+    "reconstructed": 0.7724
+  },
+  {
+    "width": 40,
+    "single_mean": 0.837,
+    "single_best": 0.8468,
+    "reconstructed": 0.918
+  }
+]

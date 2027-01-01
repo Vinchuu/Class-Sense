@@ -55,3 +55,12 @@ class Day21(TestCase):
         self.assertEqual(select_photos(trial), [1, 2, 4])
         trial.captures[-1].detections[0].spoof = None
         self.assertEqual(select_photos(trial), [1, 2])
+
+    def test_four_shift_reconstruction_is_repeatable(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"scripts"))
+        from reconstruction import variants
+        crop = np.random.default_rng(41).integers(0,256,(112,112,3),dtype=np.uint8)
+        outputs = list(variants(crop, 16))
+        self.assertEqual(len(outputs), 5)
+        self.assertTrue(all(v.shape == crop.shape for v in outputs))
+        np.testing.assert_array_equal(outputs[-1], list(variants(crop,16))[-1])
