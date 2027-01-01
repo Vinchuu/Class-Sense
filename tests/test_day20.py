@@ -249,3 +249,19 @@ class EvidenceTests(unittest.TestCase):
             else:
                 self.assertIsNone(result)
             self.assertEqual(plan.coverage_used, 0)
+
+    def test_research_report_is_offline_and_keeps_trials_distinct(self):
+        import json
+        from core.study_report import render
+        root = Path(__file__).resolve().parents[1] / "research"
+        cameras = json.loads((root / "attendance-regression.json").read_bytes())
+        images = json.loads((root / "condition-study.json").read_bytes())
+        page = render(cameras, images, [])
+        self.assertEqual(page.count("<table>"), 3)
+        self.assertEqual(page.count("<meter "), 58)
+        self.assertIn("1,556 / 1,600", page)
+        self.assertNotIn("https://", page)
+        self.assertIn("Regression detected", render(cameras, images, ["failed"]))
+        images["Clear"]["Fast"]["matched"] = 20
+        with self.assertRaises(ValueError):
+            render(cameras, images, [])

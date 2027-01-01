@@ -243,3 +243,17 @@ Adaptive suggestions need two direct strong samples at least 60 seconds apart. A
 The split calibration CSV now reports Brier error on held-out pairs. Lower is better. Compare against the constant genuine rate from the calibration split. Rates depend on the mix of pairs in the CSV. They never become attendance percentages.
 
 Run `python scripts/attendance_regression.py` to compare the current rules with [the saved baseline](research/attendance-regression.json). Any increase in false marks or undetected present students, or decrease in correct marks, fails the check. It also runs during unit test discovery. Investigate a failure before updating the baseline.
+
+### Day 20 camera study
+
+Run **Run Camera Study.cmd** from the ClassSense folder. The last line gives the path to a printable HTML report. Each run creates a separate folder in `experiments` with the raw counts and a manifest of model, fixture and output hashes. A regression leaves the comparison available and returns a nonzero exit code.
+
+The attendance chart uses synthetic identities. The other charts use the same 42 versions of one bundled portrait per mode. Detection means a box overlaps the target by at least 0.30 IoU. Matching also requires a probable or strong score for the portrait. Face width approximates distance. Tilt is rotation within the image. Neither exercise measures demographic fairness.
+
+### Reviewing changes during a lecture
+
+Private review can point to the previous face number when a different name appears at the same location in consecutive checkpoints. A weaker match far from three recent strong matches may also show a region hint. Both checks are camera-specific. Movement, camera adjustments and people changing seats can explain either warning. A seat never counts as evidence of identity.
+
+The profile quality check lists excluded adaptive samples under **Drift**. With at least six dated updates, the app compares their top-three permanent photo similarity with the median of the first three updates. It excludes runs of three or more samples scoring below both that median minus 0.10 and the Strong threshold plus 0.05. All stored vectors remain intact. This is a conservative heuristic that needs testing with longitudinal data.
+
+**Settings → Lecture → Retry poor camera coverage** is off by default. It checks for fewer than half usable faces out of at least six detections, or a drop below half the previous usable count when that count was eight or more. Affected cameras can retry after 75 seconds, with at most two extra coverage attempts per lecture. Camera recovery and late arrival checks take priority.

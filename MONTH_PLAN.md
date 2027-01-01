@@ -164,3 +164,9 @@ The [stability comparison](research/stability-candidates.json) uses 40 variants 
 The [two-camera comparison](research/attendance-regression.json) uses simulated vectors from seeds 62001–62020, six checkpoints per lecture, ten late arrivals and six repeated enrolled visitors. One camera produced 1,421 correct marks and 5 false marks. Two cameras produced 1,556 correct and 11 false. Checking for contradictory enrollments kept 1,556 correct and reduced false marks to 6. Of the remaining present students, 43 went to review and one was undetected.
 
 This baseline exercises ranking, semester conflicts and attendance decisions. It does not exercise the image detector, enhancement model or live camera hardware. It is separate from the frozen Day 20 evaluation.
+
+### Day 20 image conditions
+
+Run **Run Camera Study.cmd** to reproduce the [condition counts](research/condition-study.json) and attendance comparison. On the bundled image, Fast and Balanced each matched 26 of 42 probes. The two smallest widths had no matches. At 40, 64 and 88 pixels both modes matched all six variants. This is a sensitivity check on one source, not a minimum face width recommendation.
+
+The continuity and region warnings are for private review. Neither affects the decision thresholds. The adaptive drift filter needs longitudinal validation, and the optional coverage retry still needs physical camera testing.

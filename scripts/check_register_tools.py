@@ -158,11 +158,13 @@ with tempfile.TemporaryDirectory() as work:
     dialog=RegisterTools(app)
     dialog.show("Quality")
     app.update()
-    with patch.object(eng, "originals", {"test": [np.array([1.,0.])]*4 + [np.array([0.,1.])]}):
+    updates = [np.array([1., 0.])]*3 + [np.array([.67, -np.sqrt(1-.67**2)])]*3
+    with patch.object(eng, "originals", {"test": [np.array([1.,0.])]*4 + [np.array([0.,1.])]}), \
+         patch.object(eng, "recent", {"test": updates}):
         click(dialog, "Check reference photos")
         wait(dialog)
         audit = next(w for w in widgets(dialog) if isinstance(w, ttk.Treeview))
-        assert audit.item("0", "values")[1:] == ("5", "0.550", "0")
+        assert audit.item("0", "values")[1:] == ("5", "0.550", "0", "3")
         click(dialog, "Back to quality")
     dialog.close()
     eng.registry.register(students[2:4])
