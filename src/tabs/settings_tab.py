@@ -449,12 +449,15 @@ class SettingsTab:
         if not path:
             return
         try:
+            from core.attendance import conservative_trial
             curve, evaluation, reliability = threshold_trial(path, with_reliability=True)
+            comparison = conservative_trial(path, Policy(**{
+                k: float(e.get()) for k, e in self.cutoffs.items()})) if evaluation else None
         except (OSError, ValueError, csv.Error) as exc:
             messagebox.showerror("Calibration", str(exc))
             return
         from tabs.research import Calibration
-        Calibration(self.app, self.cutoffs, curve, best_cutoff(curve), evaluation, reliability)
+        Calibration(self.app, self.cutoffs, curve, best_cutoff(curve), evaluation, reliability, comparison)
 
     def save_settings(self, *, notify=True):
         section = self.section

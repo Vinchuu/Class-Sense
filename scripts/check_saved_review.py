@@ -130,7 +130,11 @@ def check(app, folder):
     for name, value in asdict(Policy()).items():
         entries[name] = ctk.CTkEntry(app)
         entries[name].insert(0, str(value))
-    dialog = Calibration(app, entries, [(n/100,1,4,1,6) for n in range(1,100)], .6, (.6,1,8,2,10), ([.5]*10,.14,.25,18))
+    dialog = Calibration(app, entries, [(n/100,1,4,1,6) for n in range(1,100)], .6, (.6,1,8,2,10), ([.5]*10,.14,.25,18),
+                         [(.50,3,8,2,10), (.53,1,8,2,10)])
+    next(w for w in widgets(dialog) if isinstance(w, ctk.CTkButton)
+         and w.cget("text") == "Preview candidate").invoke()
+    assert round(dialog.slider.get()) == 53 and entries["match"].get() == "0.5"
     assert any(isinstance(w, ctk.CTkLabel) and "Calibrated 0.140" in w.cget("text")
                for w in widgets(dialog))
     app.update()

@@ -118,8 +118,7 @@ def reliability(calibration, evaluation):
     return lookup, error / count, baseline / count, count
 
 
-def threshold_trial(path, *, with_reliability=False):
-    """Select on calibration identities and evaluate the fixed estimate on separate people."""
+def _score_groups(path):
     groups = {split: {"genuine": [], "impostor": []} for split in ("calibration", "evaluation")}
     sources = {}
 
@@ -144,6 +143,29 @@ def threshold_trial(path, *, with_reliability=False):
                 if any(sources.setdefault(key, split) != split for key in ids):
                     raise ValueError("Keep each subject in one split only.")
             groups[split][label].append(score)
+    return groups, split_file
+
+
+def conservative_trial(path, policy):
+    """Minimize false accepts without increasing calibration misses or lowering Match."""
+    groups, split = _score_groups(path)
+    if not split:
+        raise ValueError("Include independent calibration and evaluation identities.")
+    def counts(group, cutoff):
+        return (cutoff, sum(v >= cutoff for v in group["impostor"]), len(group["impostor"]),
+                sum(v < cutoff for v in group["genuine"]), len(group["genuine"]))
+    fit = groups["calibration"]
+    start = counts(fit, policy.match)
+    candidates = [r for r in _curve(fit) if policy.match < r[0] < policy.strong and r[3] <= start[3]]
+    chosen = min([start, *candidates], key=lambda r: (r[1], r[0]))
+    evaluation = groups["evaluation"]
+    _curve(evaluation)
+    return [counts(evaluation, row[0]) for row in (start, chosen)]
+
+
+def threshold_trial(path, *, with_reliability=False):
+    """Select on calibration identities and evaluate the fixed estimate on separate people."""
+    groups, split_file = _score_groups(path)
     curve = _curve(groups["calibration"])
     if not split_file:
         return (curve, None, None) if with_reliability else (curve, None)

@@ -64,3 +64,20 @@ class Day21(TestCase):
         self.assertEqual(len(outputs), 5)
         self.assertTrue(all(v.shape == crop.shape for v in outputs))
         np.testing.assert_array_equal(outputs[-1], list(variants(crop,16))[-1])
+
+    def test_frozen_candidate_cannot_tune_on_evaluation(self):
+        from core.attendance import conservative_trial
+        with TemporaryDirectory() as d:
+            path = Path(d)/"pairs.csv"
+            prefix = ("split,label,subject_a,subject_b,score\n"
+                      "calibration,genuine,a,a,.56\ncalibration,impostor,a,b,.52\n"
+                      "evaluation,impostor,c,d,.51\n")
+            for score in (.52, .6):
+                path.write_text(prefix+f"evaluation,genuine,c,c,{score}\n")
+                base, candidate = conservative_trial(path, Policy())
+                self.assertEqual(candidate[0], .53)
+                self.assertEqual((base[1], candidate[1]), (1, 0))
+                self.assertEqual(candidate[3], int(score < .53))
+            path.write_text(prefix+"evaluation,genuine,a,a,.9\n")
+            with self.assertRaises(ValueError):
+                conservative_trial(path, Policy())

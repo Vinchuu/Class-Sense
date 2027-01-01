@@ -19,10 +19,10 @@ def meter(parent, title, color):
 
 
 class Calibration(ctk.CTkToplevel):
-    def __init__(self, parent, entries, curve, suggested, evaluation=None, reliability=None):
+    def __init__(self, parent, entries, curve, suggested, evaluation=None, reliability=None, comparison=None):
         super().__init__(parent)
         self.title("ClassSense   /   Threshold trials")
-        self.geometry("620x500" if reliability else "620x430")
+        self.geometry("650x575" if comparison else "620x500" if reliability else "620x430")
         self.transient(parent)
         self.grab_set()
         self.bind("<Escape>", lambda event: self.destroy())
@@ -43,6 +43,16 @@ class Calibration(ctk.CTkToplevel):
             ctk.CTkLabel(body, text=f"Held-out Brier error on {n:,} pairs (lower is better)\n"
                          f"Calibrated {fitted:.3f}   ·   Constant {constant:.3f}   ·   Trial pairs only",
                          justify="left", text_color=MUTED).pack(anchor="w")
+        if comparison:
+            base, candidate = comparison
+            t, fp, neg, fn, pos = candidate
+            line = ctk.CTkFrame(body, fg_color="transparent")
+            line.pack(fill="x", pady=3)
+            ctk.CTkLabel(line, justify="left", text=(
+                f"Held out at {base[0]:.3f} → {t:.3f}   ·   False {base[1]} → {fp}   ·   Misses {base[3]} → {fn}\n"
+                f"Candidate pairs   TP {pos-fn}    FP {fp}    TN {neg-fp}    FN {fn}")).pack(side="left")
+            if fp < base[1] and fn <= base[3]:
+                quiet(line, "Preview candidate", lambda value=t: show(value*100), height=36).pack(side="right")
         self.slider = ctk.CTkSlider(body, from_=1, to=99, number_of_steps=98)
         self.slider.pack(fill="x", pady=16)
         false = meter(body, "False matches", RUST)
