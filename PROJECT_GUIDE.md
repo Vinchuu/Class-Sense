@@ -196,3 +196,17 @@ Names, attendance history, TXT lists, backups, monthly summaries and exported co
 Use **Live capture → Expressions → Test expression on photo** for a single image. **Live expressions** samples fresh views when attendance processing is idle. Return to **Checkpoints** to stop sampling.
 
 The GIF represents the most common predicted expression. Ties show a mixed result. Two cameras can count the same person twice. The display cannot establish attention or internal feelings. Expression predictions stay out of attendance decisions, profiles and email.
+
+## Reading Trends
+
+The first charts use the selected lecture. Each bar counts candidate views within a similarity range, including unresolved candidates. The score is a cosine similarity. The camera average counts distinct matched students in each view, including views with zero matches. A wider field of view can raise this average. Older lectures without these measurements have no bars.
+
+The table flags students who were unresolved at least three times and in at least half of up to eight lectures with the same subject, term and student IDs. Check the dates with the teacher before interpreting a pattern. A student might simply have been absent. The enrollment advice checks current permanent photos against one another and current approved updates against those photos at the configured threshold. Review flagged photos before collecting replacements. No records are edited from Trends.
+
+## Running the paired experiments
+
+Run **Run Paired Trials.cmd** on Windows. Open `report.html` in the new `experiments/paired-...` folder. The temporary gallery is separate from the register. Keep the folder together so the links to aggregate metrics, simulated decisions and settings work offline.
+
+The first two manifests list generated identities. Each simulated subject has five original vectors. The prior gallery uses an earlier simulated vector. The contaminated gallery deliberately bypasses approval to test a failure case. The labels for one and six checkpoints both describe the full lecture, including late arrivals.
+
+The image replay uses one bundled portrait and a constructed decoy. These are sensitivity checks. They cannot measure false marks in a classroom. Latency will vary with processor load. Peak memory is cumulative for the whole process. The stability comparison measures prediction error against similarity to an undamaged crop of the same person.

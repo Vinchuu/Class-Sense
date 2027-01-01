@@ -93,6 +93,19 @@ The question for these experiments is how many actual students we leave unresolv
 
 If independent samples are unavailable, keep the output labeled as a simulation. Don't tune thresholds on the final evaluation set.
 
+### Days 14–19 replay
+
+Run [the paired experiments](PROJECT_GUIDE.md#running-the-paired-experiments) to generate the following files. Keep the Day 20 evaluation separate.
+
+| Day | Output | Limitation |
+| --- | --- | --- |
+| 14 | calibration_sources.csv and evaluation_sources.csv | Separate synthetic identities only. All image transformations share one real source. |
+| 15 | mode_scores.csv | Original-only gallery, one source and one artificial decoy. |
+| 16 | evaluation_cases.csv | One or six scheduled points. Arrival at point four. Outages at points one and four. |
+| 17 | image_pairs.csv | Mirror off and on see the same pixels. Additional matches may still need review. |
+| 18 | evaluation_scores.csv | Prior and deliberately contaminated updates are simulated. |
+| 19 | stability.csv | Constant, simple regression and installed model use the same 12 test distortions. Unseen-person error remains unmeasured. |
+
 ## Days 21–30
 
 | Day | Planned work | Acceptance check |
