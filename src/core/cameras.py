@@ -183,7 +183,7 @@ def dense_tiles(shape, faces, light):
         if not (0 <= x < w and 0 <= y < h and f.det_score >= MIN_DET_SCORE_RECO):
             continue
         side = min(r-l, b-t)
-        if 6 <= side < max(32, max(w, h)/50):
+        if 6 <= side < max(20, max(w, h)/90):
             key = int(4*x/w), int(3*y/h)
             counts[key] = counts.get(key, 0) + 1
     rectangles = []
@@ -196,6 +196,19 @@ def dense_tiles(shape, faces, light):
         if len(rectangles) == (1 if light else 2):
             break
     return rectangles
+
+
+def fallback_tiles(frame, light):
+    """If all normal passes miss, probe detailed areas of HD scenes once."""
+    h, w = frame.shape[:2]
+    if max(h, w) < 1280 or min(h, w) < 720:
+        return []
+    gray = cv2.cvtColor(cv2.resize(frame, (480, 300), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2GRAY)
+    energy = cv2.convertScaleAbs(cv2.Laplacian(gray, cv2.CV_16S))
+    scores = [(cv2.mean(energy[y:y+100, x:x+160])[0], x, y)
+              for x in range(0, 480, 160) for y in range(0, 300, 100)]
+    return [(x*w//480, y*h//300, (x+160)*w//480, (y+100)*h//300)
+            for score, x, y in sorted(scores, reverse=True)[:1 if light else 2] if score >= 3]
 
 
 def tile_faces(model, frame, rectangles):
@@ -231,8 +244,12 @@ def detect(model, frame, balanced, zones):
     faces.extend(tile_faces(model, frame, tiles))
     base = merge(faces, frame.shape)
     detail = [] if zones else dense_tiles(frame.shape, base, LIGHT)
+    if not base and not zones:
+        detail = fallback_tiles(frame, LIGHT)
     if not detail:
         return base
+    from time import perf_counter
+    started = perf_counter()
     try:
         more = list(tile_faces(model, frame, detail))
     except (cv2.error, RuntimeError, ValueError):
@@ -241,6 +258,7 @@ def detect(model, frame, balanced, zones):
         return base
     result = merge(base + more, frame.shape, len(base))
     if hasattr(model, "detail_ids"):
+        model.detail_ms = (perf_counter()-started)*1000
         model.detail_tiles = len(detail)
         model.detail_ids = {id(f) for f in result} & {id(f) for f in more}
     return result

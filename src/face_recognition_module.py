@@ -453,6 +453,7 @@ class FaceRecognitionModule:
                        detect_ms=round(1000*(detected-started), 2),
                        embed_ms=round(1000*(embedded-detected), 2),
                        total_ms=round(1000*(perf_counter()-started), 2),
+                       detail_ms=round(detector.detail_ms, 2),
                        detail_tiles=detector.detail_tiles, detail_faces=len(detector.detail_ids),
                        embedded=len(vectors))
         if stability and metrics["stability"] < .60:

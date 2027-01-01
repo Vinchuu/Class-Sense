@@ -63,6 +63,7 @@ class Regions:
     """Run SCRFD only, leaving duplicate suppression to the camera pipeline."""
     def __init__(self, app):
         self.app = app
+        self.detail_ms = 0.
         self.detail_tiles = 0
         self.detail_ids = set()
 

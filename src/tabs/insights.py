@@ -382,6 +382,13 @@ class Insights(ctk.CTkToplevel):
         elif any(v.get("paired_timing") for v in self.views):
             note(self.box, "This lecture required two matches at least 60 seconds apart.")
         note(self.box, "SCRFD detection and ArcFace processing   /   Median milliseconds per image")
+        scans = [v for v in self.views if v.get("detail_tiles")]
+        if scans:
+            elapsed = sum(v.get("detail_ms", 0) for v in scans)
+            tiles = sum(v["detail_tiles"] for v in scans)
+            extra = sum(v.get("detail_faces", 0) for v in scans)
+            note(self.box, f"Dense regions   /   {tiles} extra scans in {len(scans)} images   /   "
+                 f"{elapsed/len(scans):.0f} ms per affected image   /   {extra} extra boxes before quality checks")
         timings = list(model_timings(self.views, benchmark=True))
         if timings:
             grid = table(self.box, [("Cam", 50), ("Mode", 90), ("Views", 60), ("Faces", 65),

@@ -56,3 +56,18 @@ class DenseTests(unittest.TestCase):
         near.kps[0,0] += 4
         kept = list(distinct_landmarks([outer, inner, near]))
         self.assertEqual([id(f) for f in kept], [id(outer), id(near)])
+
+    def test_empty_hd_frame_only_probes_textured_areas(self):
+        from core.cameras import fallback_tiles
+        frame = np.zeros((1080, 1920, 3), np.uint8)
+        self.assertFalse(fallback_tiles(frame, False))
+        frame[:360, :640] = np.random.default_rng(71).integers(256, size=(360,640,3), dtype=np.uint8)
+        self.assertEqual(fallback_tiles(frame, True), [(0,0,640,360)])
+
+    def test_extra_pass_failure_preserves_ordinary_matches(self):
+        frame = np.zeros((480, 640, 3), np.uint8)
+        base = [face(10+i*30, 20) for i in range(3)]
+        model = Mock()
+        model.get.side_effect = [base, [], [], [], [], RuntimeError("model unavailable")]
+        with self.assertLogs("core.cameras", level="WARNING"):
+            self.assertEqual(len(detect(model, frame, True, [])), 3)

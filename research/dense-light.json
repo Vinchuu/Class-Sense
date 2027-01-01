@@ -1,0 +1,78 @@
+{
+  "light": true,
+  "threads": 2,
+  "rows": [
+    {
+      "pixels": 16,
+      "mode": "Fast",
+      "usable_targets": 0,
+      "extra_boxes": 0,
+      "detail_tiles": 0,
+      "median_ms": 228.8
+    },
+    {
+      "pixels": 16,
+      "mode": "Fixed",
+      "usable_targets": 0,
+      "extra_boxes": 0,
+      "detail_tiles": 0,
+      "median_ms": 1283.3
+    },
+    {
+      "pixels": 16,
+      "mode": "Balanced",
+      "usable_targets": 12,
+      "extra_boxes": 0,
+      "detail_tiles": 1,
+      "median_ms": 1652.1
+    },
+    {
+      "pixels": 24,
+      "mode": "Fast",
+      "usable_targets": 0,
+      "extra_boxes": 0,
+      "detail_tiles": 0,
+      "median_ms": 275.7
+    },
+    {
+      "pixels": 24,
+      "mode": "Fixed",
+      "usable_targets": 100,
+      "extra_boxes": 0,
+      "detail_tiles": 0,
+      "median_ms": 1358.1
+    },
+    {
+      "pixels": 24,
+      "mode": "Balanced",
+      "usable_targets": 100,
+      "extra_boxes": 0,
+      "detail_tiles": 0,
+      "median_ms": 1394.4
+    },
+    {
+      "pixels": 40,
+      "mode": "Fast",
+      "usable_targets": 100,
+      "extra_boxes": 0,
+      "detail_tiles": 0,
+      "median_ms": 255.0
+    },
+    {
+      "pixels": 40,
+      "mode": "Fixed",
+      "usable_targets": 100,
+      "extra_boxes": 0,
+      "detail_tiles": 0,
+      "median_ms": 1279.3
+    },
+    {
+      "pixels": 40,
+      "mode": "Balanced",
+      "usable_targets": 100,
+      "extra_boxes": 0,
+      "detail_tiles": 0,
+      "median_ms": 1291.6
+    }
+  ]
+}
