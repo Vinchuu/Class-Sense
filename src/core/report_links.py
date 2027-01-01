@@ -48,6 +48,15 @@ def select_photos(lecture):
         selected.append(position)
         covered.update(matches)
         seen.update(candidates)
+    if len(selected) == 2:
+        # Spend the spare slot on a flagged view only if it adds review evidence.
+        def flags(pos):
+            return {f.student for f in lecture.captures[pos-1].detections if f.flagged}
+        shown = flags(selected[0]) | flags(selected[1])
+        extra = max(pool, key=lambda pos: (len(flags(pos)-shown), available[pos][3], -pos))
+        if flags(extra)-shown:
+            selected.append(extra)
+        return selected
     if len(selected) < 3 or all(m <= covered and c <= seen for m, c, _, _ in pool.values()):
         return selected
 

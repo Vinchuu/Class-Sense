@@ -45,3 +45,13 @@ class Day21(TestCase):
                 self.assertIn("screening unavailable", text)
                 self.assertIn("screening incomplete", text)
         self.assertEqual(trial.results()["a"], "Present")
+
+    def test_spare_photo_slot_preserves_a_warning(self):
+        from core.report_links import select_photos
+        trial = Lecture("Demo", ("a",), Policy(), "09:00")
+        for i in range(4):
+            face = Detection((), "a", .9, "strong", spoof=.99 if i == 3 else None)
+            trial.captures.append(Capture("", [face], None))
+        self.assertEqual(select_photos(trial), [1, 2, 4])
+        trial.captures[-1].detections[0].spoof = None
+        self.assertEqual(select_photos(trial), [1, 2])
