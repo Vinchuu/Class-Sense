@@ -18,3 +18,39 @@ class EvidenceTests(unittest.TestCase):
         trial.captures.append(frame(3, "b", "a"))
         self.assertEqual(trial.repeated_pairs(), {("a", "b"): 2})
         self.assertFalse(trial.counts())
+
+    def test_new_rival_blocks_old_suggestion_without_overwriting_update(self):
+        from tempfile import TemporaryDirectory
+        import cv2
+        import numpy as np
+        from core.registry import Registry, Student
+        with TemporaryDirectory() as folder:
+            reg = Registry(Path(folder) / "test.sqlite")
+            owner = Student.create("1", "First", "A")
+            v = np.eye(1, 512, dtype=np.float32)[0]
+            rival = .8*v + .6*np.roll(v, 1)
+            jpg = cv2.imencode(".jpg", np.zeros((100, 100, 3), np.uint8))[1].tobytes()
+            reg.enroll(owner, [(jpg, v)] * 5)
+            reg.approve(owner.student_id, v)
+            reg.enroll(Student.create("2", "Second", "A"), [(jpg, rival)] * 5)
+            with self.assertRaisesRegex(ValueError, "too close"):
+                reg.approve(owner.student_id, rival)
+            np.testing.assert_array_equal(reg.gallery()[1][owner.student_id][0], v)
+
+    def test_adaptive_suggestions_require_clean_separated_evidence(self):
+        import numpy as np
+        from types import SimpleNamespace
+        from face_recognition_module import FaceRecognitionModule
+        vector = np.array([.8, .6])
+        engine = SimpleNamespace(originals={"a": [np.array([1., 0.])]*5}, recent={},
+                                 db=SimpleNamespace(candidates=lambda batch: [[("a", .8)]]*len(batch)))
+        trial = Lecture("test", ("a",), Policy(), "", [
+            Capture("", [Detection((), "a", .8, "strong", sample=vector)], None,
+                    checkpoint=i+1, metrics={"elapsed_s": t}) for i, t in enumerate((0, 59))])
+        def suggestions():
+            return list(FaceRecognitionModule.suggestions.__wrapped__(engine, trial))
+        self.assertFalse(suggestions())
+        trial.captures[1].metrics["elapsed_s"] = 60
+        self.assertEqual(len(suggestions()), 1)
+        trial.captures[1].detections[0].spoof = .9
+        self.assertFalse(suggestions())

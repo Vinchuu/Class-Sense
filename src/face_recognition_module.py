@@ -231,10 +231,15 @@ class FaceRecognitionModule:
 
     @gallery_access
     def suggestions(self, lecture):
+        from core.capture_schedule import checkpoint_time
+        stamps = {point: checkpoint_time(group) for point, group in lecture.checkpoints().items()}
+        confirmed = lecture.results(adaptive=False)
         observations = {}
         for capture in lecture.captures:
             for face in capture.detections:
-                if face.decision == "strong" and face.sample is not None:
+                if (face.decision == "strong" and face.sample is not None and not face.flagged
+                        and face.original_score is None and confirmed.get(face.student) == "Present"
+                        and stamps.get(capture.checkpoint) is not None):
                     if not supports_update(
                             self.originals.get(face.student, ()), face.sample, lecture.policy):
                         continue
@@ -247,7 +252,7 @@ class FaceRecognitionModule:
             for face, capture in items:
                 if max(float(v @ face.sample) for v in known) >= .92:
                     continue
-                if not any(other_capture.checkpoint != capture.checkpoint and
+                if not any(abs(stamps[other_capture.checkpoint] - stamps[capture.checkpoint]) >= 60 and
                            other.sample @ face.sample >= lecture.policy.strong
                            for other, other_capture in items):
                     continue

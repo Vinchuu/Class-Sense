@@ -464,8 +464,22 @@ class Registry:
             db.execute("BEGIN IMMEDIATE")
             refs = [np.frombuffer(unprotect(blob), dtype=np.float32)
                     for blob, in db.execute("SELECT vector FROM originals WHERE student_id=?", (student_id,))]
-            if len(refs) != 5 or not supports_update(refs, sample, policy or Policy()):
+            policy = policy or Policy()
+            if len(refs) != 5 or not supports_update(refs, sample, policy):
                 raise ValueError("At least three permanent photos must support this update.")
+            # An enrollment may have changed since the suggestion was displayed.
+            # Repeat the permanent-gallery check inside the write transaction.
+            owner = float(np.sort(np.asarray(refs) @ sample)[-3:].mean())
+            if not owner >= policy.strong:
+                raise ValueError("Update needs a strong permanent match.")
+            from itertools import groupby
+            rows = db.execute("""SELECT student_id,vector FROM originals WHERE student_id<>?
+                                 ORDER BY student_id""", (student_id,))
+            for _, group in groupby(rows, key=lambda row: row[0]):
+                scores = [float(np.frombuffer(unprotect(blob), dtype=np.float32) @ sample)
+                          for _, blob in group]
+                if not owner - np.mean(sorted(scores)[-3:]) >= policy.margin:
+                    raise ValueError("Another enrollment is too close. Check both profiles.")
             db.execute("INSERT OR REPLACE INTO adaptations VALUES(?,?,?)",
                        (student_id, date.today().isoformat(), protect(sample.tobytes())))
             db.execute("""DELETE FROM adaptations WHERE student_id=? AND day NOT IN
