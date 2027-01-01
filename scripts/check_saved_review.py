@@ -90,6 +90,8 @@ def check(app, folder):
         panel.day20.invoke()
         app.update()
         dash = panel.dashboard
+        assert len(dash.reconstruction.get_children()) == 5
+        assert dash.matrix.item(dash.matrix.get_children()[1], "values")[1:] == ("6", "114", "280")
         assert len(dash.visitors.get_children()) == 6
         assert dash.cameras.item(dash.cameras.get_children()[2], "values")[1:3] == ("6", "1556")
         assert dash.results.item(dash.results.get_children()[1], "values")[1] == "40"

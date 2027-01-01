@@ -174,3 +174,9 @@ The continuity and region warnings are for private review. Neither affects the d
 ### Day 20 dense classroom detector
 
 In the [two-thread Light run](research/dense-light.json), fixed zones found no usable targets at 16 pixels. Automatic Balanced recovered 12 of 100 in a single extra scan. Median processing rose from 1,283 to 1,652 ms. Both methods covered 100 of 100 targets at 24 and 40 pixels. These are repeated copies of the same portrait on a 1080p canvas. The benchmark excludes embedding and identity matching.
+
+## Day 21 · Presentation screening and faculty evidence
+
+Injected invalid model output during a two-face check. The first warning survived, the second face remained unscored and the next eligible check succeeded after the cooldown. Tests also cover unavailable views and both report formats. These cases exercise error handling. They do not measure physical attack detection.
+
+The [four-frame experiment](research/reconstruction.json) uses a single source with simulated sampling offsets. At a crop width of 16 pixels, similarity rose from 0.4361 for the best individual sample to 0.5951 after reconstruction. Keep this offline until real motion, registration errors and impostor trials are available.

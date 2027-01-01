@@ -5,7 +5,24 @@ from core.image_trials import WIDTHS, MODES
 from core.condition_study import CONDITIONS
 
 
-def render(camera, images, failures):
+def reconstruction_chart(rows):
+    """A common cosine scale for the paired offline experiment."""
+    marks = []
+    for row in rows:
+        marks.append(f'<b>{int(row["width"])} px</b>')
+        for key in ("single_best", "reconstructed"):
+            value = float(row[key])
+            if not -1 <= value <= 1:
+                raise ValueError("Invalid cosine similarity")
+            marks.append(f'<span>{value:.4f}<meter min="-1" max="1" value="{value}"></meter></span>')
+    return """<section><h2>Four-frame reconstruction</h2>
+<p>Cosine similarity from −1 to 1 on one aligned portrait, using simulated half-pixel offsets.
+This experiment assumes perfect registration. It cannot establish live recognition gains.</p>
+<div style="display:grid;grid-template-columns:1fr 2fr 2fr;gap:12px">
+<b>Crop</b><b>Best single frame</b><b>Four frames</b>""" + "".join(marks) + "</div></section>"
+
+
+def render(camera, images, failures, reconstruction=None):
     def bar(n, total):
         if not 0 <= n <= total or total <= 0:
             raise ValueError("Invalid study count")
@@ -59,5 +76,5 @@ section{break-inside:avoid;padding:6px;overflow:visible}}
 The simulation does not run the image detector.</footer>
 <h2>One portrait, 42 views per mode</h2><p>A match requires a probable or strong score on the target face.
 These are two breakdowns of the same images. They cannot establish demographic fairness, classroom accuracy
-or false match rates.</p>""" + ''.join(panels[1:]) + """
+or false match rates.</p>""" + ''.join(panels[1:]) + (reconstruction_chart(reconstruction) if reconstruction else '') + """
 <footer>Source and model hashes are in manifest.json. Raw counts are in results.json.</footer></html>"""

@@ -36,7 +36,7 @@ class ExperimentPanel(ctk.CTkToplevel):
         keyboard_target(self.run).pack(side="right")
         self.open = quiet(top, "Results folder", self.reveal, height=40, state="disabled")
         self.open.pack(side="right", padx=8)
-        self.day20 = quiet(top, "Day 20 results", self.show_day20, height=40)
+        self.day20 = quiet(top, "Research results", self.show_day20, height=40)
         self.day20.pack(side="right")
         note(box, "Simulated attendance and one sample photograph. These trials cannot measure classroom accuracy.")
         selector = ctk.CTkFrame(box, fg_color="transparent")

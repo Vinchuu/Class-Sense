@@ -221,7 +221,7 @@ The image replay uses one bundled portrait and a constructed decoy. These are se
 
 ## Day 20 results and optional checks
 
-In **Decision trials**, open **Day 20 results** to switch between normal coverage and a camera outage. Read the false marks alongside correct marks and present students sent to review. The visitor table below comes from a separate run.
+In **Decision trials**, open **Research results** to switch between normal coverage and a camera outage. Read the false marks alongside correct marks and present students sent to review. The visitor table below comes from a separate run.
 
 * With **Guarded** and **Check matches against other students in this semester** enabled, a close qualifying permanent reference outside the lecture roster can send a match to review. This cannot catch an unregistered visitor by comparing their enrollment.
 * **Allow late arrival and camera recovery checks** is off by default. It permits an extra capture 75 seconds after a scheduled checkpoint if a missing camera returns with fresh frames and there is room before the next checkpoint. A first counted match still in review at the final checkpoint can also trigger a last check if time remains. Manual capture cancels a pending check. Regular checkpoints keep their original times.
@@ -265,3 +265,19 @@ Balanced scans the whole image and its usual overlapping tiles first. With autom
 A new face from a finer scan can contribute at most a probable observation. It cannot confirm attendance alone or supply an adaptive sample. The analysis screen shows extra scan time and raw box counts before filtering. Placement advice uses occupied cells with repeated small faces at three or more checkpoints. The 24-pixel warning is a framing heuristic. It does not change the minimum recognition size.
 
 Run `python scripts/profile_dense.py` to compare Fast, fixed overlapping zones and automatic Balanced detection on 100 repeated face patches. Set `$env:CLASSSENSE_LIGHT='1'` in PowerShell first to reproduce the Light configuration. The script uses the local model and a disposable gallery. It reports median detection and quality-check time after warmup. Each target counts once when its center is inside a usable box containing no other target centers. Repeated patches cannot measure identity accuracy or classroom attendance.
+
+## Day 21
+
+### Presentation checks
+
+A face needs at least 80 pixels on each side to qualify for the passive screen check. A warning needs a score of 0.85 or higher. Verify the indicated face in the photograph. A low score cannot prove physical presence. The Standard rule keeps the warning advisory. Guarded continues to exclude flagged observations.
+
+The report counts checked face observations across all views, including omitted images. If inference stops midway, completed scores survive. The app retries on the next eligible view after 30 seconds. The Word report may use its spare third photo for a warning. The text report lists the checkpoint, camera and face numbers.
+
+### Calibration and model experiments
+
+In Recognition settings, load a split trial CSV with columns `label,score,split,subject_a,subject_b`. Use genuine and impostor pairs in both calibration and evaluation. Keep identities separate across splits. The proposed threshold minimizes calibration false accepts without increasing misses or lowering Match. Preview appears only when the evaluation set also shows fewer false matches without additional misses. Saving remains manual. Use fresh independent data for final validation.
+
+Open **Decision trials → Research results** for the attendance matrix and the four-frame experiment. **Run Camera Study.cmd** generates a new printable chart. The experiment combines four samples with known half-pixel offsets from the same aligned portrait. Real cameras lack these ideal offsets, so live recognition uses the original image path.
+
+For offline stability training, provide a separate dataset with one folder per consenting identity. Run `python scripts/train_stability.py SOURCE --output experiments`. The output is a new timestamped folder containing candidate weights and a comparison against the installed model. No candidate is deployed automatically. The script rejects identical decoded images, but you must still keep one person in a single folder and exclude copies of their photos from other folders. Use at least four portraits per identity for the recognition comparison.

@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import attendance_regression as attendance
 import condition_study
+import reconstruction
 from core.experiment_manifest import ASTRONAUT_SHA256
 from core.experiment_output import model_snapshot
 from core.study_report import render
@@ -21,11 +22,12 @@ def run(parent):
     camera = attendance.run()
     failures = list(attendance.regressions(camera, json.loads(baseline)))
     images = condition_study.run()
+    paired = list(reconstruction.run())
     with TemporaryDirectory(dir=parent) as folder:
         dest = Path(folder) / "study"
         dest.mkdir()
-        (dest / "report.html").write_text(render(camera, images, failures), encoding="utf8")
-        results = dict(cameras=camera, conditions=images, regressions=failures)
+        (dest / "report.html").write_text(render(camera, images, failures, paired), encoding="utf8")
+        results = dict(reconstruction=paired, cameras=camera, conditions=images, regressions=failures)
         (dest / "results.json").write_text(json.dumps(results, indent=2), encoding="utf8")
         manifest = dict(seeds=[62001, 62020], fixture=ASTRONAUT_SHA256,
                         baseline=sha256(baseline).hexdigest(), models=model_snapshot(ROOT / "models"),

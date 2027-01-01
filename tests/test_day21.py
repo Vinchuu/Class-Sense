@@ -103,3 +103,25 @@ class Day21(TestCase):
             self.assertLess(stats["mae"], stats["constant_mae"])
             self.assertEqual(stats["candidate_sha256"],
                              json.loads((second/"experiment.json").read_bytes())["stability"]["candidate_sha256"])
+
+    def test_missing_model_does_not_block_recognition_or_change_standard_status(self):
+        check = PresentationCheck()
+        image = np.zeros((120,120,3), np.uint8)
+        face = Detection((0,0,100,100), "a", .9, "strong")
+        trial = Lecture("Demo", ("a",), Policy(), "09:00",
+                        [Capture("09:00", [face], None)], live=True)
+        before = trial.assess()
+        with patch("core.presentation.ort.InferenceSession", side_effect=OSError("offline")) as loader:
+            with self.assertLogs(level="ERROR"):
+                self.assertEqual(check.check(image, [face]), "Unavailable")
+            self.assertEqual(check.check(image, [face]), "Unavailable")
+            loader.assert_called_once()
+        self.assertIsNone(face.spoof)
+        self.assertEqual(before, trial.assess())
+
+    def test_reconstruction_chart_rejects_invalid_similarity(self):
+        from core.study_report import reconstruction_chart
+        row = dict(width=16, single_best=.4361, reconstructed=.5951)
+        self.assertEqual(reconstruction_chart([row]).count("<meter"), 2)
+        with self.assertRaises(ValueError):
+            reconstruction_chart([dict(row, reconstructed=float("nan"))])

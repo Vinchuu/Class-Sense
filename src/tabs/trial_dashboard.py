@@ -25,7 +25,7 @@ def scores(root):
 class TrialDashboard(ctk.CTkToplevel):
     def __init__(self, parent):
         super().__init__(parent)
-        self.title("ClassSense   /   Day 20")
+        self.title("ClassSense   /   Research results")
         self.geometry("810x600")
         self.transient(parent)
         self.grab_set()
@@ -69,6 +69,7 @@ class TrialDashboard(ctk.CTkToplevel):
              "Same simulated students and views, with ten late arrivals per lecture.")
         self.cameras = table(body, [("Camera rule", 185), ("False marks", 115), ("Correct", 100),
                                     ("Present in review", 145), ("Unseen", 90)], 3)
+        data = {}
         try:
             data = json.loads((RESEARCH / "attendance-regression.json").read_bytes())
             for key, label in (("single_camera", "One camera"), ("two_cameras", "Two cameras"),
@@ -79,6 +80,30 @@ class TrialDashboard(ctk.CTkToplevel):
         except (ValueError, OSError, KeyError, TypeError):
             self.cameras.delete(*self.cameras.get_children())
             note(body, "Camera comparison unavailable.")
+
+        note(body, "Guarded with the camera conflict check   ·   Simulated outcomes by actual attendance")
+        self.matrix = table(body, [("Actual", 150), ("Marked present", 155), ("In review", 140),
+                                   ("Undetected", 140)], 2)
+        try:
+            counts = data["reconciled"]
+            for actual, field in (("present", "true_marks"), ("absent", "false_marks")):
+                self.matrix.insert("", "end", values=(actual.title(), counts[field],
+                                   counts[actual+"_review"], counts[actual+"_undetected"]))
+        except (KeyError, TypeError):
+            self.matrix.delete(*self.matrix.get_children())
+            note(body, "Outcome matrix unavailable.")
+
+        note(body, "Day 21   ·   Similarity to one clean portrait with known half-pixel offsets. "
+             "The four simulated observations share a source. Live matching is unchanged.")
+        self.reconstruction = table(body, [("Crop width", 130), ("Single mean", 140),
+                                            ("Single best", 140), ("Four frames", 150)], 5)
+        try:
+            for row in json.loads((RESEARCH / "reconstruction.json").read_bytes()):
+                self.reconstruction.insert("", "end", values=(f"{row['width']} px", *(
+                    f"{row[k]:.4f}" for k in ("single_mean", "single_best", "reconstructed"))))
+        except (ValueError, OSError, KeyError, TypeError):
+            self.reconstruction.delete(*self.reconstruction.get_children())
+            note(body, "Reconstruction comparison unavailable.")
 
     def refresh(self, mode):
         self.results.delete(*self.results.get_children())

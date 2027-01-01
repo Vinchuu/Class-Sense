@@ -54,12 +54,17 @@ def screening_summary(views):
     """Include views omitted from compact evidence and preserve legacy records."""
     statuses = [v.metrics.get("screening") for v in views]
     flags = sum(f.flagged for v in views for f in v.detections)
+    screened = [f for v in views if v.metrics.get("screening") in
+                ("Checked", "Unavailable", "Partial", "Insufficient detail") for f in v.detections]
     parts = []
+    if screened:
+        checked = sum(f.spoof is not None for f in screened)
+        parts.append(f"Screened {checked}/{len(screened)} face observations")
     if flags:
         parts.append(f"{flags} possible photo or screen presentations. Verify manually")
     for status, text in (("Unavailable", "screening unavailable"), ("Partial", "screening incomplete"),
                          ("Insufficient detail", "insufficient detail for screening")):
         count = statuses.count(status)
         if count:
-            parts.append(f"{count} views with {text}")
+            parts.append(f"{count} {'view' if count == 1 else 'views'} with {text}")
     return " · ".join(parts)
