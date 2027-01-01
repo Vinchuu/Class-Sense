@@ -186,6 +186,8 @@ def check(app, folder):
         assert speeds.item(speeds.get_children()[0], "values")[-2:] == ("—", "100.0")
         win.render("Trends")
         app.update()
+        assert note_contains("198.0 counted students per view over 6 views")
+        assert note_contains("Candidate similarity")
         assert any(isinstance(w, ctk.CTkProgressBar) for w in widgets(win.box))
         win.render("Compare")
         import csv

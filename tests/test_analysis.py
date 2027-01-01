@@ -105,9 +105,15 @@ class AnalysisTests(unittest.TestCase):
             history.save(str(i),trial,"10:00",now)
         self.assertEqual([r[0] for r in history.trends("10")], ["10","9","8","4","3","2","1","0"])
         self.assertEqual(len(history.trends("11")), 8)
+        cohort = [r[0] for r in history.trends("10")]
+        self.assertEqual(history.recurring_cases(cohort)["P2"], (0, 8))
+        self.assertFalse(history.recurring_cases(cohort[:2]))
         views = history.views("10", include_faces=False)
         self.assertEqual([v["duplicates"] for v in views], [1,0])
         self.assertEqual(views[0]["flagged"], 2)
+        from core.analysis import camera_profiles
+        with patch("core.history.decode", side_effect=AssertionError):
+            self.assertEqual(camera_profiles(history.trend_metrics("10")), camera_profiles(views))
         self.assertFalse(history.trends("missing"))
 
     def test_threshold_curve_and_ties(self):

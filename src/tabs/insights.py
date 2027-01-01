@@ -13,9 +13,9 @@ import customtkinter as ctk
 from ui import OptionMenu
 from PIL import Image, ImageDraw
 
-from core.attendance import explain_decision, explain_attendance
+from core.attendance import explain_decision, explain_attendance, Policy
 from core.regions import LABELS, summarize, priority, issues, describe, recurring, ADVICE, warning_history, camera_recommendation
-from core.analysis import compare, evaluation_csv, coverage, weak_regions, model_timings, drift_counts, camera_advice
+from core.analysis import camera_profiles, gallery_advice, compare, evaluation_csv, coverage, weak_regions, model_timings, drift_counts, camera_advice
 from tabs.research import meter
 from tabs.evidence_image import EvidenceImage
 from core.roster import review_match, review_query
@@ -330,6 +330,39 @@ class Insights(ctk.CTkToplevel):
             return
         panel = ctk.CTkScrollableFrame(self.box, fg_color="#F6F5EF", corner_radius=16)
         panel.pack(fill="both", expand=True, pady=8)
+        profiles = camera_profiles(self.views if self.views is not None else self.app.history.trend_metrics(self.key))
+        if profiles:
+            note(panel, "Selected lecture   /   Candidate similarity, including Review. These scores are not probabilities.")
+            for camera, counts in sorted(profiles.items()):
+                views = counts["views"]
+                note(panel, f"Camera {camera}   ·   {counts['matches']/views:.1f} counted students per view over {views} views")
+                total = sum(counts[i] for i in range(5))
+                if total:
+                    for i, label in enumerate(("Below 0.20", "0.20 to <0.40", "0.40 to <0.60", "0.60 to <0.80", "0.80 and above")):
+                        meter(panel, "   "+label, "#16715B")(counts[i]/total, f"{counts[i]} / {total}   ")
+        cases = self.app.history.recurring_cases([r[0] for r in rows])
+        engine = getattr(self.app, "face_recognition", None)
+        originals, recent = {}, {}
+        if engine is not None and hasattr(engine, "gallery_snapshot"):
+            originals, recent, _ = engine.gallery_snapshot()
+        settings = getattr(self.app, "settings_manager", None)
+        policy = Policy(**(settings.get("recognition_policy") or {})) if settings else Policy()
+        alerts = []
+        for _, key, _, _, label, _ in self.rows:
+            tips = []
+            if key in cases:
+                review, missing = cases[key]
+                tips.append(f"Review {review}, not detected {missing} in {len(rows)} lectures")
+            advice = gallery_advice(originals.get(key, ()), recent.get(key, ()), policy)
+            if advice:
+                tips.append(advice)
+            if tips:
+                alerts.append((label, "   ·   ".join(tips)))
+        if alerts:
+            note(panel, "Check the current enrollment and camera view. Repeated unresolved cases do not prove absence.")
+            grid = table(panel, [("Student",225),("Evidence and current gallery checks",480)], height=min(len(alerts),6))
+            for pair in alerts:
+                grid.insert("", "end", values=pair)
         for key, day, start, total, present, review, missing in rows:
             row = ctk.CTkFrame(panel, fg_color="#FFFEF9", corner_radius=12)
             row.pack(fill="x", padx=8, pady=4)

@@ -71,6 +71,7 @@ class History:
                     lecture TEXT REFERENCES lectures ON DELETE CASCADE,
                     student TEXT, label TEXT, status TEXT, sightings INTEGER,
                     PRIMARY KEY(lecture,student));
+                CREATE INDEX IF NOT EXISTS subject_history ON lectures(subject,day DESC,start DESC);
                 CREATE INDEX IF NOT EXISTS by_day ON lectures(day);
                 CREATE INDEX IF NOT EXISTS register_order ON lectures(day DESC,start DESC,recorded DESC,id DESC);
                 CREATE INDEX IF NOT EXISTS pending_lectures ON observations(lecture)
@@ -256,6 +257,7 @@ class History:
     def save(self, key, lecture, end, now, report_photos=None):
         results, counts = lecture.assess()
         overlap = lecture.camera_overlap()
+        roster = set(lecture.roster)
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
             draft = db.execute("SELECT created,header FROM drafts WHERE id=?", (lecture.draft_id,)).fetchone()
@@ -286,6 +288,15 @@ class History:
                 summary = overlap.pop(view.checkpoint or pos, None)
                 if summary is not None:
                     metrics["camera_overlap"] = summary
+                # Aggregate only. Individual links still expire with protected evidence.
+                candidates = [f for f in view.detections if f.student in roster]
+                metrics["counted_students"] = len({f.student for f in candidates
+                    if f.decision in ("strong", "probable", "adaptive")})
+                bins = [0]*5
+                for face in candidates:
+                    if -1 <= face.score <= 1.00001:
+                        bins[min(4, max(0, int(face.score*5)))] += 1
+                metrics["similarity_bins"] = bins
                 metrics["duplicates"] = sum(n > 1 for n in identities.values())
                 metrics["flagged"] = sum(f.flagged for f in view.detections)
                 metrics["checked"] = sum(f.spoof is not None for f in view.detections)
@@ -400,6 +411,29 @@ class History:
                        sum(status='Not detected')
                 FROM recent JOIN observations ON lecture=id GROUP BY id
                 ORDER BY day DESC,start DESC,utc_stamp(recorded) DESC,id DESC""", (key,)).fetchall()
+
+    def trend_metrics(self, key):
+        """Stream one anonymous view at a time, without joining protected evidence."""
+        with self.connect() as db:
+            for camera, raw in db.execute(
+                    "SELECT camera,metrics FROM camera_views WHERE lecture=?", (key,)):
+                view = json.loads(raw)
+                if "similarity_bins" in view:
+                    view["camera"] = camera
+                    yield view
+
+    def recurring_cases(self, sessions):
+        """Use only the already matched trend cohort, without reading any camera evidence."""
+        if len(sessions) < 3:
+            return {}
+        placeholders = ",".join("?" for _ in sessions)
+        with self.connect() as db:
+            return {key:(review, missing) for key, review, missing in db.execute(f"""
+                SELECT student,sum(status='Review'),sum(status='Not detected')
+                FROM observations WHERE lecture IN ({placeholders})
+                  AND status IN ('Review','Not detected')
+                GROUP BY student HAVING count(*)>=3 AND count(*)*2>=?""",
+                (*sessions, len(sessions)))}
 
     def paired(self, key):
         with self.connect() as db:

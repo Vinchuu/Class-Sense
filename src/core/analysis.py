@@ -183,3 +183,32 @@ def resource_advice(views, light):
     if slow:
         return "One checkpoint used at least half the interval. Check the next lecture before changing modes."
     return "Processing fits the schedule so far. Try ClassSense Light.cmd if other apps slow down."
+
+
+def camera_profiles(views):
+    """Sum compact statistics for measured views only, including zero-match views."""
+    profiles = {}
+    for view in views:
+        bins = view.get("similarity_bins")
+        if not isinstance(bins, list) or len(bins) != 5 or "counted_students" not in view:
+            continue
+        counts = profiles.setdefault(view["camera"], Counter())
+        counts["views"] += 1
+        counts["matches"] += view["counted_students"]
+        counts.update(dict(enumerate(bins)))
+    return profiles
+
+
+def gallery_advice(refs, recent, policy):
+    from core.quality import reference_check, supports_update
+    if len(refs) != 5:
+        return ""
+    weak, _ = reference_check(refs, policy)
+    warnings = []
+    if weak:
+        warnings.append("Check reference photos " + ", ".join(map(str, weak)))
+    if recent:
+        failed = sum(not supports_update(refs, vector, policy) for vector in recent)
+        if failed:
+            warnings.append(f"Review updates ({failed}/{len(recent)} lack majority support)")
+    return " · ".join(warnings)
