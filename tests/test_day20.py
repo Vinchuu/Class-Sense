@@ -153,3 +153,16 @@ class EvidenceTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "too close"):
                     reg.approve(key, np.ones(512))
             self.assertFalse(reg.gallery()[1])
+
+    def test_transitions_require_one_to_one_adjacent_camera_views(self):
+        from core.continuity import transitions
+        def view(i, student, camera=1):
+            face = Detection((50, 50, 100, 100), student, .71, "strong")
+            return Capture("", [face], None, camera, i, {"resolution": "640 x 480"})
+        lecture = Lecture("test", ("a", "b"), Policy(), "", [
+            view(1, "a"), view(2, "b"), view(2, "a", 2), view(4, "a")])
+        before = lecture.assess()
+        self.assertEqual(set(transitions(lecture)), {(2, 1, 1)})
+        self.assertEqual(lecture.assess(), before)
+        lecture.captures[0].detections *= 2
+        self.assertFalse(transitions(lecture))

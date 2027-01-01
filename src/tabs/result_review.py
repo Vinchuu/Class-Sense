@@ -62,6 +62,8 @@ class ResultReview(ctk.CTkToplevel):
                           if d.decision in ("roster conflict", "camera conflict")}
         self.weak = {d.student for view in lecture.captures for d in view.detections
                      if d.decision == "weak support"}
+        from core.continuity import transitions
+        self.transitions = transitions(lecture)
         self.pairs = lecture.repeated_pairs()
         self.counts = lecture.counts()
         self.total = len(lecture.checkpoints())
@@ -432,6 +434,9 @@ class ResultReview(ctk.CTkToplevel):
                 text += "\nPresentation flag. This face did not count toward confirmation."
             else:
                 text += "\n" + explain_decision(face.decision, face.flagged)
+        change = self.transitions.get((point, view.camera, number))
+        if change:
+            text += "\n" + change
         if view.metrics.get("similar_point"):
             text += f"\nLow scene change since checkpoint {view.metrics['similar_point']}. Check the feed."
         self.note.configure(text=text)
