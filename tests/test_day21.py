@@ -81,3 +81,25 @@ class Day21(TestCase):
             path.write_text(prefix+"evaluation,genuine,a,a,.9\n")
             with self.assertRaises(ValueError):
                 conservative_trial(path, Policy())
+
+    def test_training_versions_use_separate_holdout_and_protect_installed_weights(self):
+        import json
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"scripts"))
+        from train_stability import publish, ROOT
+        rows = []
+        for identity in range(5):
+            scores = np.linspace(1, .2, 16)
+            vectors = np.column_stack([scores, np.sqrt(1-scores**2)])
+            features = np.tile(scores[:, None], (1, 9))
+            rows.append((identity, ["sim"]*16, features, vectors, vectors))
+        with self.assertRaises(ValueError):
+            publish(rows, 0, ROOT/"models/quality")
+        with TemporaryDirectory() as folder:
+            first = publish(rows, 0, folder)
+            second = publish(rows, 0, folder)
+            self.assertNotEqual(first, second)
+            stats = json.loads((first/"experiment.json").read_bytes())["stability"]
+            self.assertEqual(stats["holdout_identities"], 1)
+            self.assertLess(stats["mae"], stats["constant_mae"])
+            self.assertEqual(stats["candidate_sha256"],
+                             json.loads((second/"experiment.json").read_bytes())["stability"]["candidate_sha256"])

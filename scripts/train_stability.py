@@ -1,5 +1,7 @@
 """Train a small stability predictor and run a separate two-view recognition experiment."""
 import argparse
+from hashlib import sha256
+from datetime import datetime
 import json
 from pathlib import Path
 import sys
@@ -35,6 +37,7 @@ def distort(img, rng):
 
 
 def collect(source, app):
+    seen = set()
     folders = sorted(p for p in source.iterdir() if p.is_dir())
     rows = []
     skipped = 0
@@ -47,6 +50,10 @@ def collect(source, app):
             if img is None:
                 skipped += 1
                 continue
+            fingerprint = sha256(str(img.shape).encode() + img.tobytes()).digest()
+            if fingerprint in seen:
+                raise ValueError("Duplicate decoded image in training input. Remove repeated sources.")
+            seen.add(fingerprint)
             boxes, points = app.det_model.detect(img,threshold=.5,max_num=0)
             if len(boxes)!=1 or points is None:
                 skipped += 1
@@ -104,12 +111,15 @@ def trial(rows):
 
 def fit(rows, dest):
     ids = sorted({r[0] for r in rows})
+    if len(ids) < 2:
+        raise ValueError("Separate training and holdout identities required.")
     cutoff = min(len(ids)-1,max(1,int(.8*len(ids))))
     def arrays(keys):
         selected = [r for r in rows if r[0] in keys]
         return np.vstack([r[2] for r in selected]), np.concatenate([r[3]@r[3][0] for r in selected])
     train,y = arrays(ids[:cutoff])
     test,target = arrays(ids[cutoff:])
+    installed_mae = float(np.mean(abs(Stability().predict(test)-target)))
     scaler = StandardScaler().fit(train)
     net = MLPRegressor(hidden_layer_sizes=(16,8),solver="lbfgs",alpha=.15,
                        max_iter=2000,random_state=71,tol=1e-6)
@@ -129,8 +139,28 @@ def fit(rows, dest):
         dest.mkdir(exist_ok=True,parents=True)
         (dest/"candidate.tmp").write_bytes(path.read_bytes())
         (dest/"candidate.tmp").replace(dest/"stability.npz")
-    return dict(train_identities=cutoff,holdout_identities=len(ids)-cutoff,train_views=len(y),
+    return dict(installed_mae=round(installed_mae, 6), beats_installed=mae < installed_mae,
+                candidate_sha256=sha256((dest/"stability.npz").read_bytes()).hexdigest(),
+                train_identities=cutoff,holdout_identities=len(ids)-cutoff,train_views=len(y),
                 holdout_views=len(target),mae=round(mae,4),constant_mae=round(baseline,4))
+
+
+def publish(rows, skipped, parent):
+    """Publish an immutable experiment folder without replacing deployed weights."""
+    from core.experiment_output import model_snapshot
+    parent = Path(parent).resolve()
+    if parent.is_relative_to((ROOT / "models").resolve()):
+        raise ValueError("Choose an experiment folder outside the installed models.")
+    parent.mkdir(exist_ok=True, parents=True)
+    with TemporaryDirectory(dir=parent) as work:
+        stage = Path(work)/"candidate"
+        stats = dict(portraits=len(rows), skipped=skipped, seed=71,
+                     installed=model_snapshot(ROOT/"models"),
+                     recognition=trial(rows), stability=fit(rows,stage))
+        (stage/"experiment.json").write_text(json.dumps(stats,indent=2,allow_nan=False),encoding="utf8")
+        dest = parent / ("stability-" + datetime.now().strftime("%Y%m%d-%H%M%S-%f"))
+        stage.rename(dest)
+        return dest
 
 
 if __name__=="__main__":
@@ -141,6 +171,4 @@ if __name__=="__main__":
     app=LocalAnalysis(ROOT/"models/buffalo_l")
     app.prepare(ctx_id=0)
     rows,skipped=collect(args.source,app)
-    stats=dict(portraits=len(rows),skipped=skipped,recognition=trial(rows),stability=fit(rows,args.output))
-    print(json.dumps(stats))
-    (args.output/"experiment.json").write_text(json.dumps(stats,indent=2))
+    print(publish(rows, skipped, args.output))
