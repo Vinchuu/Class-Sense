@@ -172,7 +172,7 @@ class ReportGenerator:
             if coverage:
                 slot = capture.metrics["scheduled_s"]
                 origin = "Manual" if capture.metrics["manual"] else "Automatic"
-                detail = "Extra capture" if slot is None else f"Scheduled minute {slot//60}"
+                detail = capture.metrics.get("followup", "Extra capture") if slot is None else f"Scheduled minute {slot//60}"
                 detail_line.add_run(f"    /    {origin}    /    {detail}")
             detail_line.add_run("      ")
             internal_link(detail_line, "Back to roster", "Roster")

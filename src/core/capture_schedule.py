@@ -7,6 +7,29 @@ class CaptureSchedule:
     start: float
     duration: int
     interval: int
+    followups: bool = False
+    extra_due: float | None = None
+
+    def plan_followup(self, views, results, counts):
+        """Offer one last opportunity for a first counted match at the final slot."""
+        if not self.followups or not views or views[0].metrics.get("scheduled_s") is None:
+            return
+        self.extra_due = None
+        stamp = checkpoint_time(views)
+        if stamp is None or self.due < self.end:
+            return
+        if any(results.get(f.student) == "Review" and counts.get(f.student) == 1
+               and f.decision in ("probable", "strong", "adaptive") and not f.flagged
+               for view in views for f in view.detections):
+            due = self.start + stamp + 75
+            if due < self.end:
+                self.extra_due = due
+
+    def extra_attempt(self, now, frames):
+        if not frames or self.extra_due is None or not self.extra_due <= now < self.due:
+            return None
+        self.extra_due = None
+        return frames, dict(self.record_attempt(now), followup="Final confirmation")
 
     def __post_init__(self):
         if self.interval <= 0 or self.duration <= 0:
@@ -29,6 +52,8 @@ class CaptureSchedule:
         """Persist relative timing only. A manual capture can satisfy a due slot."""
         if not self.start <= now < self.end:
             raise ValueError("Capture outside the lecture.")
+        if manual:
+            self.extra_due = None
         # Keep the fractional part for minimum-separation attendance rules.
         elapsed = now - self.start
         due = self.submitted(now)

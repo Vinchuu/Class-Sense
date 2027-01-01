@@ -721,7 +721,7 @@ class LiveCaptureTab:
         interval = 60 * int(settings.get("analysis_interval") or 10)
         duration = int(settings.get("duration") or 60)
         self.duration = duration
-        self.timing = CaptureSchedule(self.session_start_time, duration*60, interval)
+        self.timing = CaptureSchedule(self.session_start_time, duration*60, interval, followups=bool(settings.get("followups")))
         self.cancel_reset()
         self._subject_reset_timer = self.app.after(duration * 60000, self.reset_subject_selection)
         self.start_btn.configure(text="End lecture", fg_color=THEME_COLORS["danger"],hover_color="#892D22")
@@ -811,7 +811,7 @@ class LiveCaptureTab:
             if self.status_label.cget("text") == self.waiting_message:
                 self.update_status("Video available again. The capture schedule is unchanged.", "blue")
             self.waiting_message = None
-        stamp,detail = clock_text(self.duration,now-self.session_start_time,self.timing.due-now,self.busy)
+        stamp,detail = clock_text(self.duration,now-self.session_start_time,(self.timing.extra_due or self.timing.due)-now,self.busy)
         if self.hidden:
             self.clock.display(stamp,detail,connected,len(self.cameras))
             if not connected:
@@ -849,6 +849,10 @@ class LiveCaptureTab:
                 self.submit_frames(fresh, self.timing.record_attempt(now))
             elif not fresh and now - self.timing.due > 6:
                 self.wait_for_video("Waiting for a fresh camera frame. Check connections.")
+        elif not self.busy and self.timing.extra_due is not None and now >= self.timing.extra_due:
+            extra = self.timing.extra_attempt(now, self.fresh_views(frames))
+            if extra:
+                self.submit_frames(*extra)
         if not self.busy and self._expressions is not None:
             self._expressions.update_live(frames)
         if self.hidden:
@@ -984,7 +988,9 @@ class LiveCaptureTab:
             checkpoint = captures[0].checkpoint
             if missing:
                 self.lecture.missing[checkpoint] = ", ".join(map(str, missing))
-            results = self.lecture.results()
+            results, counts = self.lecture.assess()
+            if self.camera_active and scheduled:
+                self.timing.plan_followup(captures, results, counts)
             self.app.last_attendance = results
             if not saved:
                 self.unsaved.add(checkpoint)

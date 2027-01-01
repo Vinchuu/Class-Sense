@@ -73,7 +73,7 @@ class SettingsTab:
         if section == "Lecture":
             sources = self.original_sources if self.sources_hidden else self.sources.get("1.0", "end-1c")
             return (self.duration.get(), self.analysis_interval.get(), self.start_hidden.get(),
-                    sources, self.mode.get(), self.zones.get("1.0", "end-1c"))
+                    sources, self.mode.get(), self.zones.get("1.0", "end-1c"), self.followups.get())
         if section == "Recognition":
             return (tuple(entry.get() for entry in self.cutoffs.values()), self.confirmation.get(),
                     self.retry_mirror.get(), self.retry_covered.get(), self.photo_consensus.get(),
@@ -208,6 +208,14 @@ class SettingsTab:
         self.zones = ctk.CTkTextbox(gen_card, height=80)
         self.zones.pack(fill="x", padx=20, pady=(0, 12))
         self.zones.insert("1.0", self.app.settings_manager.get("zones") or "")
+
+        self.followups = ctk.CTkCheckBox(gen_card, text="Allow extra camera checks for late arrivals")
+        if self.app.settings_manager.get("followups"):
+            self.followups.select()
+        self.followups.pack(anchor="w", padx=20, pady=8)
+        ctk.CTkLabel(gen_card, text="If the last scheduled capture gives a student their first match and "
+                     "they still need review, try once more after 75 seconds if time remains.",
+                     wraplength=440, justify="left").pack(anchor="w", padx=20)
 
     def recognition_controls(self,gen_card):
         ctk.CTkLabel(gen_card, text="Match thresholds",
@@ -476,7 +484,7 @@ class SettingsTab:
                 recognition_policy=asdict(policy), email_enabled=self.email_checkbox.get() == 1,
                 start_hidden=bool(self.start_hidden.get()),
                 analysis_interval=analysis, duration=duration, sources=sources, zones=zones,
-                mode=self.mode.get(), strict_timing=self.confirmation.get()=="Separated",
+                mode=self.mode.get(), followups=bool(self.followups.get()), strict_timing=self.confirmation.get()=="Separated",
                 roster_check=bool(self.roster_check.get()), photo_consensus=bool(self.photo_consensus.get()),
                 guarded_timing=self.confirmation.get()=="Guarded",
                 paired_timing=self.confirmation.get()=="Paired",
