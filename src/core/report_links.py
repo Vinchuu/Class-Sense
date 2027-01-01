@@ -2,9 +2,9 @@
 from itertools import combinations
 
 
-def matched_students(view, roster):
+def matched_students(view, roster, guarded=False):
     return {face.student for face in view.detections
-            if face.student in roster and face.decision in ("strong", "probable", "adaptive")}
+            if face.student in roster and not (guarded and face.flagged) and face.decision in ("strong", "probable", "adaptive")}
 
 
 def photo_quality(view):
@@ -31,7 +31,7 @@ def select_photos(lecture):
     roster = set(lecture.roster)
     pool = {}
     for pos, view in enumerate(lecture.captures, 1):
-        matches = matched_students(view, roster)
+        matches = matched_students(view, roster, lecture.guarded_timing)
         candidates = {face.student for face in view.detections if face.student in roster}
         pool[pos] = (matches, candidates, len(view.detections), photo_quality(view))
     available = pool.copy()

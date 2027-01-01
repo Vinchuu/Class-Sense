@@ -126,7 +126,7 @@ class History:
     def checkpoint(self, lecture, captures, missing, *, release_images=False):
         """Commit all views together. Exclude adaptive vectors and expression data."""
         header = dict(subject=lecture.subject, term=lecture.term, roster=lecture.roster, day=lecture.day,
-                      start=lecture.start, policy=asdict(lecture.policy), strict_timing=lecture.strict_timing, paired_timing=lecture.paired_timing,
+                      start=lecture.start, policy=asdict(lecture.policy), strict_timing=lecture.strict_timing, paired_timing=lecture.paired_timing, guarded_timing=lecture.guarded_timing,
                       labels={key: lecture.label(key) for key in lecture.roster})
         captures = tuple(captures)
         rows = []
@@ -283,15 +283,17 @@ class History:
                            [(key, student, status) for student, status in lecture.results(False).items()])
             for pos, view in enumerate(lecture.captures, 1):
                 details = [[f.student, f.decision, f.box, f.flagged] for f in view.detections]
-                metrics = dict(view.metrics, strict_timing=lecture.strict_timing, paired_timing=lecture.paired_timing, missing=lecture.missing.get(view.checkpoint, ""))
+                metrics = dict(view.metrics, strict_timing=lecture.strict_timing, paired_timing=lecture.paired_timing, guarded_timing=lecture.guarded_timing, missing=lecture.missing.get(view.checkpoint, ""))
                 identities = Counter(f.student for f in view.detections if f.student)
                 summary = overlap.pop(view.checkpoint or pos, None)
                 if summary is not None:
                     metrics["camera_overlap"] = summary
                 # Aggregate only. Individual links still expire with protected evidence.
+                if lecture.guarded_timing:
+                    metrics["solo_threshold"] = lecture.solo_threshold
                 candidates = [f for f in view.detections if f.student in roster]
                 metrics["counted_students"] = len({f.student for f in candidates
-                    if f.decision in ("strong", "probable", "adaptive")})
+                    if f.decision in ("strong", "probable", "adaptive") and not (lecture.guarded_timing and f.flagged)})
                 bins = [0]*5
                 for face in candidates:
                     if -1 <= face.score <= 1.00001:

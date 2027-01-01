@@ -249,11 +249,14 @@ class SettingsTab:
         ctk.CTkLabel(gen_card, text="Uses permanent references outside the roster locally. Tied or stronger outside matches go to review. "
                      "Only roster students appear in results.", wraplength=465, justify="left").pack(
                          anchor="w", padx=20, pady=4)
-        self.confirmation = OptionMenu(gen_card, values=["Standard", "Paired", "Separated"], width=180)
+        self.confirmation = OptionMenu(gen_card, values=["Standard", "Guarded", "Paired", "Separated"], width=180)
         self.confirmation.set("Separated" if self.app.settings_manager.get("strict_timing") else
+                              "Guarded" if self.app.settings_manager.get("guarded_timing") else
                               "Paired" if self.app.settings_manager.get("paired_timing") else "Standard")
         self.confirmation.pack(anchor="w", padx=20)
         ctk.CTkLabel(gen_card, text="Standard accepts one strong match or two qualifying checkpoints. "
+                     "Guarded skips flagged faces and requires valid times. It accepts one score at least 0.10 above Strong "
+                     "or two matches a minute apart. If Strong exceeds 0.90, only a pair qualifies. "
                      "Paired requires two qualifying checkpoints at least 60 seconds apart. "
                      "Separated also requires one strong match. Single-photo uploads always use Standard.",
                      wraplength=465, justify="left").pack(anchor="w", padx=20, pady=(6,10))
@@ -475,6 +478,7 @@ class SettingsTab:
                 analysis_interval=analysis, duration=duration, sources=sources, zones=zones,
                 mode=self.mode.get(), strict_timing=self.confirmation.get()=="Separated",
                 roster_check=bool(self.roster_check.get()), photo_consensus=bool(self.photo_consensus.get()),
+                guarded_timing=self.confirmation.get()=="Guarded",
                 paired_timing=self.confirmation.get()=="Paired",
                 retry_covered=bool(self.retry_covered.get()), retry_mirror=bool(self.retry_mirror.get()))
             section = "Email"

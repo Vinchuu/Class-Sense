@@ -38,10 +38,16 @@ class Policy:
         return name, score, "probable" if score >= self.match else "review"
 
 
-def explain_attendance(status, count, *, strict=False, paired=False):
+def explain_attendance(status, count, *, strict=False, paired=False, guarded=False, solo=None):
     """Explain the proposal using the recorded rule and independent checkpoint count."""
     if status == "Not detected":
         return "No candidate recorded. This does not establish absence."
+    if guarded and not strict:
+        if not count:
+            return "No unflagged match counted. Check the evidence."
+        prefix = "Met" if status == "Present" else "Needs"
+        single = f"one score ≥ {solo:.2f} or " if solo is not None and solo <= 1 else ""
+        return f"{count} unflagged. {prefix} {single}two matches 60 s apart with valid times."
     if not count:
         return "No candidate passed the match checks. Review the photos."
     if strict or paired:
@@ -199,6 +205,7 @@ class Lecture:
     strict_timing: bool = False
     retry_covered: bool = False
     paired_timing: bool = False
+    guarded_timing: bool = False
     roster_check: bool = False
     photo_consensus: bool = False
     draft_digest: bytes | None = field(default=None, repr=False, compare=False)
@@ -244,6 +251,10 @@ class Lecture:
         if len(set(self.roster)) != len(self.roster):
             raise ValueError("The lecture roster contains duplicate students.")
 
+    @property
+    def solo_threshold(self):
+        return round(self.policy.strong + .10, 12)
+
     def results(self, adaptive=True):
         return self.assess(adaptive)[0]
 
@@ -252,7 +263,10 @@ class Lecture:
         accepted = {"strong", "probable"}
         if adaptive:
             accepted.add("adaptive")
-        timed = self.strict_timing or self.paired_timing
+        guarded = self.guarded_timing and not self.strict_timing
+        timed = self.strict_timing or self.paired_timing or guarded
+        solo = set()
+        threshold = self.solo_threshold
         seen, strong, counts = set(), set(), Counter()
         times, anchors = {}, {}
         for group in self.checkpoints().values():
@@ -267,9 +281,12 @@ class Lecture:
                     if not key:
                         continue
                     seen.add(key)
-                    if face.decision not in accepted:
+                    if face.decision not in accepted or (guarded and face.flagged):
                         continue
                     matched.add(key)
+                    if (guarded and elapsed_ns is not None and face.decision == "strong"
+                            and threshold <= 1 and threshold <= face.score <= 1.000001):
+                        solo.add(key)
                     if face.decision == "strong":
                         strong.add(key)
                         if elapsed_ns is not None:
@@ -284,6 +301,8 @@ class Lecture:
             gap_ns = 60 * 1_000_000_000
             confirmed = {k for k, anchor in anchors.items()
                          if max(times[k])-min(anchor) >= gap_ns or max(anchor)-min(times[k]) >= gap_ns}
+            if guarded:
+                confirmed.update(solo)
         else:
             confirmed = strong | {k for k, n in counts.items() if n >= 2}
         results = {key: "Present" if key in confirmed else "Review" if key in seen else "Not detected"
@@ -299,7 +318,7 @@ class Lecture:
             for view in group:
                 cameras.setdefault(view.camera, set()).update(
                     f.student for f in view.detections if f.student in roster
-                    and f.decision in ("strong", "probable", "adaptive"))
+                    and not (self.guarded_timing and f.flagged) and f.decision in ("strong", "probable", "adaptive"))
             if len(cameras) < 2:
                 continue
             hits = Counter(key for keys in cameras.values() for key in keys)
@@ -308,6 +327,8 @@ class Lecture:
         return result
 
     def counts(self, adaptive=True):
+        if self.guarded_timing:
+            return self.assess(adaptive)[1]
         accepted = ("strong", "probable", "adaptive") if adaptive else ("strong", "probable")
         counts = Counter()
         for captures in self.checkpoints().values():

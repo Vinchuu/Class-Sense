@@ -372,7 +372,8 @@ class ResultReview(ctk.CTkToplevel):
                              others[0] if others else None)
         self.advance.configure(state="normal" if self.next_row else "disabled")
         reason = explain_attendance(self.results[self.key], self.counts[self.key],
-                                    strict=self.lecture.strict_timing, paired=self.lecture.paired_timing)
+                                    strict=self.lecture.strict_timing, paired=self.lecture.paired_timing,
+                                    guarded=self.lecture.guarded_timing, solo=self.lecture.solo_threshold)
         position = ""
         if selected[0] in self.pending_rows:
             position = f"   ·   Case {self.pending_rows.index(selected[0])+1} of {len(self.pending_rows)}"

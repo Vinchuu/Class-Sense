@@ -108,7 +108,7 @@ def checkpoint_time(views):
 
 
 def timing_warning(lecture, coverage):
-    if lecture.strict_timing or lecture.paired_timing:
+    if lecture.strict_timing or lecture.paired_timing or lecture.guarded_timing:
         invalid = sum(checkpoint_time(group) is None for group in lecture.checkpoints().values())
         if invalid:
             return (f"Missing or conflicting times excluded {invalid} "

@@ -377,6 +377,8 @@ class Insights(ctk.CTkToplevel):
         note(self.box, resource_advice(self.views, LIGHT))
         if any(v.get("strict_timing") for v in self.views):
             note(self.box, "This lecture required a strong match and another match at least 60 seconds apart.")
+        elif any(v.get("guarded_timing") for v in self.views):
+            note(self.box, "Guarded uses unflagged matches with valid times. One score at least 0.10 above Strong or two matches a minute apart qualify.")
         elif any(v.get("paired_timing") for v in self.views):
             note(self.box, "This lecture required two matches at least 60 seconds apart.")
         note(self.box, "SCRFD detection and ArcFace processing   /   Median milliseconds per image")
@@ -829,7 +831,8 @@ class Insights(ctk.CTkToplevel):
                       "No candidate found. Check the photos manually.")
             row = self.rows[self.student_index]
             reason = explain_attendance(row[3], row[5], strict=views[0].get("strict_timing"),
-                                        paired=views[0].get("paired_timing")) if "paired_timing" in views[0] else f"Counted checkpoints {row[5]}"
+                                        paired=views[0].get("paired_timing"), guarded=views[0].get("guarded_timing"),
+                                        solo=views[0].get("solo_threshold")) if "paired_timing" in views[0] else f"Counted checkpoints {row[5]}"
             summary.configure(text=f"{status}   ·   {detail}\n{reason}")
             select_view(first)
             show()

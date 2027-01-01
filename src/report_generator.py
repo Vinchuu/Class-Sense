@@ -65,7 +65,7 @@ class ReportGenerator:
         references = representative_faces(photos)
         all_candidates = {f.student for v in lecture.captures for f in v.detections if f.student}
         roster = set(lecture.roster)
-        matches = [matched_students(view, roster) for view in photos]
+        matches = [matched_students(view, roster, lecture.guarded_timing) for view in photos]
         doc = Document()
         section = doc.sections[0]
         section.page_height, section.page_width = Inches(11.69), Inches(8.27)
@@ -86,6 +86,9 @@ class ReportGenerator:
                              for label in ("Present", "Review", "Not detected"))
         if lecture.strict_timing:
             summary += "   |   Requires a strong match and another match at least 60 seconds apart."
+        elif lecture.guarded_timing:
+            single = f"one score of {lecture.solo_threshold:.2f} or higher, or " if lecture.solo_threshold <= 1 else ""
+            summary += f"   |   Guarded requires {single}two matches 60 seconds apart. Only unflagged matches with valid times qualify."
         elif lecture.paired_timing:
             summary += "   |   Requires two matches at least 60 seconds apart."
         held = sum(view.metrics.get("roster_conflicts", 0) for view in lecture.captures)

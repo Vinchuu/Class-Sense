@@ -32,8 +32,9 @@ def check_split(left, right):
             seen.add(row["source"])
 
 
-def sessions(engine, seed, size=100):
+def session_inputs(engine, seed, size=100, *, visitor_points=6, policy=None):
     """Simulated truth is physical presence at any scheduled slot, including outages."""
+    policy = policy or Policy()
     rng = np.random.default_rng(seed)
     keys = tuple(row["source"] for row in split_manifest(seed, size))
     def noise():
@@ -56,15 +57,23 @@ def sessions(engine, seed, size=100):
         probes = [vary(current[k],rng.uniform(.65,.95)) for k in keys
                   if 0 < arrivals[k] <= point and rng.random() < .85]
         probes.append(vary(current[keys[-1]],.81))  # similar visitor
+        if point > visitor_points:
+            probes.pop()
         ranks = engine.db.candidates(probes, keys)
         for name, gallery in galleries.items():
             engine.recent = gallery
-            faces = [Detection((), *engine.resolve(p, Policy(), r)) for p,r in zip(probes,ranks,strict=True)]
+            faces = [Detection((), *engine.resolve(p, policy, r)) for p,r in zip(probes,ranks,strict=True)]
             counts = Counter(f.student for f in faces if f.student)
             for f in faces:
                 if f.student and counts[f.student] > 1:
                     f.decision = "conflict"
-            captures[name].append(Capture(str(point),faces,None,checkpoint=point))
+            captures[name].append(Capture(str(point),faces,None,checkpoint=point,
+                                          metrics={"elapsed_s": (point-1)*600}))
+    return keys, arrivals, captures
+
+
+def sessions(engine, seed, size=100):
+    keys, arrivals, captures = session_inputs(engine, seed, size)
     for outage in (False,True):
         for slots in (1,6):
             outputs = {}

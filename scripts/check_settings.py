@@ -111,8 +111,11 @@ with tempfile.TemporaryDirectory() as work:
         assert not settings.save_settings(notify=False)
         assert warning.called and "camera.invalid" not in str(warning.call_args)
         assert app.settings_manager.revision == revision
+        settings.get_section("Recognition")
+        settings.confirmation.set("Guarded")
         warning.return_value = True
         assert settings.save_settings(notify=False)
+        assert app.settings_manager.get("guarded_timing") and not app.settings_manager.get("paired_timing")
         assert "camera.invalid" not in settings_manager.SETTINGS_FILE.read_text()
     assert not errors, errors
     app.close_window()
