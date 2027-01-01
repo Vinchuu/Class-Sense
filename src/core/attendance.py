@@ -153,6 +153,7 @@ class Detection:
     spoof: float | None = None
     original_score: float | None = None
     stability: float | None = None
+    rival: str | None = field(default=None, repr=False)
 
     @property
     def flagged(self):
@@ -308,6 +309,17 @@ class Lecture:
         results = {key: "Present" if key in confirmed else "Review" if key in seen else "Not detected"
                    for key in self.roster}
         return results, counts
+
+    def repeated_pairs(self):
+        """Count unordered ambiguous pairs once per checkpoint, in memory only."""
+        roster = set(self.roster)
+        pairs = Counter()
+        for views in self.checkpoints().values():
+            pairs.update({tuple(sorted((d.student, d.rival)))
+                          for view in views for d in view.detections
+                          if d.decision == "ambiguous" and not d.flagged
+                          and d.student in roster and d.rival in roster and d.student != d.rival})
+        return {pair: n for pair, n in pairs.items() if n >= 2}
 
     def camera_overlap(self):
         """Store one anonymous summary per multi-camera checkpoint."""

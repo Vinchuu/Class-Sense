@@ -62,6 +62,7 @@ class ResultReview(ctk.CTkToplevel):
                           if d.decision == "roster conflict"}
         self.weak = {d.student for view in lecture.captures for d in view.detections
                      if d.decision == "weak support"}
+        self.pairs = lecture.repeated_pairs()
         self.counts = lecture.counts()
         self.total = len(lecture.checkpoints())
         self.review_updates = review_updates
@@ -424,7 +425,10 @@ class ResultReview(ctk.CTkToplevel):
         if number is not None:
             face = view.detections[number-1]
             text += f"   ·   Face {number}   ·   {face.decision}"
-            if self.lecture.guarded_timing and face.flagged:
+            pair = tuple(sorted((face.student, face.rival))) if face.student and face.rival else ()
+            if pair in self.pairs and face.decision == "ambiguous" and not face.flagged:
+                text += f"\nClose match with {self.lecture.label(face.rival)} at {self.pairs[pair]} checkpoints. Verify both."
+            elif self.lecture.guarded_timing and face.flagged:
                 text += "\nPresentation flag. This face did not count toward confirmation."
             else:
                 text += "\n" + explain_decision(face.decision, face.flagged)

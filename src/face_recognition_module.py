@@ -313,6 +313,8 @@ class FaceRecognitionModule:
         rankings = self.db.candidates(vectors, lecture.roster)
         for (_, detection, eligible), vector, ranked in zip(valid, vectors, rankings, strict=True):
             detection.student, detection.score, detection.decision = self.resolve(vector, lecture.policy, ranked)
+            if detection.decision == "ambiguous" and len(ranked) > 1:
+                detection.rival = ranked[1][0]
             if detection.decision == "strong" and eligible:
                 detection.sample = unit(vector)
 
