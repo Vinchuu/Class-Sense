@@ -87,6 +87,16 @@ def check(app, folder):
     with patch("tabs.experiment_panel.BASE_DIR", root):
         panel = ExperimentPanel(app)
         app.update()
+        panel.day20.invoke()
+        app.update()
+        dash = panel.dashboard
+        assert len(dash.visitors.get_children()) == 6
+        assert dash.results.item(dash.results.get_children()[1], "values")[1] == "40"
+        dash.refresh("Camera outage")
+        assert dash.results.item(dash.results.get_children()[1], "values")[1] == "20"
+        dash.close()
+        app.update()
+        assert panel.grab_current() == panel
         assert panel.folder == trial and len(panel.summary.get_children()) == 1
         assert "1,200" in panel.status.cget("text")
         panel.show_rows("Returning visitors")

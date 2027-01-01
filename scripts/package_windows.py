@@ -101,6 +101,7 @@ def build():
         for name in ["src","assets/ClassSense.ico","assets/expressions","Class register.xlsx","REGISTER_TESTS.md","TEACHER_TRIAL.md","MONTH_PLAN.md","README.md","PROJECT_GUIDE.md","PROJECT_EXPLANATION.md","scripts/smoke_gui.py",
                      "scripts/check_register_tools.py","scripts/check_register_gui.py","scripts/check_navigation.py","scripts/check_keyboard.py","scripts/check_reports.py","scripts/check_retention.py","scripts/check_settings.py","scripts/check_controls.py","scripts/check_workflow.py","scripts/check_board.py","scripts/check_display.py","scripts/check_result_review.py","scripts/check_saved_review.py","scripts/check_draft_review.py","scripts/check_recovery.py","scripts/check_long_lecture.py",
                      "scripts/day_one.py","scripts/practice_camera.py","Practice-Day-2.cmd","Recover register.cmd","scripts/recover_register.py","scripts/check_class_backup.py","scripts/benchmark.py","Benchmark Light.cmd","scripts/evaluate.py","scripts/experiments.py","Run Experiments.cmd","scripts/paired_trials.py","Run Paired Trials.cmd","DEPLOYMENT.md","Launch ClassSense.cmd","ClassSense Light.cmd",
+                     "research/visitor-margin.json","scripts/visitor_margin.py",
                      "research/day20-v1.json","research/day20-v1/manifest.json","research/day20-v1/report.html",
                      "research/day20-v1/scores.csv","research/day20-v1/cases.csv","research/day20-v1/failures.csv",
                      "models/quality/stability.npz","models/quality/experiment.json",
