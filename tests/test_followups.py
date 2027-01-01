@@ -35,3 +35,21 @@ class Followups(unittest.TestCase):
         plan,_ = self.last()
         plan.record_attempt(3080,manual=True)
         self.assertIsNone(plan.extra_due)
+
+    def test_only_returning_cameras_and_no_clock_shift(self):
+        plan, lecture = self.last(stamp=600)
+        plan.plan_followup(lecture.captures,*lecture.assess(),missing=[2])
+        self.assertIsNone(plan.extra_attempt(675,{1:1}))
+        frames, timing = plan.extra_attempt(700,{1:1,2:2})
+        self.assertEqual(frames,{2:2})
+        self.assertEqual(timing["followup"],"Camera recovery")
+        self.assertEqual(plan.due,1200)
+        self.assertIsNone(plan.extra_attempt(710,{2:2}))
+        self.assertEqual(plan.record_attempt(1200)["scheduled_s"],1200)
+
+    def test_recovery_does_not_crowd_next_slot(self):
+        plan, lecture = self.last(stamp=600)
+        plan.plan_followup(lecture.captures,*lecture.assess(),missing=[2])
+        self.assertIsNone(plan.extra_attempt(1141,{2:2}))
+        self.assertIsNone(plan.extra_due)
+        self.assertEqual(plan.due,1200)

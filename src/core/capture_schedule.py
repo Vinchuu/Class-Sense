@@ -10,26 +10,46 @@ class CaptureSchedule:
     followups: bool = False
     extra_due: float | None = None
 
-    def plan_followup(self, views, results, counts):
+    recovery_cameras: tuple = ()
+    confirm_late: bool = False
+
+    def plan_followup(self, views, results, counts, missing=()):
         """Offer one last opportunity for a first counted match at the final slot."""
         if not self.followups or not views or views[0].metrics.get("scheduled_s") is None:
             return
-        self.extra_due = None
+        self.clear_extra()
         stamp = checkpoint_time(views)
-        if stamp is None or self.due < self.end:
+        if stamp is None:
             return
-        if any(results.get(f.student) == "Review" and counts.get(f.student) == 1
-               and f.decision in ("probable", "strong", "adaptive") and not f.flagged
-               for view in views for f in view.detections):
-            due = self.start + stamp + 75
-            if due < self.end:
-                self.extra_due = due
+        due = self.start + stamp + 75
+        if due >= self.end or (self.due < self.end and due + 60 > self.due):
+            return
+        self.recovery_cameras = tuple(missing)
+        self.confirm_late = self.due == self.end and any(
+            results.get(f.student) == "Review" and counts.get(f.student) == 1
+            and f.decision in ("probable", "strong", "adaptive") and not f.flagged
+            for view in views for f in view.detections)
+        if self.recovery_cameras or self.confirm_late:
+            self.extra_due = due
+
+    def clear_extra(self):
+        self.extra_due = None
+        self.recovery_cameras = ()
+        self.confirm_late = False
 
     def extra_attempt(self, now, frames):
-        if not frames or self.extra_due is None or not self.extra_due <= now < self.due:
+        if self.extra_due is None or now < self.extra_due:
             return None
-        self.extra_due = None
-        return frames, dict(self.record_attempt(now), followup="Final confirmation")
+        if now >= self.due or (self.due < self.end and now+60 > self.due):
+            self.clear_extra()
+            return None
+        if not self.confirm_late:
+            frames = {i: frames[i] for i in self.recovery_cameras if i in frames}
+        if not frames:
+            return None
+        reason = "Final confirmation" if self.confirm_late else "Camera recovery"
+        self.clear_extra()
+        return frames, dict(self.record_attempt(now), followup=reason)
 
     def __post_init__(self):
         if self.interval <= 0 or self.duration <= 0:
@@ -52,8 +72,8 @@ class CaptureSchedule:
         """Persist relative timing only. A manual capture can satisfy a due slot."""
         if not self.start <= now < self.end:
             raise ValueError("Capture outside the lecture.")
-        if manual:
-            self.extra_due = None
+        if manual or now >= self.due:
+            self.clear_extra()
         # Keep the fractional part for minimum-separation attendance rules.
         elapsed = now - self.start
         due = self.submitted(now)

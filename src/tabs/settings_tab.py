@@ -209,12 +209,12 @@ class SettingsTab:
         self.zones.pack(fill="x", padx=20, pady=(0, 12))
         self.zones.insert("1.0", self.app.settings_manager.get("zones") or "")
 
-        self.followups = ctk.CTkCheckBox(gen_card, text="Allow extra camera checks for late arrivals")
+        self.followups = ctk.CTkCheckBox(gen_card, text="Allow late arrival and camera recovery checks")
         if self.app.settings_manager.get("followups"):
             self.followups.select()
         self.followups.pack(anchor="w", padx=20, pady=8)
         ctk.CTkLabel(gen_card, text="If the last scheduled capture gives a student their first match and "
-                     "they still need review, try once more after 75 seconds if time remains.",
+                     "they still need review, try once more after 75 seconds if time remains. After partial outages, retry recovered feeds once between scheduled checks.",
                      wraplength=440, justify="left").pack(anchor="w", padx=20)
 
     def recognition_controls(self,gen_card):

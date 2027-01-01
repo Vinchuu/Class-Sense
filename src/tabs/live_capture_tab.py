@@ -937,7 +937,8 @@ class LiveCaptureTab:
                 except Exception:
                     logger.exception("Capture failed for camera %d", number)
             successful = {capture.camera for capture in captures}
-            missing = sorted(set(range(1, camera_count+1)) - successful)
+            expected = set(frames) if timing and timing.get("followup") == "Camera recovery" else set(range(1, camera_count+1))
+            missing = sorted(expected - successful)
             saved = True
             if repeated and captures:
                 captures[0].metrics["repeated_cameras"] = repeated
@@ -990,7 +991,7 @@ class LiveCaptureTab:
                 self.lecture.missing[checkpoint] = ", ".join(map(str, missing))
             results, counts = self.lecture.assess()
             if self.camera_active and scheduled:
-                self.timing.plan_followup(captures, results, counts)
+                self.timing.plan_followup(captures, results, counts, missing)
             self.app.last_attendance = results
             if not saved:
                 self.unsaved.add(checkpoint)
