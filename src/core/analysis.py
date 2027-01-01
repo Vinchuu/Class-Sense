@@ -200,7 +200,7 @@ def camera_profiles(views):
 
 
 def gallery_advice(refs, recent, policy):
-    from core.quality import reference_check, supports_update
+    from core.quality import reference_check, supports_update, stable_updates
     if len(refs) != 5:
         return ""
     weak, _ = reference_check(refs, policy)
@@ -208,6 +208,9 @@ def gallery_advice(refs, recent, policy):
     if weak:
         warnings.append("Check reference photos " + ", ".join(map(str, weak)))
     if recent:
+        held = len(recent) - len(stable_updates(refs, recent, policy))
+        if held:
+            warnings.append(f"Drift: {held} updates excluded from matching")
         failed = sum(not supports_update(refs, vector, policy) for vector in recent)
         if failed:
             warnings.append(f"Review updates ({failed}/{len(recent)} lack majority support)")

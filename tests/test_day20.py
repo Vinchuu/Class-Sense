@@ -166,3 +166,23 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(lecture.assess(), before)
         lecture.captures[0].detections *= 2
         self.assertFalse(transitions(lecture))
+
+    def test_drift_requires_a_sustained_drop_and_preserves_originals(self):
+        import numpy as np
+        from core.quality import stable_updates
+        from core.analysis import gallery_advice
+        from face_recognition_module import FaceRecognitionModule
+        engine = object.__new__(FaceRecognitionModule)
+        anchor = np.eye(1, 512, dtype=np.float32)[0]
+        def probe(s):
+            return s*anchor + np.sqrt(1-s*s)*np.roll(anchor, 1)
+        refs = [anchor]*5
+        samples = [anchor]*3 + [probe(.68)]*3
+        engine.originals, engine.recent = {"a": refs}, {"a": samples}
+        self.assertEqual(len(stable_updates(refs, samples[:-1], Policy())), 5)
+        self.assertEqual(len(stable_updates(refs, samples, Policy())), 3)
+        self.assertIn("3 updates", gallery_advice(refs, samples, Policy()))
+        self.assertEqual(engine.resolve(probe(.45), Policy(), [("a", .45)])[2], "review")
+        self.assertEqual(engine.resolve(anchor, Policy(), [("a", .98)])[2], "strong")
+        self.assertEqual(len(engine.recent["a"]), 6)
+        self.assertEqual(len(stable_updates(refs, samples+[anchor], Policy())), 4)

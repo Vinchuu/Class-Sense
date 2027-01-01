@@ -224,7 +224,11 @@ class FaceRecognitionModule:
         # Only assist a separated candidate already supported by original photos.
         if decision == "review" and name in self.recent:
             probe = unit(probe_embedding)
-            similarity = max(float(v @ probe) for v in self.recent[name])
+            from core.quality import stable_updates
+            recent = self.recent[name]
+            if len(recent) >= 6:
+                recent = stable_updates(self.originals.get(name, ()), recent, policy)
+            similarity = max((float(v @ probe) for v in recent), default=-1.)
             if similarity >= policy.strong:
                 return name, score, "adaptive"
         return name, score, decision

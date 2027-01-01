@@ -148,6 +148,28 @@ def enrollment_summary(vectors, ratings, policy):
     return f"Average quality {sum(scores)/5:.0f}/100   ·   {advice}"
 
 
+def stable_updates(references, recent, policy):
+    """Exclude runs of three or more weak updates without editing stored vectors."""
+    n = len(recent)
+    if n < 6 or len(references) != 5:
+        return recent
+    scores = np.asarray(recent) @ np.asarray(references).T
+    support = np.sort(scores, axis=1)[:, -3:].mean(axis=1)
+    # Compare with the original enrollment, never with another adaptation.
+    boundary = min(policy.strong + .05, float(np.median(support[:3])) - .10)
+    kept = list(recent[:3])
+    start = 3
+    for i in range(3, n+1):
+        if i < n and support[i] < boundary:
+            continue
+        if i - start < 3:
+            kept.extend(recent[start:i])
+        if i < n:
+            kept.append(recent[i])
+        start = i+1
+    return kept
+
+
 def supports_update(references, vector, policy):
     """Reject a new sample unless a majority of permanent views support it."""
     if len(references) < 3:

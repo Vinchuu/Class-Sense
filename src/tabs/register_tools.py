@@ -261,7 +261,7 @@ class RegisterTools(ctk.CTkToplevel):
 
     def audit_photos(self):
         from core.attendance import Policy
-        from core.quality import reference_check, supports_update
+        from core.quality import reference_check, supports_update, stable_updates
         settings = self.app.settings_manager.get("recognition_policy") or {}
 
         def scan():
@@ -276,9 +276,11 @@ class RegisterTools(ctk.CTkToplevel):
                 weak, cutoff = reference_check(refs, policy)
                 recent = sum(not supports_update(refs, v, policy)
                              for v in updates.get(key, ()))
-                if weak or recent:
+                samples = updates.get(key, ())
+                held = len(samples) - len(stable_updates(refs, samples, policy))
+                if weak or recent or held:
                     rows.append((labels.get(key, key), ", ".join(map(str, weak)) or "—",
-                                 f"{cutoff:.3f}", recent))
+                                 f"{cutoff:.3f}", recent, held))
             return rows, len(originals) - skipped, skipped
 
         def done(result):
@@ -288,9 +290,9 @@ class RegisterTools(ctk.CTkToplevel):
             quiet(self.body, "Back to quality", lambda: self.show("Quality"), height=36).pack(anchor="w", pady=(0, 10))
             self.note(f"{checked} profiles checked   ·   {len(rows)} to review   ·   {skipped} with too few photos")
             self.note("Photo numbers flag unusual permanent views. The cutoff applies with photo support enabled. "
-                      "Recent counts updates without majority support. No records changed.")
+                      "Recent counts updates without majority support. Drift counts updates excluded from matching.")
             if rows:
-                table = self.table(("Student", "Photo numbers", "Cutoff", "Recent"), rows)
+                table = self.table(("Student", "Photo numbers", "Cutoff", "Recent", "Drift"), rows)
                 table.column("Student", width=230)
         self.run(scan, done)
 
