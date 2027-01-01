@@ -23,7 +23,7 @@ from zipfile import BadZipFile
 from core.database import FaceDatabase
 from core.presentation import PresentationCheck
 from core.analysis import inspect_view
-from core.regions import assess, mark_grid
+from core.regions import assess, mark_grid, region_index, LABELS
 from core.registry import unit
 from core.terms import Terms
 from core.cameras import detect, MIN_FACE_SIZE_RECO, MIN_DET_SCORE_RECO
@@ -283,6 +283,8 @@ class FaceRecognitionModule:
                         and np.isfinite(face.kps).all())
             usable, blur = assess(image, box, reliable, regions, minimum=MIN_FACE_SIZE_RECO,
                                   focus_limit=BLUR_THRESHOLD_ENROLL)
+            if MIN_FACE_SIZE_RECO <= size < 24:
+                regions[LABELS[region_index(box, width, height)]]["distant"] += 1
             if usable:
                 valid.append((face, detection, size >= 80 and face.det_score >= .8 and blur >= 60))
         return detections, valid, regions

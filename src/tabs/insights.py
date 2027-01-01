@@ -460,7 +460,14 @@ class Insights(ctk.CTkToplevel):
                                  coverage(views), warning_history(views))
             regions, repeated, measured, totals, history = cache[camera]
             weak = {cell: (poor, total) for cell, poor, total in regions}
-            guidance.configure(text=camera_recommendation(camera, repeated) or camera_advice(regions))
+            from core.regions import placement_tip
+            placement = placement_tip(by_camera[camera])
+            advice = camera_recommendation(camera, repeated)
+            if placement and (not advice or "Too small at" in advice):
+                advice = placement
+            elif placement:
+                advice += "\n" + placement
+            guidance.configure(text=advice or camera_advice(regions))
 
             def explain(label):
                 nonlocal selected, events, summary

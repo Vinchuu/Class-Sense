@@ -170,3 +170,7 @@ This baseline exercises ranking, semester conflicts and attendance decisions. It
 Run **Run Camera Study.cmd** to reproduce the [condition counts](research/condition-study.json) and attendance comparison. On the bundled image, Fast and Balanced each matched 26 of 42 probes. The two smallest widths had no matches. At 40, 64 and 88 pixels both modes matched all six variants. This is a sensitivity check on one source, not a minimum face width recommendation.
 
 The continuity and region warnings are for private review. Neither affects the decision thresholds. The adaptive drift filter needs longitudinal validation, and the optional coverage retry still needs physical camera testing.
+
+### Day 20 dense classroom detector
+
+In the [two-thread Light run](research/dense-light.json), fixed zones found no usable targets at 16 pixels. Automatic Balanced recovered 12 of 100 in a single extra scan. Median processing rose from 1,283 to 1,652 ms. Both methods covered 100 of 100 targets at 24 and 40 pixels. These are repeated copies of the same portrait on a 1080p canvas. The benchmark excludes embedding and identity matching.

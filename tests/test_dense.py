@@ -71,3 +71,40 @@ class DenseTests(unittest.TestCase):
         model.get.side_effect = [base, [], [], [], [], RuntimeError("model unavailable")]
         with self.assertLogs("core.cameras", level="WARNING"):
             self.assertEqual(len(detect(model, frame, True, [])), 3)
+
+    def test_placement_requires_repeated_occupied_regions(self):
+        from core.regions import placement_tip
+        view = {"point": 1, "region_quality": {"A1": {"seen": 6, "small": 1, "distant": 2}}}
+        self.assertFalse(placement_tip([view]*5))
+        frames = [dict(view, point=i) for i in range(1, 4)]
+        self.assertIn("left seats", placement_tip(frames))
+        view["region_quality"]["C4"] = {"seen": 2, "distant": 2}
+        self.assertIn("two cameras", placement_tip(frames))
+        self.assertFalse(placement_tip([{}, {"point": 1}]))
+
+    def test_supplemental_detection_cannot_confirm_alone(self):
+        from threading import RLock
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        import face_recognition_module as module
+        from core.attendance import Lecture, Policy
+        engine = object.__new__(module.FaceRecognitionModule)
+        engine.lock = engine.gallery_lock = RLock()
+        engine.app = SimpleNamespace(models={"recognition": None})
+        engine.recent, engine.stability = {}, None
+        engine.db = Mock()
+        engine.db.candidates.return_value = [[("a", .91)]]
+        image = np.random.default_rng(77).integers(0, 255, (112, 112, 3), dtype=np.uint8)
+        trial = Lecture("test", ("a",), Policy(), "", balanced=True)
+        def detail(detector, *args):
+            region = face(10, 10, 18)
+            detector.detail_ids = {id(region)}
+            return [region]
+        with patch.object(module, "detect", side_effect=detail), \
+             patch.object(module, "norm_crop", return_value=image), \
+             patch.object(module, "embed_crops", return_value=[np.ones(512)]):
+            capture, _ = engine.observe(image, trial, "", checkpoint=1)
+        trial.captures.append(capture)
+        self.assertEqual(trial.results()["a"], "Review")
+        self.assertEqual(capture.metrics["region_quality"]["A1"]["distant"], 1)
+        self.assertEqual(capture.detections[0].decision, "probable")

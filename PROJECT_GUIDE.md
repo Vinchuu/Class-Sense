@@ -257,3 +257,11 @@ Private review can point to the previous face number when a different name appea
 The profile quality check lists excluded adaptive samples under **Drift**. With at least six dated updates, the app compares their top-three permanent photo similarity with the median of the first three updates. It excludes runs of three or more samples scoring below both that median minus 0.10 and the Strong threshold plus 0.05. All stored vectors remain intact. This is a conservative heuristic that needs testing with longitudinal data.
 
 **Settings → Lecture → Retry poor camera coverage** is off by default. It checks for fewer than half usable faces out of at least six detections, or a drop below half the previous usable count when that count was eight or more. Affected cameras can retry after 75 seconds, with at most two extra coverage attempts per lecture. Camera recovery and late arrival checks take priority.
+
+### Dense classroom detection
+
+Balanced scans the whole image and its usual overlapping tiles first. With automatic zones, it can revisit up to two areas where at least three small detections cluster. Light mode limits this to one. If all ordinary passes find nothing on an HD frame, the detector can instead try textured regions. Manual zones and Fast mode skip these additional passes.
+
+A new face from a finer scan can contribute at most a probable observation. It cannot confirm attendance alone or supply an adaptive sample. The analysis screen shows extra scan time and raw box counts before filtering. Placement advice uses occupied cells with repeated small faces at three or more checkpoints. The 24-pixel warning is a framing heuristic. It does not change the minimum recognition size.
+
+Run `python scripts/profile_dense.py` to compare Fast, fixed overlapping zones and automatic Balanced detection on 100 repeated face patches. Set `$env:CLASSSENSE_LIGHT='1'` in PowerShell first to reproduce the Light configuration. The script uses the local model and a disposable gallery. It reports median detection and quality-check time after warmup. Each target counts once when its center is inside a usable box containing no other target centers. Repeated patches cannot measure identity accuracy or classroom attendance.

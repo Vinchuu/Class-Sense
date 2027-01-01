@@ -135,6 +135,37 @@ def recurring(views):
     return repeated
 
 
+def placement_tip(views):
+    """Use only occupied regions and repeated measurements on the selected camera."""
+    points = {}
+    for view in views:
+        point = view.get("point")
+        if not point:
+            continue
+        for label, counts in (view.get("region_quality") or {}).items():
+            if label in LABELS and counts.get("seen", 0):
+                points.setdefault(label, {}).setdefault(point, Counter()).update(counts)
+    hot = []
+    for label, samples in points.items():
+        affected = sum(2*(row["small"] + row["distant"]) >= row["seen"]
+                       for row in samples.values())
+        if affected >= 3 and affected*2 > len(samples):
+            hot.append(LABELS.index(label))
+    if not hot:
+        return ""
+    names = ", ".join(LABELS[i] for i in sorted(hot))
+    sides = {i % 4 < 2 for i in hot}
+    rows = {i // 4 for i in hot}
+    if len(sides) == 1:
+        area = "left" if True in sides else "right"
+    elif len(rows) == 1:
+        area = ("upper", "middle", "lower")[next(iter(rows))]
+    else:
+        return f"Small faces across {names}. Try higher resolution or split coverage between two cameras."
+    return (f"Small faces at {names}. Try a closer view of the {area} seats in the image. "
+            "Recheck the opposite edge before saving.")
+
+
 def camera_recommendation(camera, repeated):
     """Choose a common adjustment across recurring regions on just this feed."""
     groups = {cause: [name for name in LABELS if cause in repeated.get(name, {})]
