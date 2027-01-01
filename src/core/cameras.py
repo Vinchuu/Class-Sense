@@ -195,12 +195,8 @@ def dense_tiles(shape, faces, light):
     return rectangles
 
 
-def detect(model, frame, balanced, zones):
-    """Use overlapping tiles for classroom frames and merge duplicate boxes by overlap."""
-    faces = list(model.get(frame))
-    if not balanced:
-        return faces
-    for left,top,right,bottom in zone_rectangles(frame.shape,zones):
+def tile_faces(model, frame, rectangles):
+    for left,top,right,bottom in rectangles:
         for face in model.get(frame[top:bottom, left:right].copy()):
             # InsightFace 0.2.1 returns immutable named tuples.
             box = face.bbox + np.array([left, top, left, top])
@@ -210,10 +206,38 @@ def detect(model, frame, balanced, zones):
                 face.bbox = box
                 if getattr(face, "kps", None) is not None:
                     face.kps = face.kps + [left, top]
-            faces.append(face)
+            yield face
+
+
+def merge(faces, shape, original=0):
     if not faces:
         return []
     boxes = np.array([f.bbox for f in faces], dtype=np.float32)
     boxes[:, 2:] -= boxes[:, :2]
-    kept = cv2.dnn.NMSBoxes(boxes.tolist(), [priority(f, frame.shape) for f in faces], 0.0, .4)
+    kept = cv2.dnn.NMSBoxes(boxes.tolist(), [priority(f, shape) + (2 if i < original else 0) for i, f in enumerate(faces)], 0.0, .4)
     return list(distinct_landmarks(faces[i] for i in np.asarray(kept).flatten()))
+
+
+def detect(model, frame, balanced, zones):
+    """Keep ordinary matches ahead of supplemental proposals from smaller crops."""
+    from core.performance import LIGHT
+    faces = list(model.get(frame))
+    if not balanced:
+        return faces
+    tiles = list(zone_rectangles(frame.shape, zones))
+    faces.extend(tile_faces(model, frame, tiles))
+    base = merge(faces, frame.shape)
+    detail = [] if zones else dense_tiles(frame.shape, base, LIGHT)
+    if not detail:
+        return base
+    try:
+        more = list(tile_faces(model, frame, detail))
+    except (cv2.error, RuntimeError, ValueError):
+        import logging
+        logging.getLogger(__name__).warning("Detail pass failed", exc_info=True)
+        return base
+    result = merge(base + more, frame.shape, len(base))
+    if hasattr(model, "detail_ids"):
+        model.detail_tiles = len(detail)
+        model.detail_ids = {id(f) for f in result} & {id(f) for f in more}
+    return result

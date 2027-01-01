@@ -63,6 +63,8 @@ class Regions:
     """Run SCRFD only, leaving duplicate suppression to the camera pipeline."""
     def __init__(self, app):
         self.app = app
+        self.detail_tiles = 0
+        self.detail_ids = set()
 
     def get(self, frame):
         boxes, points = self.app.det_model.detect(frame, threshold=self.app.det_thresh, max_num=0)

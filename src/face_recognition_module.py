@@ -310,7 +310,8 @@ class FaceRecognitionModule:
             raise ValueError("Image could not be read.")
         started = perf_counter()
         with self.lock:
-            faces = detect(Regions(self.app), image, lecture.balanced, lecture.zones.get(camera, []))
+            detector = Regions(self.app)
+            faces = detect(detector, image, lecture.balanced, lecture.zones.get(camera, []))
             detected = perf_counter()
             detections, valid, regions = self._quality_regions(image, faces)
             aligned = [norm_crop(image, landmark=face.kps) for face, _, _ in valid]
@@ -318,8 +319,10 @@ class FaceRecognitionModule:
             vectors = embed_crops(model, aligned)
         embedded = perf_counter()
         rankings = self.db.candidates(vectors, lecture.roster)
-        for (_, detection, eligible), vector, ranked in zip(valid, vectors, rankings, strict=True):
+        for (region, detection, eligible), vector, ranked in zip(valid, vectors, rankings, strict=True):
             detection.student, detection.score, detection.decision = self.resolve(vector, lecture.policy, ranked)
+            if id(region) in detector.detail_ids and detection.decision == "strong":
+                detection.decision = "probable"
             if detection.decision == "ambiguous" and len(ranked) > 1:
                 detection.rival = ranked[1][0]
             if detection.decision == "strong" and eligible:
@@ -450,6 +453,7 @@ class FaceRecognitionModule:
                        detect_ms=round(1000*(detected-started), 2),
                        embed_ms=round(1000*(embedded-detected), 2),
                        total_ms=round(1000*(perf_counter()-started), 2),
+                       detail_tiles=detector.detail_tiles, detail_faces=len(detector.detail_ids),
                        embedded=len(vectors))
         if stability and metrics["stability"] < .60:
             metrics["warnings"].append("Low estimated face stability")

@@ -34,3 +34,15 @@ class DenseTests(unittest.TestCase):
         self.assertEqual(dense_tiles(shape, group, True), normal[:1])
         self.assertFalse(dense_tiles(shape, group[:2], False))
         self.assertFalse(dense_tiles(shape, [face(10, 10, 60)]*4, False))
+
+    def test_supplemental_pass_recovers_only_new_boxes(self):
+        frame = np.zeros((480, 640, 3), np.uint8)
+        base = [face(10+i*30, 20) for i in range(3)]
+        model = Mock(detail_ids=set())
+        model.get.side_effect = [base, [], [], [], [], [face(10, 20, score=.98), face(120, 20)]]
+        found = detect(model, frame, True, [])
+        self.assertEqual(len(found), 4)
+        self.assertIs(found[0], base[0])
+        self.assertEqual(model.detail_ids, {id(found[-1])})
+        model.get.side_effect = [base, []]
+        self.assertEqual(len(detect(model, frame, True, [(0,0,50,50)])), 3)
