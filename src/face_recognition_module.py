@@ -385,7 +385,8 @@ class FaceRecognitionModule:
         conflicts = set()
         if lecture.roster_check and valid:
             conflicts = self.db.roster_conflicts(vectors, [d for _, d, _ in valid],
-                                                 lecture.roster, self.originals, lecture.policy)
+                                                 lecture.roster, self.originals, lecture.policy,
+                                                 guard_margin=lecture.guarded_timing)
             for i in conflicts:
                 record = valid[i][1]
                 record.decision = "roster conflict"

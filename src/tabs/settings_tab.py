@@ -246,7 +246,7 @@ class SettingsTab:
         if self.app.settings_manager.get("roster_check"):
             self.roster_check.select()
         self.roster_check.pack(anchor="w", padx=20, pady=4)
-        ctk.CTkLabel(gen_card, text="Uses permanent references outside the roster locally. Tied or stronger outside matches go to review. "
+        ctk.CTkLabel(gen_card, text="Uses permanent references outside the roster locally. Tied or stronger outside matches go to review. Guarded also holds qualifying outside matches within the margin. "
                      "Only roster students appear in results.", wraplength=465, justify="left").pack(
                          anchor="w", padx=20, pady=4)
         self.confirmation = OptionMenu(gen_card, values=["Standard", "Guarded", "Paired", "Separated"], width=180)

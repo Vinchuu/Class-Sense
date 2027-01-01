@@ -1,0 +1,146 @@
+[
+  {
+    "reference_weight": 0.92,
+    "gallery": "Roster only",
+    "rule": "Guarded tie",
+    "false_marks": 85,
+    "true_marks": 2360,
+    "present_review": 40,
+    "present_undetected": 0
+  },
+  {
+    "reference_weight": 0.92,
+    "gallery": "Unregistered",
+    "rule": "Guarded tie",
+    "false_marks": 85,
+    "true_marks": 2360,
+    "present_review": 40,
+    "present_undetected": 0
+  },
+  {
+    "reference_weight": 0.92,
+    "gallery": "Half enrolled",
+    "rule": "Guarded tie",
+    "false_marks": 41,
+    "true_marks": 2360,
+    "present_review": 40,
+    "present_undetected": 0
+  },
+  {
+    "reference_weight": 0.92,
+    "gallery": "All enrolled",
+    "rule": "Guarded tie",
+    "false_marks": 0,
+    "true_marks": 2360,
+    "present_review": 40,
+    "present_undetected": 0
+  },
+  {
+    "reference_weight": 0.92,
+    "gallery": "Roster only",
+    "rule": "Guarded margin",
+    "false_marks": 85,
+    "true_marks": 2360,
+    "present_review": 40,
+    "present_undetected": 0
+  },
+  {
+    "reference_weight": 0.92,
+    "gallery": "Unregistered",
+    "rule": "Guarded margin",
+    "false_marks": 85,
+    "true_marks": 2354,
+    "present_review": 46,
+    "present_undetected": 0
+  },
+  {
+    "reference_weight": 0.92,
+    "gallery": "Half enrolled",
+    "rule": "Guarded margin",
+    "false_marks": 41,
+    "true_marks": 2354,
+    "present_review": 46,
+    "present_undetected": 0
+  },
+  {
+    "reference_weight": 0.92,
+    "gallery": "All enrolled",
+    "rule": "Guarded margin",
+    "false_marks": 0,
+    "true_marks": 2354,
+    "present_review": 46,
+    "present_undetected": 0
+  },
+  {
+    "reference_weight": 0.8,
+    "gallery": "Roster only",
+    "rule": "Guarded tie",
+    "false_marks": 85,
+    "true_marks": 2360,
+    "present_review": 40,
+    "present_undetected": 0
+  },
+  {
+    "reference_weight": 0.8,
+    "gallery": "Unregistered",
+    "rule": "Guarded tie",
+    "false_marks": 85,
+    "true_marks": 2360,
+    "present_review": 40,
+    "present_undetected": 0
+  },
+  {
+    "reference_weight": 0.8,
+    "gallery": "Half enrolled",
+    "rule": "Guarded tie",
+    "false_marks": 59,
+    "true_marks": 2360,
+    "present_review": 40,
+    "present_undetected": 0
+  },
+  {
+    "reference_weight": 0.8,
+    "gallery": "All enrolled",
+    "rule": "Guarded tie",
+    "false_marks": 30,
+    "true_marks": 2360,
+    "present_review": 40,
+    "present_undetected": 0
+  },
+  {
+    "reference_weight": 0.8,
+    "gallery": "Roster only",
+    "rule": "Guarded margin",
+    "false_marks": 85,
+    "true_marks": 2360,
+    "present_review": 40,
+    "present_undetected": 0
+  },
+  {
+    "reference_weight": 0.8,
+    "gallery": "Unregistered",
+    "rule": "Guarded margin",
+    "false_marks": 85,
+    "true_marks": 2360,
+    "present_review": 40,
+    "present_undetected": 0
+  },
+  {
+    "reference_weight": 0.8,
+    "gallery": "Half enrolled",
+    "rule": "Guarded margin",
+    "false_marks": 46,
+    "true_marks": 2360,
+    "present_review": 40,
+    "present_undetected": 0
+  },
+  {
+    "reference_weight": 0.8,
+    "gallery": "All enrolled",
+    "rule": "Guarded margin",
+    "false_marks": 5,
+    "true_marks": 2360,
+    "present_review": 40,
+    "present_undetected": 0
+  }
+]

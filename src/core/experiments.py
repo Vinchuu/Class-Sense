@@ -155,7 +155,7 @@ def stress_images(engine, photo):
         yield from compare(f"{target} px {label}", frame, (target, label, projected))
 
 
-def distinct_visitors(engine, seed, *, mixed=None):
+def distinct_visitors(engine, seed, *, mixed=None, guard_margin=None, outside_quality=.92):
     """Separate synthetic identities, with matched probes across registration conditions."""
     db = copy(engine.db)
     rng = np.random.default_rng(seed)
@@ -176,7 +176,8 @@ def distinct_visitors(engine, seed, *, mixed=None):
         bases[visitors[i]] = mix(bases[roster[-1-i]], rng.uniform(.70,.94))
         bases[f"D{i}"] = mix(bases[roster[i]], rng.uniform(.70,.94))
     current = {key: mix(base, rng.uniform(.68,.99)) for key, base in bases.items()}
-    db.data = {key: [mix(base, .92) for _ in range(5)] for key, base in bases.items()}
+    db.data = {key: [mix(base, .92 if key in roster else outside_quality) for _ in range(5)]
+               for key, base in bases.items()}
     enrolled = [key for key in bases if key not in visitors]
     cases = {"Roster only": (), "Unregistered": enrolled,
              "Half enrolled": enrolled + list(visitors[:2]), "All enrolled": list(bases)}
@@ -187,7 +188,8 @@ def distinct_visitors(engine, seed, *, mixed=None):
                 for target in (roster[i], roster[-1-i]):
                     db.data[target][4] = bases[visitor]
         cases = {"Roster only": (), "Support": ()}
-    trials = {label: Lecture("Distinct", roster, Policy(), "09:00", paired_timing=True)
+    trials = {label: Lecture("Distinct", roster, Policy(), "09:00", paired_timing=guard_margin is None,
+                          guarded_timing=guard_margin is not None)
               for label in cases}
     for point in range(1, 7):
         probes = [mix(current[k], rng.uniform(.65,.96)) for k in present if rng.random() < .82]
@@ -199,7 +201,8 @@ def distinct_visitors(engine, seed, *, mixed=None):
             if f.student and seen[f.student] > 1:
                 f.decision = "conflict"
         for label, lecture in trials.items():
-            held = db.roster_conflicts(probes, faces, roster, cases[label], lecture.policy) if cases[label] else set()
+            held = db.roster_conflicts(probes, faces, roster, cases[label], lecture.policy,
+                                       guard_margin=bool(guard_margin)) if cases[label] else set()
             checked = [replace(f, decision="roster conflict") if i in held else f for i, f in enumerate(faces)]
             if label == "Support":
                 checked = [replace(f) for f in faces]
@@ -211,4 +214,6 @@ def distinct_visitors(engine, seed, *, mixed=None):
                          for k, status in lecture.results().items())
         gallery = label if mixed is None else ("Mixed" if mixed else "Consistent")
         rule = "Paired" if mixed is None else ("On" if label == "Support" else "Off")
+        if guard_margin is not None:
+            rule = "Guarded margin" if guard_margin else "Guarded tie"
         yield dict(seed=seed, gallery=gallery, checkpoints=6, rule=rule, **metrics(counts))

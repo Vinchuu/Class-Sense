@@ -161,7 +161,7 @@ class FaceDatabase:
         return [list(zip([names[i] for i in indices], row[indices].tolist()))
                 for row, indices in zip(scores, order.tolist())]
 
-    def roster_conflicts(self, probes, detections, roster, enrolled, policy):
+    def roster_conflicts(self, probes, detections, roster, enrolled, policy, *, guard_margin=False):
         """Return only conflicting probe positions. Never propose outside identities."""
         selected = set(roster)
         eligible = [i for i, d in enumerate(detections)
@@ -182,7 +182,8 @@ class FaceDatabase:
             for offset in range(0, len(outside), 256):
                 _, matrix = self._normalized_scores(vectors, outside[offset:offset+256], 3)
                 peaks = matrix.max(axis=1)
-                held |= (peaks >= policy.match) & (peaks >= scores)
+                close = (scores - peaks < policy.margin) if guard_margin else (peaks >= scores)
+                held |= (peaks >= policy.match) & close
                 if held.all():
                     break
             conflicts.update(batch[j] for j in np.flatnonzero(held))

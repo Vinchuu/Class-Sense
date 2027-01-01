@@ -74,6 +74,8 @@ class OptimizationTests(unittest.TestCase):
         def held():
             return db.roster_conflicts([a]*len(faces), faces, ("A","B"), db.data, Policy())
         self.assertEqual(held(), {0,1,3})
+        self.assertEqual(db.roster_conflicts([a]*len(faces), faces, ("A","B"), db.data,
+                                             Policy(), guard_margin=True), {0,1,2,3})
         db.data["outside"] = [.49*a]
         self.assertEqual(held(), set())
         self.assertTrue(all(face.student=="A" for face in faces))
