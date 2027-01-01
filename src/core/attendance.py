@@ -83,7 +83,41 @@ def calibration_curve(path):
     return threshold_trial(path)[0]
 
 
-def threshold_trial(path):
+def reliability(calibration, evaluation):
+    """Fit monotone bin rates on calibration pairs only, then score independent pairs."""
+    def bucket(score):
+        return min(9, max(0, int(score * 10)))
+
+    bins = [[0, 0] for _ in range(10)]
+    for label, values in calibration.items():
+        for value in values:
+            row = bins[bucket(value)]
+            row[0] += int(label == "genuine")
+            row[1] += 1
+    # Pool adjacent bins whose observed genuine rates are out of order.
+    blocks = []
+    for i, (hits, total) in enumerate(bins):
+        if not total:
+            continue
+        while blocks and blocks[-1][1] * total > hits * blocks[-1][2]:
+            _, h, n = blocks.pop()
+            hits, total = hits + h, total + n
+        blocks.append((i, hits, total))
+    rates = {i: hits / total for i, hits, total in blocks}
+    lookup = [next((p for end, p in rates.items() if i <= end), rates[blocks[-1][0]])
+              for i in range(10)]
+    prior = sum(h for _, h, _ in blocks) / sum(n for _, _, n in blocks)
+    error = baseline = count = 0
+    for label, values in evaluation.items():
+        for value in values:
+            truth = int(label == "genuine")
+            error += (lookup[bucket(value)] - truth)**2
+            baseline += (prior - truth)**2
+            count += 1
+    return lookup, error / count, baseline / count, count
+
+
+def threshold_trial(path, *, with_reliability=False):
     """Select on calibration identities and evaluate the fixed estimate on separate people."""
     groups = {split: {"genuine": [], "impostor": []} for split in ("calibration", "evaluation")}
     sources = {}
@@ -111,9 +145,12 @@ def threshold_trial(path):
             groups[split][label].append(score)
     curve = _curve(groups["calibration"])
     if not split_file:
-        return curve, None
+        return (curve, None, None) if with_reliability else (curve, None)
     estimate = best_cutoff(curve)
-    return curve, next(row for row in _curve(groups["evaluation"]) if row[0] == estimate)
+    held = next(row for row in _curve(groups["evaluation"]) if row[0] == estimate)
+    if with_reliability:
+        return curve, held, reliability(groups["calibration"], groups["evaluation"])
+    return curve, held
 
 
 def _curve(groups):

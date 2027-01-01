@@ -54,3 +54,14 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(len(suggestions()), 1)
         trial.captures[1].detections[0].spoof = .9
         self.assertFalse(suggestions())
+
+    def test_confidence_is_monotone_and_fitted_without_evaluation_pairs(self):
+        from core.attendance import reliability
+        fit = dict(genuine=[.4, .8], impostor=[.1, .5])
+        rates, score, baseline, n = reliability(fit, dict(genuine=[.8], impostor=[.1]))
+        self.assertEqual(rates, sorted(rates))
+        self.assertEqual(rates[4:6], [.5, .5])
+        self.assertEqual((score, baseline, n), (0, .25, 2))
+        other, error, _, _ = reliability(fit, dict(genuine=[.1], impostor=[.8]))
+        self.assertEqual(other, rates)
+        self.assertEqual(error, 1)

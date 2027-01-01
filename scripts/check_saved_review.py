@@ -129,7 +129,9 @@ def check(app, folder):
     for name, value in asdict(Policy()).items():
         entries[name] = ctk.CTkEntry(app)
         entries[name].insert(0, str(value))
-    dialog = Calibration(app, entries, [(n/100,1,4,1,6) for n in range(1,100)], .6, (.6,1,8,2,10))
+    dialog = Calibration(app, entries, [(n/100,1,4,1,6) for n in range(1,100)], .6, (.6,1,8,2,10), ([.5]*10,.14,.25,18))
+    assert any(isinstance(w, ctk.CTkLabel) and "Calibrated 0.140" in w.cget("text")
+               for w in widgets(dialog))
     app.update()
     next(w for w in widgets(dialog) if isinstance(w, ctk.CTkButton)
          and w.cget("text") == "Fewest false matches").invoke()

@@ -19,10 +19,10 @@ def meter(parent, title, color):
 
 
 class Calibration(ctk.CTkToplevel):
-    def __init__(self, parent, entries, curve, suggested, evaluation=None):
+    def __init__(self, parent, entries, curve, suggested, evaluation=None, reliability=None):
         super().__init__(parent)
         self.title("ClassSense   /   Threshold trials")
-        self.geometry("620x430")
+        self.geometry("620x500" if reliability else "620x430")
         self.transient(parent)
         self.grab_set()
         self.bind("<Escape>", lambda event: self.destroy())
@@ -38,6 +38,11 @@ class Calibration(ctk.CTkToplevel):
             t, fp, negatives, fn, positives = evaluation
             ctk.CTkLabel(body, text=f"Held out at {t:.2f}   ·   False matches {fp}/{negatives}   ·   "
                          f"Misses {fn}/{positives}", text_color=ACCENT).pack(anchor="w")
+        if reliability:
+            _, fitted, constant, n = reliability
+            ctk.CTkLabel(body, text=f"Held-out Brier error on {n:,} pairs (lower is better)\n"
+                         f"Calibrated {fitted:.3f}   ·   Constant {constant:.3f}   ·   Trial pairs only",
+                         justify="left", text_color=MUTED).pack(anchor="w")
         self.slider = ctk.CTkSlider(body, from_=1, to=99, number_of_steps=98)
         self.slider.pack(fill="x", pady=16)
         false = meter(body, "False matches", RUST)

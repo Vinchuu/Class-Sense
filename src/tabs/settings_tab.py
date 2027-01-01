@@ -444,12 +444,12 @@ class SettingsTab:
         if not path:
             return
         try:
-            curve, evaluation = threshold_trial(path)
+            curve, evaluation, reliability = threshold_trial(path, with_reliability=True)
         except (OSError, ValueError, csv.Error) as exc:
             messagebox.showerror("Calibration", str(exc))
             return
         from tabs.research import Calibration
-        Calibration(self.app, self.cutoffs, curve, best_cutoff(curve), evaluation)
+        Calibration(self.app, self.cutoffs, curve, best_cutoff(curve), evaluation, reliability)
 
     def save_settings(self, *, notify=True):
         section = self.section
