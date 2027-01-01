@@ -891,6 +891,10 @@ class Insights(ctk.CTkToplevel):
         if covered:
             confirmed = sum(v.get("supported_covered",0) for v in self.views)
             note(self.box, f"Masked retry   /   {covered} retries   /   {confirmed} supported candidates")
+        detail_runs = sum(v.get("retries_detail", 0) for v in self.views)
+        if detail_runs:
+            supported = sum(v.get("supported_detail", 0) for v in self.views)
+            note(self.box, f"Dim or small faces   /   {detail_runs} retries   /   {supported} supported candidates")
         retry_count = sum(v.get("retries_mirror",0) for v in self.views)
         if any(v.get("mirror_enabled") for v in self.views):
             supported = sum(v.get("supported_mirror",0) for v in self.views)

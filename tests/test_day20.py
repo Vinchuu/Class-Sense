@@ -80,3 +80,43 @@ class EvidenceTests(unittest.TestCase):
             if expected == "Review":
                 self.assertIsNone(views[1].detections[0].sample)
                 self.assertEqual(views[1].detections[0].decision, "camera conflict")
+
+    def test_detail_retry_requires_agreement_and_prior_direct_evidence(self):
+        import numpy as np
+        from types import SimpleNamespace
+        from threading import RLock
+        from unittest.mock import patch, Mock
+        import face_recognition_module as module
+        engine = object.__new__(module.FaceRecognitionModule)
+        engine.lock = engine.gallery_lock = RLock()
+        engine.app = SimpleNamespace(models={"recognition": None})
+        engine.recent, engine.stability = {}, None
+        engine.screen = Mock()
+        engine.screen.check.return_value = "Checked"
+        engine.db = Mock()
+        image = np.random.default_rng(40).integers(0, 110, (112, 112, 3), dtype=np.uint8)
+        original = image.copy()
+        vector = np.ones(512)
+        raw = [[("a", .48)]]
+        for prior, other, expected in [("adaptive", "a", "review"), ("probable", "b", "review"),
+                                       ("probable", "a", "probable")]:
+            trial = Lecture("test", ("a", "b"), Policy(), "", live=True, guarded_timing=True,
+                            retry_mirror=True, balanced=True)
+            trial.captures.append(Capture("", [Detection((), "a", .56, prior)], None, 1, 1,
+                                          {"elapsed_s": 0}))
+            engine.db.candidates.side_effect = [raw, raw, raw, [[("a", .8)], [(other, .72)]]]
+            face = SimpleNamespace(bbox=np.array([8, 8, 60, 60]), kps=np.ones((5, 2)), det_score=.94)
+            with patch.object(module, "detect", return_value=[face]), \
+                 patch.object(module, "norm_crop", return_value=image), \
+                 patch.object(module, "embed_crops", side_effect=lambda _, crops: [vector for _ in crops]):
+                capture, _ = engine.observe(image, trial, "", checkpoint=2)
+            d = capture.detections[0]
+            self.assertEqual(d.decision, expected)
+            self.assertIsNone(d.sample)
+            self.assertEqual(capture.metrics["retries_detail"], int(prior == "probable"))
+            if expected == "probable":
+                self.assertEqual(d.original_score, .48)
+                capture.metrics["elapsed_s"] = 60
+                trial.captures.append(capture)
+                self.assertEqual(trial.results()["a"], "Present")
+            np.testing.assert_array_equal(image, original)

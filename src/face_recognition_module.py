@@ -386,6 +386,25 @@ class FaceRecognitionModule:
                             supported += 1
             except Exception:
                 logger.exception("Masked retry unavailable. Retaining existing decisions.")
+        from core.quality import recovery_candidates
+        detail_runs = recovered = 0
+        try:
+            pending = recovery_candidates(lecture, valid, aligned, BLUR_THRESHOLD_ENROLL)
+            pending = [(i, pair) for i, pair in pending if occurrences[valid[i][1].student] == 1]
+            if pending:
+                detail_runs = len(pending)
+                with self.lock:
+                    derived = embed_crops(model, (view for _, pair in pending for view in pair))
+                ranks = self.db.candidates(derived, lecture.roster)
+                for (i, _), left, right in zip(pending, ranks[::2], ranks[1::2], strict=True):
+                    if second_view(lecture.policy, rankings[i], left, right) is not None:
+                        face = valid[i][1]
+                        face.original_score = face.score
+                        face.score = min(left[0][1], right[0][1])
+                        face.decision = "probable"
+                        recovered += 1
+        except Exception:
+            logger.exception("Detail retry unavailable. Keeping primary results.")
         held = 0
         if lecture.photo_consensus and valid:
             held = check_support(lecture, [d for _, d, _ in valid], vectors, self.originals)
@@ -418,6 +437,7 @@ class FaceRecognitionModule:
         stability = [d.stability for d in detections if d.stability is not None]
         metrics = dict(inspect_view(image, detections, region_quality=regions), screening=screening,
                        stability=round(float(np.median(stability)), 3) if stability else None,
+                       retries_detail=detail_runs, supported_detail=recovered,
                        retries_mirror=len(retries), supported_mirror=mirror_support,
                        weak_support=held, photo_consensus=lecture.photo_consensus,
                        roster_check=lecture.roster_check, roster_conflicts=len(conflicts),

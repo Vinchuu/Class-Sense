@@ -71,6 +71,50 @@ def upper_face_detail(aligned, focus_limit):
                for side in np.array_split(gray, 2, axis=1))
 
 
+def recovery_views(crop, side, focus_limit):
+    """Two derived views of one eligible crop. Leave the evidence image untouched."""
+    if side < 28:
+        return None
+    gray = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)
+    light = cv2.mean(gray)[0]
+    if light < 25 or light > 200 or (side >= 64 and light >= 75):
+        return None
+    if not upper_face_detail(crop, focus_limit):
+        return None
+    if light < 75:
+        lut = np.rint(255 * (np.arange(256) / 255) ** .65).astype(np.uint8)
+        enhanced = cv2.LUT(crop, lut)
+    else:
+        enhanced = cv2.addWeighted(crop, 1.4, cv2.GaussianBlur(crop, (0, 0), 1), -.4, 0)
+    return enhanced, cv2.flip(enhanced, 1)
+
+
+def recovery_candidates(lecture, valid, aligned, focus_limit):
+    """Only retry a near miss after a direct vote at an earlier checkpoint."""
+    if not (lecture.live and lecture.guarded_timing and lecture.balanced and lecture.retry_mirror):
+        return []
+    floor = max(lecture.policy.review, lecture.policy.match - min(.05, lecture.policy.margin))
+    indices = [i for i, (_, face, _) in enumerate(valid)
+               if face.decision == "review" and face.score >= floor]
+    if not indices:
+        return []
+    direct = {f.student for view in lecture.captures for f in view.detections
+              if f.decision in ("strong", "probable") and not f.flagged and f.original_score is None}
+    pending = lecture.results()
+    result = []
+    for i in sorted(indices, key=lambda i: -valid[i][1].score):
+        face = valid[i][1]
+        if face.student not in direct or pending.get(face.student) != "Review":
+            continue
+        x, y, right, bottom = face.box
+        pair = recovery_views(aligned[i], min(right-x, bottom-y), focus_limit)
+        if pair is not None:
+            result.append((i, pair))
+            if len(result) == 8:
+                break
+    return result
+
+
 def upper_face_views(aligned):
     """Suppress lower-face texture after alignment without modifying the source image."""
     masked = aligned.copy()

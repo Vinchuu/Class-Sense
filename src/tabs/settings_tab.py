@@ -236,7 +236,7 @@ class SettingsTab:
         ctk.CTkLabel(gen_card, text="Columns: label,score   |   Labels: genuine or impostor",
                      text_color=THEME_COLORS["text_dim"]).pack(anchor="w", padx=20, pady=(0, 12))
 
-        self.retry_mirror = ctk.CTkCheckBox(gen_card, text="Retry borderline faces with mirrored ArcFace views (experimental)")
+        self.retry_mirror = ctk.CTkCheckBox(gen_card, text="Retry mirrored faces and recover detail in Guarded + Balanced (experimental)")
         if self.app.settings_manager.get("retry_mirror"):
             self.retry_mirror.select()
         self.retry_mirror.pack(anchor="w", padx=20, pady=6)
