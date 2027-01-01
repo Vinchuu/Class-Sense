@@ -158,3 +158,9 @@ The [repository before the documentation rewrite](https://github.com/Vinchuu/Cla
 The [visitor simulation](research/visitor-margin.json) uses 30 new seeds (51101–51130). With all visitors enrolled and reference weight 0.80, the Guarded margin reduced false marks from 30 to 5 while keeping 2,360 correct marks. At 0.92, both checks had zero false marks but six more present cases went to review. Unregistered visitors still produced 85 false marks. Keep the check optional.
 
 The [stability comparison](research/stability-candidates.json) uses 40 variants of one portrait. Each fold holds out one distortion family for the fitted baselines. The installed network had the lowest average absolute error (0.1073), though four neighbors worked better on noise (0.0799 versus 0.1399). The network was already trained and this comparison has no independent identities. Keep its weights unchanged.
+
+### Day 20 camera regression
+
+The [two-camera comparison](research/attendance-regression.json) uses simulated vectors from seeds 62001–62020, six checkpoints per lecture, ten late arrivals and six repeated enrolled visitors. One camera produced 1,421 correct marks and 5 false marks. Two cameras produced 1,556 correct and 11 false. Checking for contradictory enrollments kept 1,556 correct and reduced false marks to 6. Of the remaining present students, 43 went to review and one was undetected.
+
+This baseline exercises ranking, semester conflicts and attendance decisions. It does not exercise the image detector, enhancement model or live camera hardware. It is separate from the frozen Day 20 evaluation.

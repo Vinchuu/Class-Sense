@@ -91,6 +91,7 @@ def check(app, folder):
         app.update()
         dash = panel.dashboard
         assert len(dash.visitors.get_children()) == 6
+        assert dash.cameras.item(dash.cameras.get_children()[2], "values")[1:3] == ("6", "1556")
         assert dash.results.item(dash.results.get_children()[1], "values")[1] == "40"
         dash.refresh("Camera outage")
         assert dash.results.item(dash.results.get_children()[1], "values")[1] == "20"

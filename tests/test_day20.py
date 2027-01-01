@@ -120,3 +120,36 @@ class EvidenceTests(unittest.TestCase):
                 trial.captures.append(capture)
                 self.assertEqual(trial.results()["a"], "Present")
             np.testing.assert_array_equal(image, original)
+
+    def test_paired_regression_and_alarm_direction(self):
+        import json
+        from copy import deepcopy
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+        from attendance_regression import run, regressions, BASELINE
+        expected = json.loads(BASELINE.read_bytes())
+        actual = run()
+        self.assertEqual(set(actual), {"single_camera", "two_cameras", "reconciled"})
+        self.assertEqual(set(actual), set(expected))
+        self.assertEqual(list(regressions(actual, expected)), [])
+        for row in actual.values():
+            self.assertEqual(row["true_marks"] + row["present_review"] + row["present_undetected"], 1600)
+            self.assertEqual(row["false_marks"] + row["absent_review"] + row["absent_undetected"], 400)
+        worse = deepcopy(actual)
+        for field, step in (("false_marks", 1), ("true_marks", -1), ("present_undetected", 1)):
+            worse["reconciled"][field] += step
+        self.assertEqual(len(list(regressions(worse, actual))), 3)
+
+    def test_identical_enrollments_cannot_share_adaptations(self):
+        import cv2
+        import numpy as np
+        from tempfile import TemporaryDirectory
+        from core.registry import Registry, Student
+        with TemporaryDirectory() as folder:
+            reg = Registry(Path(folder) / "test.sqlite")
+            image = cv2.imencode(".jpg", np.zeros((100, 100, 3), np.uint8))[1].tobytes()
+            for key in ("A", "B"):
+                reg.enroll(Student(key, "Test", "D", key), [(image, np.ones(512))] * 5)
+            for key in ("A", "B"):
+                with self.assertRaisesRegex(ValueError, "too close"):
+                    reg.approve(key, np.ones(512))
+            self.assertFalse(reg.gallery()[1])

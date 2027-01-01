@@ -255,10 +255,9 @@ class OptimizationTests(unittest.TestCase):
 
     def test_filtered_gallery(self):
         registry = Registry(self.root / "test.sqlite")
-        samples = [(self.photo, np.ones(512))] * 5
-        for key in ("A", "B"):
-            registry.enroll(Student(key, "Test", "D", key), samples)
-            registry.approve(key, np.ones(512))
+        for key, vector in zip(("A", "B"), np.eye(2, 512), strict=True):
+            registry.enroll(Student(key, "Test", "D", key), [(self.photo, vector)] * 5)
+            registry.approve(key, vector)
         originals, recent = registry.gallery("A")
         self.assertEqual(list(originals), ["A"])
         self.assertEqual(list(recent), ["A"])

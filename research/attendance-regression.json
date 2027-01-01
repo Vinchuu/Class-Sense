@@ -1,0 +1,35 @@
+{
+  "single_camera": {
+    "precision": 0.996494,
+    "recall": 0.888125,
+    "f1": 0.939194,
+    "true_marks": 1421,
+    "false_marks": 5,
+    "present_review": 168,
+    "present_undetected": 11,
+    "absent_review": 115,
+    "absent_undetected": 280
+  },
+  "two_cameras": {
+    "precision": 0.99298,
+    "recall": 0.9725,
+    "f1": 0.982633,
+    "true_marks": 1556,
+    "false_marks": 11,
+    "present_review": 43,
+    "present_undetected": 1,
+    "absent_review": 109,
+    "absent_undetected": 280
+  },
+  "reconciled": {
+    "precision": 0.996159,
+    "recall": 0.9725,
+    "f1": 0.984187,
+    "true_marks": 1556,
+    "false_marks": 6,
+    "present_review": 43,
+    "present_undetected": 1,
+    "absent_review": 114,
+    "absent_undetected": 280
+  }
+}

@@ -227,3 +227,19 @@ In **Decision trials**, open **Day 20 results** to switch between normal coverag
 * **Allow late arrival and camera recovery checks** is off by default. It permits an extra capture 75 seconds after a scheduled checkpoint if a missing camera returns with fresh frames and there is room before the next checkpoint. A first counted match still in review at the final checkpoint can also trigger a last check if time remains. Manual capture cancels a pending check. Regular checkpoints keep their original times.
 
 Run `python scripts/visitor_margin.py` for the repeated-visitor simulation or `python scripts/stability_candidates.py` for the image comparison. Both use temporary galleries. The latter prints JSON on its last line. Neither command updates the bundled results or trains the installed model.
+
+### Reviewing conflicting evidence
+
+In the private lecture review, open an ambiguous face to see if the same pair competed at two or more checkpoints. This hint uses only the current session. It neither stores a second identity in history nor changes the attendance decision.
+
+With Guarded and the semester check enabled, a lone matching camera now defers to review when another camera finds a competing enrollment for that student at the same checkpoint. Two clean cameras still count as one observation. The saved decision is made before the recovery checkpoint is written.
+
+With Guarded, Balanced and mirror retries enabled, an earlier direct match can qualify a borderline dim or small face for a detail retry. Both enhanced views must agree on the original candidate. At most eight faces per image get this retry. The original image, timing requirement and enrollment photos stay unchanged.
+
+Adaptive suggestions need two direct strong samples at least 60 seconds apart. Approval checks the current permanent gallery again. If another profile has become too close, compare the five enrollment photos before attempting an update.
+
+### Reading the experiments
+
+The split calibration CSV now reports Brier error on held-out pairs. Lower is better. Compare against the constant genuine rate from the calibration split. Rates depend on the mix of pairs in the CSV. They never become attendance percentages.
+
+Run `python scripts/attendance_regression.py` to compare the current rules with [the saved baseline](research/attendance-regression.json). Any increase in false marks or undetected present students, or decrease in correct marks, fails the check. It also runs during unit test discovery. Investigate a failure before updating the baseline.

@@ -65,6 +65,21 @@ class TrialDashboard(ctk.CTkToplevel):
         note(body, "The semester check needs an enrolled visitor to find a conflict. "
              "These simulations do not measure classroom accuracy.")
 
+        note(body, "Camera disagreement  ·  1,600 present and 400 absent. "
+             "Same simulated students and views, with ten late arrivals per lecture.")
+        self.cameras = table(body, [("Camera rule", 185), ("False marks", 115), ("Correct", 100),
+                                    ("Present in review", 145), ("Unseen", 90)], 3)
+        try:
+            data = json.loads((RESEARCH / "attendance-regression.json").read_bytes())
+            for key, label in (("single_camera", "One camera"), ("two_cameras", "Two cameras"),
+                               ("reconciled", "Two with conflict check")):
+                row = data[key]
+                self.cameras.insert("", "end", values=(label, row["false_marks"], row["true_marks"],
+                                                      row["present_review"], row["present_undetected"]))
+        except (ValueError, OSError, KeyError, TypeError):
+            self.cameras.delete(*self.cameras.get_children())
+            note(body, "Camera comparison unavailable.")
+
     def refresh(self, mode):
         self.results.delete(*self.results.get_children())
         try:
