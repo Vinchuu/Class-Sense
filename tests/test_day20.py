@@ -186,3 +186,17 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(engine.resolve(anchor, Policy(), [("a", .98)])[2], "strong")
         self.assertEqual(len(engine.recent["a"]), 6)
         self.assertEqual(len(stable_updates(refs, samples+[anchor], Policy())), 4)
+
+    def test_region_changes_are_private_hints_only(self):
+        from core.continuity import region_changes
+        def view(i, box, kind, camera=1):
+            return Capture("", [Detection(box, "a", .73 if kind == "strong" else .56, kind)],
+                           None, camera, i, {"resolution": "640 x 480"})
+        left, right = (10, 10, 40, 40), (500, 10, 530, 40)
+        lecture = Lecture("test", ("a",), Policy(), "",
+                          [view(i, left, "strong") for i in range(1, 4)])
+        lecture.captures.extend([view(4, right, "probable"), view(4, right, "probable", 2),
+                                 view(5, right, "strong"), view(6, right, "probable")])
+        before = lecture.assess()
+        self.assertEqual(set(region_changes(lecture)), {(4, 1, 1)})
+        self.assertEqual(lecture.assess(), before)

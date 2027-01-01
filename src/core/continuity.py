@@ -48,3 +48,37 @@ def transitions(lecture):
                     notes[point, view.camera, n] = (
                         f"Different match here at checkpoint {point-1}, face {prior}. Check for movement.")
     return notes
+
+def region_changes(lecture):
+    """Compare weak hits with the last three direct views from the same camera."""
+    from collections import deque
+    from core.regions import LABELS, region_index
+
+    history = defaultdict(lambda: deque(maxlen=3))
+    notes = {}
+    for point, group in sorted(lecture.checkpoints().items()):
+        for view in group:
+            resolution = view.metrics.get("resolution")
+            try:
+                width, height = map(int, str(resolution).split(" x "))
+            except ValueError:
+                continue
+            if min(width, height) <= 0:
+                continue
+            for number, face in candidates(view):
+                key = view.camera, resolution, face.student
+                prior = history[key]
+                cell = region_index(face.box, width, height)
+                if face.decision == "strong" and face.original_score is None:
+                    if not prior or prior[-1][0] != point:
+                        prior.append((point, cell))
+                    continue
+                if len(prior) < 3 or point-prior[0][0] > 5:
+                    continue
+                home = prior[0][1]
+                if not all(i < point and zone == home for i, zone in prior):
+                    continue
+                if max(abs(cell//4-home//4), abs(cell%4-home%4)) >= 2:
+                    notes[point, view.camera, number] = (
+                        f"Region {LABELS[cell]} after three strong matches in {LABELS[home]}. Check the photo.")
+    return notes

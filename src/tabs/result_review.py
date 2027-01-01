@@ -62,8 +62,9 @@ class ResultReview(ctk.CTkToplevel):
                           if d.decision in ("roster conflict", "camera conflict")}
         self.weak = {d.student for view in lecture.captures for d in view.detections
                      if d.decision == "weak support"}
-        from core.continuity import transitions
-        self.transitions = transitions(lecture)
+        from core.continuity import transitions, region_changes
+        self.transitions = region_changes(lecture)
+        self.transitions.update(transitions(lecture))
         self.pairs = lecture.repeated_pairs()
         self.counts = lecture.counts()
         self.total = len(lecture.checkpoints())
