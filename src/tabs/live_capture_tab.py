@@ -721,7 +721,9 @@ class LiveCaptureTab:
         interval = 60 * int(settings.get("analysis_interval") or 10)
         duration = int(settings.get("duration") or 60)
         self.duration = duration
-        self.timing = CaptureSchedule(self.session_start_time, duration*60, interval, followups=bool(settings.get("followups")))
+        self.timing = CaptureSchedule(self.session_start_time, duration*60, interval,
+                                      followups=bool(settings.get("followups")),
+                                      coverage_checks=bool(settings.get("coverage_checks")))
         self.cancel_reset()
         self._subject_reset_timer = self.app.after(duration * 60000, self.reset_subject_selection)
         self.start_btn.configure(text="End lecture", fg_color=THEME_COLORS["danger"],hover_color="#892D22")
@@ -937,7 +939,7 @@ class LiveCaptureTab:
                 except Exception:
                     logger.exception("Capture failed for camera %d", number)
             successful = {capture.camera for capture in captures}
-            expected = set(frames) if timing and timing.get("followup") == "Camera recovery" else set(range(1, camera_count+1))
+            expected = set(frames) if timing and timing.get("followup") in ("Camera recovery", "Coverage retry") else set(range(1, camera_count+1))
             missing = sorted(expected - successful)
             saved = True
             if repeated and captures:

@@ -12,27 +12,44 @@ class CaptureSchedule:
 
     recovery_cameras: tuple = ()
     confirm_late: bool = False
+    coverage_checks: bool = False
+    coverage_retry: bool = False
+    coverage_used: int = 0
+
+    def coverage_loss(self, view):
+        """Use anonymous image quality only. A small roster is not evidence of failure."""
+        cells = view.metrics.get("cells", ())
+        seen = sum(cell[0] for cell in cells)
+        usable = sum(cell[1] for cell in cells)
+        previous = self.previous_usable.get(view.camera, 0)
+        self.previous_usable[view.camera] = usable
+        return (seen >= 6 and usable*2 < seen) or (previous >= 8 and usable*2 < previous)
 
     def plan_followup(self, views, results, counts, missing=()):
-        """Offer one last opportunity for a first counted match at the final slot."""
-        if not self.followups or not views or views[0].metrics.get("scheduled_s") is None:
+        """Allow one extra submission between regular checkpoints."""
+        if not (self.followups or self.coverage_checks) or not views or views[0].metrics.get("scheduled_s") is None:
             return
         self.clear_extra()
         stamp = checkpoint_time(views)
         if stamp is None:
             return
+        low = [v.camera for v in views if self.coverage_loss(v)] if self.coverage_checks else []
         due = self.start + stamp + 75
         if due >= self.end or (self.due < self.end and due + 60 > self.due):
             return
-        self.recovery_cameras = tuple(missing)
-        self.confirm_late = self.due == self.end and any(
+        self.recovery_cameras = tuple(missing) if self.followups else ()
+        self.confirm_late = self.followups and self.due == self.end and any(
             results.get(f.student) == "Review" and counts.get(f.student) == 1
             and f.decision in ("probable", "strong", "adaptive") and not f.flagged
             for view in views for f in view.detections)
+        if low and not (self.recovery_cameras or self.confirm_late) and self.coverage_used < 2:
+            self.coverage_retry = True
+            self.recovery_cameras = tuple(low)
         if self.recovery_cameras or self.confirm_late:
             self.extra_due = due
 
     def clear_extra(self):
+        self.coverage_retry = False
         self.extra_due = None
         self.recovery_cameras = ()
         self.confirm_late = False
@@ -48,12 +65,16 @@ class CaptureSchedule:
         if not frames:
             return None
         reason = "Final confirmation" if self.confirm_late else "Camera recovery"
+        if self.coverage_retry:
+            self.coverage_used += 1
+            reason = "Coverage retry"
         self.clear_extra()
         return frames, dict(self.record_attempt(now), followup=reason)
 
     def __post_init__(self):
         if self.interval <= 0 or self.duration <= 0:
             raise ValueError("Duration and interval must be positive.")
+        self.previous_usable = {}
         self.due = self.start
 
     @property

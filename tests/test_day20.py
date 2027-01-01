@@ -214,3 +214,38 @@ class EvidenceTests(unittest.TestCase):
         rows[0]["frame"] = "other"
         with self.assertRaises(ValueError):
             summarize(rows)
+
+    def test_coverage_checks_are_bounded_and_camera_specific(self):
+        from core.capture_schedule import CaptureSchedule
+        plan = CaptureSchedule(0, 3600, 600, coverage_checks=True)
+        for i, (seen, usable) in enumerate(((10, 10), (0, 0), (9, 2), (9, 1))):
+            t = 600*i
+            timing = plan.record_attempt(t)
+            views = [Capture("", [], None, camera, i+1, dict(timing, cells=[counts]))
+                     for camera, counts in ((1, (10, 9)), (2, (seen, usable)))]
+            plan.plan_followup(views, {}, {})
+            self.assertIsNone(plan.extra_attempt(t+75, {1: 1}))
+            result = plan.extra_attempt(t+76, {1: 1, 2: 2})
+            if i in (1, 2):
+                frames, info = result
+                self.assertEqual(frames, {2: 2})
+                self.assertEqual(info["followup"], "Coverage retry")
+                self.assertIsNone(info["scheduled_s"])
+            else:
+                self.assertIsNone(result)
+            self.assertEqual(plan.due, t+600)
+        self.assertEqual(plan.coverage_used, 2)
+
+    def test_coverage_retry_disabled_and_partial_outage_priority(self):
+        from core.capture_schedule import CaptureSchedule
+        for enabled in (True, False):
+            plan = CaptureSchedule(0, 3600, 600, followups=enabled, coverage_checks=enabled)
+            view = Capture("", [], None, 1, 1, dict(plan.record_attempt(0), cells=[[10, 1]]))
+            plan.plan_followup([view], {}, {}, missing=[2])
+            result = plan.extra_attempt(75, {1: 1, 2: 2})
+            if enabled:
+                self.assertEqual(result[0], {2: 2})
+                self.assertEqual(result[1]["followup"], "Camera recovery")
+            else:
+                self.assertIsNone(result)
+            self.assertEqual(plan.coverage_used, 0)
