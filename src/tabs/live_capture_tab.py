@@ -945,6 +945,7 @@ class LiveCaptureTab:
                 if duplicate_feeds:
                     captures[0].metrics["duplicate_feeds"] = duplicate_feeds
             if captures and save_draft:
+                lecture.reconcile_cameras(captures)
                 try:
                     self.app.history.checkpoint(lecture, captures, missing, release_images=True)
                 except Exception:

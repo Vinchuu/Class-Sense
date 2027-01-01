@@ -65,3 +65,18 @@ class EvidenceTests(unittest.TestCase):
         other, error, _, _ = reliability(fit, dict(genuine=[.1], impostor=[.8]))
         self.assertEqual(other, rates)
         self.assertEqual(error, 1)
+
+    def test_camera_disagreement_holds_one_vote_but_keeps_clean_consensus(self):
+        for cameras, guarded, expected in [(2, True, "Review"), (3, True, "Present"),
+                                            (2, False, "Present")]:
+            trial = Lecture("test", ("a",), Policy(), "", guarded_timing=guarded, roster_check=True)
+            views = [Capture("", [Detection((), "a", .78, "roster conflict" if i == 1 else "strong",
+                                            sample=object())], None, i, 1, {"elapsed_s": 0})
+                     for i in range(1, cameras+1)]
+            trial.reconcile_cameras(views)
+            trial.append_checkpoint(views)
+            self.assertEqual(trial.results()["a"], expected)
+            self.assertEqual(trial.counts()["a"], int(expected == "Present"))
+            if expected == "Review":
+                self.assertIsNone(views[1].detections[0].sample)
+                self.assertEqual(views[1].detections[0].decision, "camera conflict")

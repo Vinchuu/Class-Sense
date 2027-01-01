@@ -59,7 +59,7 @@ class ResultReview(ctk.CTkToplevel):
         self.results = results
         self.photos, self.by_student = photo_index(lecture, positions)
         self.conflicts = {d.student for view in lecture.captures for d in view.detections
-                          if d.decision == "roster conflict"}
+                          if d.decision in ("roster conflict", "camera conflict")}
         self.weak = {d.student for view in lecture.captures for d in view.detections
                      if d.decision == "weak support"}
         self.pairs = lecture.repeated_pairs()

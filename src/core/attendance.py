@@ -67,6 +67,7 @@ def explain_decision(decision, flagged=False):
         "review": "Similarity fell below the match threshold. Check the photo.",
         "ambiguous": "The top two candidates scored too closely to separate.",
         "weak support": "Enrollment photos disagree or too few support this match. Verify manually.",
+        "camera conflict": "Another camera found a competing enrollment at this checkpoint. Check both views.",
         "roster conflict": "Another enrollment outside this roster also matched. Verify the photo.",
         "conflict": "Multiple faces suggested the same student in this photo.",
         "adaptive": "An approved recent sample supported a weaker original match.",
@@ -247,6 +248,35 @@ class Lecture:
     roster_check: bool = False
     photo_consensus: bool = False
     draft_digest: bytes | None = field(default=None, repr=False, compare=False)
+
+    def reconcile_cameras(self, captures):
+        """Hold a lone camera vote contradicted by a semester match before saving."""
+        if not (self.guarded_timing and self.roster_check and len(captures) > 1):
+            return
+        if len({c.checkpoint for c in captures}) != 1:
+            return
+        disputed, votes = {}, {}
+        for view in captures:
+            for face in view.detections:
+                if not face.student or face.flagged:
+                    continue
+                if face.decision == "roster conflict" and face.score >= self.policy.match:
+                    disputed.setdefault(face.student, set()).add(view.camera)
+                elif face.decision in ("probable", "strong", "adaptive"):
+                    votes.setdefault(face.student, set()).add(view.camera)
+        for view in captures:
+            for face in view.detections:
+                key = face.student
+                if (key in disputed and disputed[key] - {view.camera}
+                        and votes.get(key) == {view.camera} and not face.flagged
+                        and face.decision in ("probable", "strong", "adaptive")):
+                    face.decision = "camera conflict"
+                    face.sample = None
+                    other = min(disputed[key] - {view.camera})
+                    warning = f"Check camera {other} for a competing enrollment."
+                    warnings = view.metrics.setdefault("warnings", [])
+                    if warning not in warnings:
+                        warnings.append(warning)
 
     def append_checkpoint(self, captures):
         """Keep all decisions, but bound temporary appearance samples per student."""
