@@ -24,10 +24,17 @@ class FrameHistory:
             return None
         recent = self._recent.setdefault(camera, deque(maxlen=8))
         match = None
+        brightness = cv2.mean(gray)[0]
         for point, shape, earlier in reversed(recent):
             if point >= checkpoint or shape != frame.shape:
                 continue
-            delta = cv2.absdiff(gray, earlier)
+            # Compensate for a small uniform exposure shift. Saturate at
+            # sensor limits and keep the local movement veto below.
+            offset = round(brightness - cv2.mean(earlier)[0])
+            if abs(offset) > 12:
+                continue
+            adjusted = cv2.add(earlier, offset) if offset else earlier
+            delta = cv2.absdiff(gray, adjusted)
             # A local change such as one moving head can vanish in a room average.
             if delta.mean() <= .85 and delta.max() <= 8:
                 match = point

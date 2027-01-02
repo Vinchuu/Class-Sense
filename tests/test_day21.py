@@ -218,3 +218,17 @@ class Day21(TestCase):
         self.assertEqual(batches,[12,12,1])
         self.assertEqual(tuple(f.student for f in view.detections),trial.roster)
         self.assertEqual(view.detections[-1].stability,.9)
+
+    def test_exposure_shift_still_warns_but_local_motion_is_preserved(self):
+        from core.frame_history import FrameHistory
+        image = np.zeros((320,480,3),np.uint8)
+        image[:160] = 120
+        for shift in (8, -8):
+            history = FrameHistory()
+            original = image+30
+            history.compare_scene(1,1,original)
+            shifted = cv2.add(original, (shift,)*3)
+            self.assertEqual(history.compare_scene(1,2,shifted), 1)
+            shifted[110:144,70:140] = 10
+            self.assertIsNone(history.compare_scene(1,3,shifted))
+            self.assertIsNone(history.compare_scene(2,4,original))
