@@ -151,3 +151,32 @@ class Day21(TestCase):
         expected = list(variants(crop,16))
         np.testing.assert_array_equal(list(imperfect(crop,16,0,0,3)), expected)
         self.assertFalse(np.array_equal(list(imperfect(crop,16,.75,10,3)), expected))
+
+    def test_version_activation_checksum_and_rollback(self):
+        from core.model_versions import state, switch, selected, WEIGHTS
+        import json
+        from hashlib import sha256
+        with TemporaryDirectory() as d:
+            run = Path(d)
+            root = run/"versions"
+            path = run/"stability.npz"
+            shapes = [(9,16),(16,8),(8,1)]
+            np.savez(path, mean=np.zeros(9), scale=np.ones(9),
+                     **{f"w{i}":np.zeros(s) for i,s in enumerate(shapes)},
+                     **{f"b{i}":np.zeros(s[1]) for i,s in enumerate(shapes)})
+            digest = sha256(path.read_bytes()).hexdigest()
+            info = dict(installed=dict(stability_sha256=sha256(WEIGHTS.read_bytes()).hexdigest()),
+                        stability=dict(candidate_sha256=digest, beats_installed=True, mae=.1, installed_mae=.2))
+            (run/"experiment.json").write_text(json.dumps(info))
+            self.assertEqual(switch(root,run),digest)
+            self.assertEqual(selected(root).predict(np.zeros((1,9)))[0],0)
+            self.assertEqual(switch(root),"bundled")
+            self.assertEqual(switch(root),digest)
+            path.write_bytes(b"corrupt")
+            with self.assertRaises(ValueError):
+                switch(root,run)
+            self.assertEqual(state(root),[digest,"bundled"])
+            (root/(digest+".npz")).write_bytes(b"corrupt")
+            with self.assertLogs(level="ERROR"):
+                self.assertIsNotNone(selected(root))
+            self.assertEqual(switch(root,bundled=True),"bundled")

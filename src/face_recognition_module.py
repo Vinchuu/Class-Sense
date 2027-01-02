@@ -79,7 +79,8 @@ class FaceRecognitionModule:
             self.gallery_lock = RLock()
             self.screen = PresentationCheck()
             try:
-                self.stability = Stability()
+                from core.model_versions import selected
+                self.stability = Stability() if experiment_root is not None else selected(data_dir/"stability_versions")
             except (OSError, ValueError, KeyError, BadZipFile, EOFError):
                 logger.warning("Stability estimate unavailable", exc_info=experiment_root is None)
                 self.stability = None
