@@ -9,7 +9,6 @@ from tempfile import TemporaryDirectory
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import attendance_regression as attendance
-import condition_study
 import reconstruction
 from core.experiment_manifest import ASTRONAUT_SHA256
 from core.experiment_output import model_snapshot
@@ -21,8 +20,14 @@ def run(parent):
     baseline = attendance.BASELINE.read_bytes()
     camera = attendance.run()
     failures = list(attendance.regressions(camera, json.loads(baseline)))
-    images = condition_study.run()
-    paired = list(reconstruction.run())
+    from core.condition_study import study, summarize
+    from core.experiment_manifest import load_fixture
+    import skimage
+    image = load_fixture(Path(skimage.__file__).parent/"data/astronaut.png")
+    with TemporaryDirectory() as work:
+        engine = reconstruction.FaceRecognitionModule(experiment_root=Path(work)/"trial")
+        images = summarize(list(study(engine, image)))
+        paired = list(reconstruction.evaluate(engine, image))
     with TemporaryDirectory(dir=parent) as folder:
         dest = Path(folder) / "study"
         dest.mkdir()

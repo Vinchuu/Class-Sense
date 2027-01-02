@@ -191,3 +191,30 @@ class Day21(TestCase):
         before = trial.assess()
         self.assertEqual(review_priorities(trial, *before), {"a": ("Adaptive match",)})
         self.assertEqual(before, trial.assess())
+
+    def test_crowded_capture_batches_preserve_face_order(self):
+        from types import SimpleNamespace
+        from threading import RLock
+        import face_recognition_module as module
+        engine = object.__new__(module.FaceRecognitionModule)
+        engine.gallery_lock = engine.lock = RLock()
+        engine.app = SimpleNamespace(models={"recognition":None})
+        engine.db, engine.recent, engine.stability = Mock(), {}, Mock()
+        engine.stability.predict.return_value = np.linspace(.1,.9,25)
+        engine.db.candidates.side_effect = lambda vectors, roster: [[(str(int(v[0])),.6)] for v in vectors]
+        image = np.random.default_rng(7).integers(0,255,(112,112,3),dtype=np.uint8)
+        faces = [SimpleNamespace(bbox=np.array([5,5,60,60]),kps=np.full((5,2),i),det_score=.95)
+                 for i in range(25)]
+        batches = []
+        def embed(model, crops):
+            batches.append(len(crops))
+            return [np.full(512,c[0,0,0],dtype=float) for c in crops]
+        def crop(image, landmark):
+            return np.full_like(image, landmark[0,0])
+        trial = Lecture("test", tuple(map(str,range(25))), Policy(),"")
+        with patch.object(module,"detect",return_value=faces), patch.object(module,"norm_crop",side_effect=crop), \
+             patch.object(module,"embed_crops",side_effect=embed):
+            view,_ = engine.observe(image,trial,"")
+        self.assertEqual(batches,[12,12,1])
+        self.assertEqual(tuple(f.student for f in view.detections),trial.roster)
+        self.assertEqual(view.detections[-1].stability,.9)

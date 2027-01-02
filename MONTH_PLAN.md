@@ -180,3 +180,9 @@ In the [two-thread Light run](research/dense-light.json), fixed zones found no u
 Injected invalid model output during a two-face check. The first warning survived, the second face remained unscored and the next eligible check succeeded after the cooldown. Tests also cover unavailable views and both report formats. These cases exercise error handling. They do not measure physical attack detection.
 
 The [four-frame experiment](research/reconstruction.json) uses a single source with simulated sampling offsets. At a crop width of 16 pixels, similarity rose from 0.4361 for the best individual sample to 0.5951 after reconstruction. Keep this offline until real motion, registration errors and impostor trials are available.
+
+### Day 21 follow-up
+
+The [presentation study](research/presentation_study.json) rejected an exact replay through frame history. The passive model did not flag any simulated print, glare or blur variant. These probes cannot measure physical attack detection.
+
+In the [registration stress test](research/motion_study.json), four-frame reconstruction beat the best individual frame at 16 pixels in five of five noise-only runs and zero of five runs with 0.25 px residual translation and slight rotation. Keep reconstruction offline. The five seeds represent perturbations of one image.

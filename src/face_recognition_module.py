@@ -317,9 +317,23 @@ class FaceRecognitionModule:
             faces = detect(detector, image, lecture.balanced, lecture.zones.get(camera, []))
             detected = perf_counter()
             detections, valid, regions = self._quality_regions(image, faces)
-            aligned = [norm_crop(image, landmark=face.kps) for face, _, _ in valid]
             model = self.app.models["recognition"]
-            vectors = embed_crops(model, aligned)
+            aligned, vectors, inputs = [], [], []
+            # Twelve is divisible by every supported CPU batch size. Keep pixels
+            # only when a subsequent mirror or mask retry might need them.
+            for start in range(0, len(valid), 12):
+                crops = [norm_crop(image, landmark=face.kps) for face, _, _ in valid[start:start+12]]
+                batch = embed_crops(model, crops)
+                vectors.extend(batch)
+                if lecture.retry_mirror or lecture.retry_covered:
+                    aligned.extend(crops)
+                if self.stability is not None and inputs is not None:
+                    try:
+                        inputs.extend(features(c,v) for c,v in zip(crops, batch, strict=True))
+                    except (ValueError, cv2.error):
+                        logger.warning("Could not measure face quality", exc_info=True)
+                        inputs = None
+                del crops
         embedded = perf_counter()
         rankings = self.db.candidates(vectors, lecture.roster)
         for (region, detection, eligible), vector, ranked in zip(valid, vectors, rankings, strict=True):
@@ -332,9 +346,9 @@ class FaceRecognitionModule:
                 detection.sample = unit(vector)
 
         # The quality model is advisory. It cannot promote or suppress a match.
-        if self.stability is not None and vectors:
+        if self.stability is not None and inputs:
             try:
-                quality = self.stability.predict([features(c,v) for c,v in zip(aligned,vectors)])
+                quality = self.stability.predict(inputs)
                 for (_,face,_),value in zip(valid,quality,strict=True):
                     face.stability = round(float(value), 4)
             except (ValueError, cv2.error):

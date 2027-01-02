@@ -281,3 +281,22 @@ In Recognition settings, load a split trial CSV with columns `label,score,split,
 Open **Decision trials → Research results** for the attendance matrix and the four-frame experiment. **Run Camera Study.cmd** generates a new printable chart. The experiment combines four samples with known half-pixel offsets from the same aligned portrait. Real cameras lack these ideal offsets, so live recognition uses the original image path.
 
 For offline stability training, provide a separate dataset with one folder per consenting identity. Run `python scripts/train_stability.py SOURCE --output experiments`. The output is a new timestamped folder containing candidate weights and a comparison against the installed model. No candidate is deployed automatically. The script rejects identical decoded images, but you must still keep one person in a single folder and exclude copies of their photos from other folders. Use at least four portraits per identity for the recognition comparison.
+
+### Investigating attendance proposals
+
+Open private faculty review and choose **Check present** to inspect single-checkpoint confirmations, adaptive or retried matches, conflicts and presentation flags. The reasons describe evidence worth checking. They do not establish that a mark is wrong. **Repeated flags** counts separate checkpoints, including when two cameras see the same candidate at once. Manual corrections still belong in the college ERP.
+
+### Advisory model versions
+
+Use only candidates from your own trusted training runs. Compare two runs with `python scripts/stability_version.py --compare RUN_A RUN_B`. Check the holdout population before comparing errors. The files contain checksums, which do not authenticate the source. Commands below affect the advisory stability score after restarting the desktop app. Research experiments always use bundled weights.
+
+* `python scripts/stability_version.py` shows the active and previous identifiers.
+* `python scripts/stability_version.py --activate RUN` validates a candidate and checks that its recorded holdout error improves on this bundled model. This is an explicit local choice.
+* `python scripts/stability_version.py --rollback` swaps the selected and previous versions.
+* `python scripts/stability_version.py --bundled` resets the selection. Corrupt candidates fall back to the bundled model.
+
+### Day 21 stress tests
+
+Run `python scripts/presentation_study.py` and `python scripts/motion_study.py` for the offline checks. The print and reflection effects are synthetic. The repeated frame is tested against frame history before presentation screening. Neither experiment reads student images.
+
+Classroom recognition processes aligned crops in groups of up to 12. When optional image retries are off, it releases each group after computing the embeddings and quality features. The camera study reuses one isolated engine for the paired image and reconstruction runs.

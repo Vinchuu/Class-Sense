@@ -33,14 +33,16 @@ def run():
     image = load_fixture(Path(skimage.__file__).parent/"data/astronaut.png")
     with TemporaryDirectory() as work:
         engine = FaceRecognitionModule(experiment_root=Path(work)/"trial")
-        face = max(engine.app.get(image), key=lambda f:f.det_score)
-        crop = norm_crop(image, face.kps)
-        for width in (8,12,16,24,40):
-            embeddings = embed_crops(engine.app.models["recognition"], variants(crop, width))
-            scores = [float(unit(v) @ unit(face.embedding)) for v in embeddings]
-            yield dict(width=width, single_mean=round(float(np.mean(scores[:4])), 4),
-                       single_best=round(max(scores[:4]), 4), reconstructed=round(scores[4], 4))
+        yield from evaluate(engine, image)
 
 
+def evaluate(engine, image):
+    face = max(engine.app.get(image), key=lambda f:f.det_score)
+    crop = norm_crop(image, face.kps)
+    for width in (8,12,16,24,40):
+        embeddings = embed_crops(engine.app.models["recognition"], variants(crop, width))
+        scores = [float(unit(v) @ unit(face.embedding)) for v in embeddings]
+        yield dict(width=width, single_mean=round(float(np.mean(scores[:4])), 4),
+                   single_best=round(max(scores[:4]), 4), reconstructed=round(scores[4], 4))
 if __name__ == "__main__":
     print(json.dumps(list(run())))
