@@ -132,3 +132,13 @@ class Day21(TestCase):
         rows = list(run())
         self.assertEqual([r["status"] for r in rows], ["Checked"]*4+["Duplicate frame"])
         self.assertIsNone(rows[-1]["flagged"])
+
+    def test_repeated_flags_count_points_and_never_decide_attendance(self):
+        from core.presentation import repeated_warnings, screening_summary
+        face = Detection((), "a", .92, "strong", spoof=.93)
+        trial = Lecture("Demo", ("a",), Policy(), "", [Capture("", [face], None, i, 1) for i in (1,2)])
+        self.assertFalse(repeated_warnings(trial.captures))
+        trial.captures.append(Capture("", [face], None, 1, 2))
+        self.assertEqual(repeated_warnings(trial.captures), {"a": 2})
+        self.assertIn("Repeated warnings", screening_summary(trial.captures))
+        self.assertEqual(trial.results()["a"], "Present")

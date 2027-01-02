@@ -65,6 +65,8 @@ class ResultReview(ctk.CTkToplevel):
         from core.continuity import transitions, region_changes
         self.transitions = region_changes(lecture)
         self.transitions.update(transitions(lecture))
+        from core.presentation import repeated_warnings
+        self.repeated = repeated_warnings(lecture.captures)
         self.pairs = lecture.repeated_pairs()
         self.counts = lecture.counts()
         self.total = len(lecture.checkpoints())
@@ -151,7 +153,8 @@ class ResultReview(ctk.CTkToplevel):
         tools = ctk.CTkFrame(self.roster, fg_color="transparent")
         tools.pack(fill="x", padx=16, pady=12)
         self.mode = OptionMenu(tools, values=["All", "To check", "Review", "Not detected", "Present", "Present (1–2 hits)", "Review (1 hit)"] + (["Roster conflict"] if self.conflicts else [])
-                                       + (["Weak support"] if self.weak else []),
+                                       + (["Weak support"] if self.weak else [])
+                                       + (["Repeated flags"] if self.repeated else []),
                                        height=44, command=self.refresh)
         self.mode.pack(side="right", padx=(10, 0))
         self.search = ctk.CTkEntry(tools, placeholder_text="Name, =001 or @A", height=44)
@@ -266,7 +269,10 @@ class ResultReview(ctk.CTkToplevel):
         for iid, key, result, label in self.entries:
             if mode == "To check" and result == "Present":
                 continue
-            if mode == "Weak support":
+            if mode == "Repeated flags":
+                if key not in self.repeated:
+                    continue
+            elif mode == "Weak support":
                 if key not in self.weak:
                     continue
             elif mode == "Roster conflict":
@@ -435,6 +441,8 @@ class ResultReview(ctk.CTkToplevel):
                 text += "\nPresentation flag. This face did not count toward confirmation."
             else:
                 text += "\n" + explain_decision(face.decision, face.flagged)
+            if face.flagged and face.student in self.repeated:
+                text += f"\nFlagged at {self.repeated[face.student]} checkpoints. Verify in person."
         if view.metrics.get("screening") in ("Partial", "Unavailable"):
             text += "\nPhoto screening incomplete. Verify manually."
         change = self.transitions.get((point, view.camera, number))

@@ -50,6 +50,17 @@ class PresentationCheck:
         return "Checked" if any(f.spoof is not None for f in detections) else "Insufficient detail"
 
 
+def repeated_warnings(views):
+    """A second camera at the same checkpoint is not a second event."""
+    from collections import Counter
+    by_point = {}
+    for i, view in enumerate(views, 1):
+        by_point.setdefault(view.checkpoint or i, set()).update(
+            f.student for f in view.detections if f.student and f.flagged)
+    counts = Counter(k for names in by_point.values() for k in names)
+    return {k: n for k, n in counts.items() if n >= 2}
+
+
 def screening_summary(views):
     """Include views omitted from compact evidence and preserve legacy records."""
     statuses = [v.metrics.get("screening") for v in views]
@@ -62,6 +73,9 @@ def screening_summary(views):
         parts.append(f"Screened {checked}/{len(screened)} face observations")
     if flags:
         parts.append(f"{flags} possible photo or screen presentations. Verify manually")
+    repeated = repeated_warnings(views) if flags >= 2 else {}
+    if repeated:
+        parts.append(f"Repeated warnings across checkpoints for {len(repeated)} candidates")
     for status, text in (("Unavailable", "screening unavailable"), ("Partial", "screening incomplete"),
                          ("Insufficient detail", "insufficient detail for screening")):
         count = statuses.count(status)
