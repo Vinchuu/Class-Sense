@@ -1,0 +1,27 @@
+[
+  {
+    "condition": "Reference",
+    "status": "Checked",
+    "flagged": false
+  },
+  {
+    "condition": "Low contrast print",
+    "status": "Checked",
+    "flagged": false
+  },
+  {
+    "condition": "Screen reflection",
+    "status": "Checked",
+    "flagged": false
+  },
+  {
+    "condition": "Blur",
+    "status": "Checked",
+    "flagged": false
+  },
+  {
+    "condition": "Exact replay",
+    "status": "Duplicate frame",
+    "flagged": null
+  }
+]

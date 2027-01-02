@@ -125,3 +125,10 @@ class Day21(TestCase):
         self.assertEqual(reconstruction_chart([row]).count("<meter"), 2)
         with self.assertRaises(ValueError):
             reconstruction_chart([dict(row, reconstructed=float("nan"))])
+
+    def test_simulated_replay_is_not_a_second_observation(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"scripts"))
+        from presentation_study import run
+        rows = list(run())
+        self.assertEqual([r["status"] for r in rows], ["Checked"]*4+["Duplicate frame"])
+        self.assertIsNone(rows[-1]["flagged"])
