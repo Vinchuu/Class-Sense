@@ -69,6 +69,8 @@ class ResultReview(ctk.CTkToplevel):
         self.repeated = repeated_warnings(lecture.captures)
         self.pairs = lecture.repeated_pairs()
         self.counts = lecture.counts()
+        from core.continuity import review_priorities
+        self.priorities = review_priorities(lecture, results, self.counts)
         self.total = len(lecture.checkpoints())
         self.review_updates = review_updates
         top = ctk.CTkFrame(self, fg_color="transparent")
@@ -154,7 +156,8 @@ class ResultReview(ctk.CTkToplevel):
         tools.pack(fill="x", padx=16, pady=12)
         self.mode = OptionMenu(tools, values=["All", "To check", "Review", "Not detected", "Present", "Present (1–2 hits)", "Review (1 hit)"] + (["Roster conflict"] if self.conflicts else [])
                                        + (["Weak support"] if self.weak else [])
-                                       + (["Repeated flags"] if self.repeated else []),
+                                       + (["Repeated flags"] if self.repeated else [])
+                                       + (["Check present"] if self.priorities else []),
                                        height=44, command=self.refresh)
         self.mode.pack(side="right", padx=(10, 0))
         self.search = ctk.CTkEntry(tools, placeholder_text="Name, =001 or @A", height=44)
@@ -269,7 +272,10 @@ class ResultReview(ctk.CTkToplevel):
         for iid, key, result, label in self.entries:
             if mode == "To check" and result == "Present":
                 continue
-            if mode == "Repeated flags":
+            if mode == "Check present":
+                if key not in self.priorities:
+                    continue
+            elif mode == "Repeated flags":
                 if key not in self.repeated:
                     continue
             elif mode == "Weak support":
@@ -390,6 +396,8 @@ class ResultReview(ctk.CTkToplevel):
         position = ""
         if selected[0] in self.pending_rows:
             position = f"   ·   Case {self.pending_rows.index(selected[0])+1} of {len(self.pending_rows)}"
+        if self.mode.get() == "Check present":
+            reason += "\n" + " · ".join(self.priorities.get(self.key, ()))
         self.name.configure(text=f"{self.lecture.label(self.key)}   ·   {self.results[self.key]}{position}\n{reason}")
         self.show(self.viewer)
         Misc.focus_set(self.back)

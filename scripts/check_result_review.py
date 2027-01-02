@@ -70,6 +70,9 @@ def check(app):
         timings.append(1000*(perf_counter()-start))
     assert len(panel.table.get_children()) == len(keys)
     print(f"Six result filters, median of 20 runs {median(timings[1:]):.2f} ms")
+    panel.mode.set("Check present")
+    panel.refresh()
+    assert panel.visible == [keys[2]]
     panel.mode.set("Weak support")
     panel.refresh()
     assert panel.visible == [keys[4]]

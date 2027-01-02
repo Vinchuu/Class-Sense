@@ -82,3 +82,25 @@ def region_changes(lecture):
                     notes[point, view.camera, number] = (
                         f"Region {LABELS[cell]} after three strong matches in {LABELS[home]}. Check the photo.")
     return notes
+
+
+def review_priorities(lecture, results, counts):
+    """Evidence questions for a teacher, never a second attendance rule."""
+    reasons = defaultdict(list)
+    for key, status in results.items():
+        if status == "Present" and counts.get(key) == 1:
+            reasons[key].append("Single checkpoint")
+    for view in lecture.captures:
+        for face in view.detections:
+            key = face.student
+            if results.get(key) != "Present":
+                continue
+            if face.flagged:
+                reasons[key].append("Presentation warning")
+            if face.decision in ("conflict", "roster conflict", "camera conflict", "ambiguous", "weak support"):
+                reasons[key].append(face.decision.capitalize())
+            if face.original_score is not None:
+                reasons[key].append("Image retry")
+            if face.decision == "adaptive":
+                reasons[key].append("Adaptive match")
+    return {key: tuple(dict.fromkeys(items)) for key, items in reasons.items()}

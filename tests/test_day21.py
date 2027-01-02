@@ -180,3 +180,14 @@ class Day21(TestCase):
             with self.assertLogs(level="ERROR"):
                 self.assertIsNotNone(selected(root))
             self.assertEqual(switch(root,bundled=True),"bundled")
+
+    def test_investigation_only_lists_present_cases_and_retains_status(self):
+        from core.continuity import review_priorities
+        trial = Lecture("Trial", ("a","b","c"), Policy(), "")
+        for i in (1,2):
+            trial.captures.append(Capture("", [Detection((), "a", .6, "adaptive"),
+                                               Detection((), "b", .9, "strong"),
+                                               Detection((), "c", .4, "ambiguous")], None, 1, i))
+        before = trial.assess()
+        self.assertEqual(review_priorities(trial, *before), {"a": ("Adaptive match",)})
+        self.assertEqual(before, trial.assess())
