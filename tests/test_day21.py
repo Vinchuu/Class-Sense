@@ -142,3 +142,12 @@ class Day21(TestCase):
         self.assertEqual(repeated_warnings(trial.captures), {"a": 2})
         self.assertIn("Repeated warnings", screening_summary(trial.captures))
         self.assertEqual(trial.results()["a"], "Present")
+
+    def test_motion_reconstruction_control(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"scripts"))
+        from motion_study import imperfect
+        from reconstruction import variants
+        crop = np.random.default_rng(42).integers(0,256,(112,112,3),dtype=np.uint8)
+        expected = list(variants(crop,16))
+        np.testing.assert_array_equal(list(imperfect(crop,16,0,0,3)), expected)
+        self.assertFalse(np.array_equal(list(imperfect(crop,16,.75,10,3)), expected))
